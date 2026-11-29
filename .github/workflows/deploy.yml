@@ -7,7 +7,14 @@ on:
     types: [opened, reopened, synchronize, closed]
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  # One group per stage. Not `github.ref`: a merged PR's `closed` run gets the
+  # base branch as its ref, so it shared a group with the push to that branch.
+  # GitHub keeps only one pending run per group, so merging PRs back to back
+  # cancelled cleanup jobs (leaking previews) and staging deploys.
+  group: >-
+    deploy-${{ github.event_name == 'pull_request'
+      && format('pr-{0}', github.event.number)
+      || github.ref_name }}
   cancel-in-progress: false
 
 env:

@@ -11,6 +11,10 @@ name: Sweep previews
 # NOTE: `schedule` only fires for the copy of this file on the repository's
 # default branch -- `prod` here, not `main`. It stays dormant until merged
 # there; `workflow_dispatch` works from any branch in the meantime.
+#
+# The code it runs is always `main`'s, though. Previews are deployed by PRs
+# into `main`, and `prod` lags behind it: an older alchemy cannot read a state
+# store that a newer one has upgraded.
 
 on:
   schedule:
@@ -33,6 +37,8 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -58,10 +64,19 @@ jobs:
           # State is the source of truth, not the Workers list: a stage owns a
           # D1 database and an Axiom token too, and one can outlive its Workers.
           #   it3k/pr-42/  ->  pr-42
+          # A listing that fails, or lacks staging (which always exists), must
+          # fail the job: read as "no previews", it would sweep nothing and
+          # still report success.
+          if ! listing=$(bun alchemy state ls it3k --no-input 2>&1) ||
+            ! grep -q '^it3k/staging/' <<<"$listing"; then
+            echo "::error::Cannot read Alchemy state; nothing was swept."
+            printf '%s\n' "$listing" >&2
+            exit 1
+          fi
+
           # `|| true` because grep exits 1 on no match, which is the *healthy*
           # case here and must not fail the job.
-          stages=$(bun alchemy state ls it3k --no-input \
-            | grep -oE '^it3k/pr-[0-9]+/' \
+          stages=$(grep -oE '^it3k/pr-[0-9]+/' <<<"$listing" \
             | sed 's#^it3k/##; s#/$##' \
             || true)
 
