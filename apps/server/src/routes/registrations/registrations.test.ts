@@ -6,6 +6,7 @@ import {
   sportDivision,
   sportRegistration,
   sportRegistrationChange,
+  uploadedFile,
   user,
 } from "@it3k/db/schema/index";
 import { eq } from "drizzle-orm";
@@ -136,6 +137,22 @@ describe("registering", () => {
 
     const ok = await register("a1", "athletics-100m-male");
     expect(ok.body).toMatchObject({ studentCardFileId: "card-a1" });
+  });
+
+  test("a card becomes a private file when it is attached", async () => {
+    const accessOf = async (id: string) =>
+      (await t.db.select().from(uploadedFile).where(eq(uploadedFile.id, id)))[0]?.access;
+    await seedCard("a1");
+    expect(await accessOf("card-a1")).toBe("public");
+    const { body } = await register("a1", "football", { shirtNumber: 7 });
+    expect(await accessOf("card-a1")).toBe("private");
+    await seedCard("a1", "card-a1-new");
+    await edit("a1", body.id as string, {
+      shirtNumber: 7,
+      studentCardFileId: "card-a1-new",
+      version: 1,
+    });
+    expect(await accessOf("card-a1-new")).toBe("private");
   });
 
   test("a new student id or card replaces the remembered one", async () => {

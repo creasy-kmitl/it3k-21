@@ -6,9 +6,10 @@ import {
   MAX_PENDING_UPLOADS,
   PHOTO_TYPES,
 } from "@it3k/db/profile";
+import { ROLES, parseRoles } from "@it3k/auth/permissions";
+import { FILE_ACCESS, type FileAccess } from "@it3k/db/file-access";
 import { user } from "@it3k/db/schema/auth";
 import { uploadedFile, userProfile } from "@it3k/db/schema/profile";
-import { athlete, sportRegistration } from "@it3k/db/schema/sport";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -22,6 +23,7 @@ import {
 } from "../../middleware/current-user";
 import { validate } from "../../middleware/validation";
 import { activeAccount } from "../profile";
+import { filePublic, fileReadableBy, mustStayPrivate } from "../../policies/files";
 import type { FileStore } from "./storage";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 
@@ -32,6 +34,16 @@ export type FileDeps = RouteDeps & {
 const idInput = z.strictObject({ id: z.uuid() });
 const requestInput = z.strictObject({ requestId: z.uuid() });
 const ownerInput = z.object({ userId: z.string().min(1).optional() });
+const allowRolesInput = z
+  .array(z.enum(ROLES))
+  .max(ROLES.length)
+  .optional()
+  // Stored like user.role; null when only the owner (and file grants) may read.
+  .transform((roles) => (roles?.length ? [...new Set(roles)].join(",") : null));
+const accessInput = z.strictObject({
+  access: z.enum(FILE_ACCESS),
+  allowRoles: allowRolesInput,
+});
 const uploadInput = z.strictObject({
   userId: z.string().min(1),
   requestId: z.uuid().optional(),
@@ -48,11 +60,14 @@ const uploadInput = z.strictObject({
     .string()
     .max(100)
     .regex(/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i),
+  access: z.enum(FILE_ACCESS).default("public"),
+  allowRoles: allowRolesInput,
 });
 const queryInput = z.object({
   userId: z.string().min(1).optional(),
   q: z.string().max(100).optional(),
   images: z.enum(["true"]).optional(),
+  access: z.enum(FILE_ACCESS).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
 
@@ -61,7 +76,43 @@ export function usedBytes(ownerId: string | typeof user.id) {
 }
 /** SQL: no profile photo, remembered student card or registration uses the file. */
 function unreferenced(id: string) {
-  return sql`not exists (select 1 from ${userProfile} where json_extract(${userProfile.draft}, '$.photoFileId') = ${id} or json_extract(${userProfile.values}, '$.photoFileId') = ${id}) and not exists (select 1 from ${athlete} where ${athlete.studentCardFileId} = ${id}) and not exists (select 1 from ${sportRegistration} where ${sportRegistration.studentCardFileId} = ${id})`;
+  return sql`not exists (select 1 from ${userProfile} where json_extract(${userProfile.draft}, '$.photoFileId') = ${id} or json_extract(${userProfile.values}, '$.photoFileId') = ${id}) and not ${mustStayPrivate(id)}`;
+}
+
+/** A file's allowed roles; none when unset (parseRoles would default to guest). */
+const storedRoles = (stored: string | null) => (stored ? parseRoles(stored) : []);
+
+/** Where a file opens: its public link, or the signed-in route for private files. */
+function fileUrl(c: Context, file: { id: string; access: FileAccess }) {
+  const path =
+    file.access === "public" ? `/api/files/public/${file.id}` : `/api/files/${file.id}/content`;
+  return new URL(path, c.req.url).href;
+}
+
+/** The stored bytes of `file`, with headers that never let them run as a page. */
+async function serveFile(
+  c: Context,
+  store: FileStore,
+  file: typeof uploadedFile.$inferSelect,
+  cacheControl: string,
+) {
+  const stored = await store.download(file.key);
+  if (!stored) return c.json({ message: "ไม่พบไฟล์" }, 404);
+  const inline = PHOTO_TYPES.some((type) => type === file.contentType);
+  const headers = new Headers({
+    "Content-Type": file.contentType,
+    "Content-Length": String(stored.size),
+    "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": cacheControl,
+    ETag: `"${stored.etag.replaceAll('"', "")}"`,
+  });
+  if (!inline) headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
+  if (c.req.method === "HEAD") {
+    await stored.body.cancel();
+    return new Response(null, { headers });
+  }
+  return new Response(stored.body, { headers });
 }
 
 /** Abort the persisted multipart upload before releasing bytes or quota. */
@@ -195,7 +246,7 @@ export const createFileRoutes = (deps: FileDeps) =>
       return next();
     })
     .get("/", validate("query", queryInput), async (c) => {
-      const { q, images, page } = c.req.valid("query");
+      const { q, images, access, page } = c.req.valid("query");
       const db = c.var.db;
       const id = c.var.user.id;
       await cleanupFiles(db, deps.getStore(), id);
@@ -211,6 +262,7 @@ export const createFileRoutes = (deps: FileDeps) =>
             eq(uploadedFile.ownerId, id),
             eq(uploadedFile.state, "ready"),
             q ? sql`instr(lower(${uploadedFile.name}), lower(${q})) > 0` : undefined,
+            access ? eq(uploadedFile.access, access) : undefined,
             images
               ? and(
                   sql`${uploadedFile.contentType} in ('image/jpeg', 'image/png', 'image/webp')`,
@@ -241,7 +293,9 @@ export const createFileRoutes = (deps: FileDeps) =>
             contentType: file.contentType,
             size: file.size,
             createdAt: file.createdAt,
-            url: new URL(`/api/files/public/${file.id}`, c.req.url).href,
+            access: file.access,
+            allowRoles: storedRoles(file.allowRoles),
+            url: fileUrl(c, file),
           })),
           uploads,
           page,
@@ -403,12 +457,86 @@ export const createFileRoutes = (deps: FileDeps) =>
           }
           return c.json({ message: "อัปโหลดไม่สำเร็จ กรุณาตรวจสอบชนิดและขนาดไฟล์แล้วลองใหม่" }, 400);
         }
-        return c.json({ id, url: new URL(`/api/files/public/${id}`, c.req.url).href }, 200);
+        return c.json({ id, url: fileUrl(c, file) }, 200);
       })();
       // Finish compensation when the browser disconnects during an upload.
       deps.waitUntil?.(write);
       return write;
     })
+    .on(
+      ["GET", "HEAD"],
+      "/:id/content",
+      validate("param", idInput),
+      validate("query", ownerInput),
+      async (c) => {
+        const actor = c.var.user;
+        const [file] = await c.var.db
+          .select()
+          .from(uploadedFile)
+          .where(
+            and(
+              eq(uploadedFile.id, c.req.valid("param").id),
+              eq(uploadedFile.state, "ready"),
+              fileReadableBy(actor),
+            ),
+          );
+        // Not found and not allowed look the same, so ids of private files never leak.
+        if (!file) return c.json({ message: "ไม่พบไฟล์" }, 404);
+        return serveFile(
+          c,
+          deps.getStore(),
+          file,
+          // Nothing private stays in a cache after access to it ends.
+          file.access === "public" ? "private, max-age=300" : "private, no-store",
+        );
+      },
+    )
+    .patch(
+      "/:id",
+      limitJsonBody,
+      validate("param", idInput),
+      validate("query", ownerInput),
+      validate("json", accessInput),
+      async (c) => {
+        const { id } = c.req.valid("param");
+        const { access, allowRoles } = c.req.valid("json");
+        const db = c.var.db;
+        const actor = c.var.user;
+        const [file] = await db
+          .select({ id: uploadedFile.id })
+          .from(uploadedFile)
+          .where(
+            and(
+              eq(uploadedFile.id, id),
+              eq(uploadedFile.ownerId, actor.id),
+              eq(uploadedFile.state, "ready"),
+            ),
+          );
+        if (!file) return c.json({ message: "ไม่พบไฟล์" }, 404);
+        try {
+          await db.batch([
+            abortUnless(
+              db,
+              actor.id,
+              and(
+                activeAccount(),
+                sql`exists (select 1 from ${uploadedFile} where ${uploadedFile.id} = ${id} and ${uploadedFile.ownerId} = ${actor.id} and ${uploadedFile.state} = 'ready')`,
+                access === "public" ? sql`not ${mustStayPrivate(id)}` : undefined,
+              ) ?? sql`0`,
+            ),
+            db.update(uploadedFile).set({ access, allowRoles }).where(eq(uploadedFile.id, id)),
+          ]);
+        } catch (error) {
+          if (constraintError(error))
+            return c.json(
+              { message: "ไฟล์นี้ใช้เป็นบัตรนักศึกษาอยู่ จึงต้องเป็นไฟล์ส่วนตัว หรือไฟล์เปลี่ยนแปลงแล้ว" },
+              409,
+            );
+          throw error;
+        }
+        return c.json({ id, access, allowRoles: storedRoles(allowRoles) }, 200);
+      },
+    )
     .delete("/:id", validate("param", idInput), validate("query", ownerInput), async (c) => {
       const { id } = c.req.valid("param");
       const db = c.var.db;
@@ -427,25 +555,16 @@ export const createPublicFileRoutes = (deps: Pick<FileDeps, "getDb" | "getStore"
       .getDb()
       .select()
       .from(uploadedFile)
-      .where(and(eq(uploadedFile.id, c.req.valid("param").id), eq(uploadedFile.state, "ready")));
+      .where(
+        and(
+          eq(uploadedFile.id, c.req.valid("param").id),
+          eq(uploadedFile.state, "ready"),
+          filePublic(),
+        ),
+      );
+    // Private files answer exactly like missing ones.
     if (!file) return c.json({ message: "ไม่พบไฟล์" }, 404);
-    const stored = await deps.getStore().download(file.key);
-    if (!stored) return c.json({ message: "ไม่พบไฟล์" }, 404);
-    const inline = PHOTO_TYPES.some((type) => type === file.contentType);
-    const headers = new Headers({
-      "Content-Type": file.contentType,
-      "Content-Length": String(stored.size),
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "public, max-age=300",
-      ETag: `"${stored.etag.replaceAll('"', "")}"`,
-    });
-    if (!inline) headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
-    if (c.req.method === "HEAD") {
-      await stored.body.cancel();
-      return new Response(null, { headers });
-    }
-    return new Response(stored.body, { headers });
+    return serveFile(c, deps.getStore(), file, "public, max-age=300");
   });
 
 export type FileRoutes = ReturnType<typeof createFileRoutes>;

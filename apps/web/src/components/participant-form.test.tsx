@@ -71,6 +71,8 @@ async function setup(
             size: 100,
             contentType: "image/png",
             url: "/face.png",
+            access: "public" as const,
+            allowRoles: [],
             createdAt: new Date().toISOString(),
           },
         ],

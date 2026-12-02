@@ -18,6 +18,8 @@ const file = (id: string, contentType: string) => ({
   size: 1,
   contentType,
   url: `https://files.test/${id}`,
+  access: "public" as const,
+  allowRoles: [],
   createdAt: new Date(0).toISOString(),
 });
 

@@ -1,3 +1,5 @@
+import type { Role } from "@it3k/auth/permissions";
+import type { FileAccess } from "@it3k/db/file-access";
 import { hc, type ClientRequestOptions, type InferResponseType } from "hono/client";
 import type { FileRoutes } from "../../../server/src/routes/files";
 import { ENV } from "../env.public";
@@ -6,8 +8,23 @@ import { toApiError } from "./leadership";
 type Client = ReturnType<typeof hc<FileRoutes>>;
 export type FilePage = InferResponseType<Client["index"]["$get"], 200>;
 export type LibraryFile = FilePage["items"][number];
+/** Who besides the owner may open a file; see packages/db/src/file-access.ts. */
+export type FileAccessSettings = { access: FileAccess; allowRoles: Role[] };
+/** Anyone's link, signed in or not. Only works while the file is public. */
 export function publicFileUrl(id: string) {
   return `${ENV.VITE_SERVER_URL}/api/files/public/${encodeURIComponent(id)}`;
+}
+/**
+ * The signed-in link: opens any file the viewer may read, public or private
+ * (a student card for its owner and the staff reviewing it). It sends the API
+ * cookie, so use it only inside the app, never in emails or public pages.
+ */
+export function fileContentUrl(id: string) {
+  return `${ENV.VITE_SERVER_URL}/api/files/${encodeURIComponent(id)}/content`;
+}
+/** The link that fits the file: its public one, or the signed-in one when private. */
+export function fileUrl(file: { id: string; access: FileAccess }) {
+  return file.access === "public" ? publicFileUrl(file.id) : fileContentUrl(file.id);
 }
 export function fileSize(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
@@ -20,13 +37,21 @@ export function createFilesApi(baseUrl: string, fetchImpl?: ClientRequestOptions
     init: { credentials: "include" },
   });
   return {
-    async list(params: { userId: string; q?: string; images?: boolean; page?: number }) {
+    async list(params: {
+      userId: string;
+      q?: string;
+      images?: boolean;
+      /** Only files with this access, e.g. public ones for content anyone may see. */
+      access?: FileAccess;
+      page?: number;
+    }) {
       const res = await client.index.$get({
         query: {
           userId: params.userId,
           page: String(params.page ?? 1),
           ...(params.q ? { q: params.q } : {}),
           ...(params.images ? { images: "true" } : {}),
+          ...(params.access ? { access: params.access } : {}),
         },
       });
       if (!res.ok) throw await toApiError(res);
@@ -37,9 +62,21 @@ export function createFilesApi(baseUrl: string, fetchImpl?: ClientRequestOptions
       if (!res.ok) throw await toApiError(res);
       return res.json();
     },
+    async setAccess(id: string, userId: string, settings: FileAccessSettings) {
+      const res = await client[":id"].$patch({ param: { id }, query: { userId }, json: settings });
+      if (!res.ok) throw await toApiError(res);
+      return res.json();
+    },
     async upload(
       file: File,
-      options: { userId: string; signal: AbortSignal; onProgress: (value: number) => void },
+      options: {
+        userId: string;
+        signal: AbortSignal;
+        onProgress: (value: number) => void;
+        /** Defaults to public, like every file before private files existed. */
+        access?: FileAccess;
+        allowRoles?: Role[];
+      },
     ) {
       if (options.signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
       const { userId } = options;
@@ -53,6 +90,8 @@ export function createFilesApi(baseUrl: string, fetchImpl?: ClientRequestOptions
             name: file.name,
             size: file.size,
             contentType: file.type || "application/octet-stream",
+            ...(options.access ? { access: options.access } : {}),
+            ...(options.allowRoles?.length ? { allowRoles: options.allowRoles } : {}),
           },
         });
         if (!reservation.ok) throw await toApiError(reservation);

@@ -89,7 +89,8 @@ import { type FilterControl, useFilters, useSearchText } from "@/hooks/use-filte
 import { useApis } from "@/lib/api-context";
 import type { AthleteFilters, AthleteItem } from "@/lib/athletes";
 import { csvBlob } from "@/lib/csv";
-import { publicFileUrl } from "@/lib/files";
+import { fileContentUrl } from "@/lib/files";
+import { PrivateFileLink } from "@/components/private-file";
 import { optional, replacesHistory } from "@/lib/list-search";
 import { downloadBlob } from "@/lib/qr-export";
 import { ErrorState } from "@/components/error-state";
@@ -166,7 +167,8 @@ export function athletesCsv(items: AthleteItem[]) {
       item.id,
       item.athlete.userId,
       item.athlete.studentId,
-      item.studentCardFileId ? publicFileUrl(item.studentCardFileId) : "",
+      // Opens only for someone signed in who may read this registration.
+      item.studentCardFileId ? fileContentUrl(item.studentCardFileId) : "",
       item.athlete.prefix,
       item.athlete.firstName || item.athlete.name,
       item.athlete.lastName,
@@ -583,16 +585,14 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
                     />
                     {item.athlete.studentId && <span>รหัส {item.athlete.studentId}</span>}
                     {item.studentCardFileId ? (
-                      <a
-                        href={publicFileUrl(item.studentCardFileId)}
-                        target="_blank"
-                        rel="noreferrer"
+                      <PrivateFileLink
+                        fileId={item.studentCardFileId}
                         className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
                       >
                         <IdCard className="size-3.5" aria-hidden />
                         ดูบัตรนักศึกษา
                         <span className="sr-only">ของ {who(item)}</span>
-                      </a>
+                      </PrivateFileLink>
                     ) : (
                       <span>ไม่มีรูปบัตร</span>
                     )}
