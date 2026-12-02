@@ -41,8 +41,8 @@ describe("nicknameFor", () => {
   });
 
   test("a game without rooms here does not count as the team", () => {
-    const valorant = tft({ divisionCode: "esports-valorant", divisionName: "Valorant" });
-    expect(nicknameFor(member({ institution: "kmitl", esports: [valorant] }))).toBe("[สจล.] ต้น");
+    const mlbb = tft({ divisionCode: "esports-mlbb", divisionName: "MLBB" });
+    expect(nicknameFor(member({ institution: "kmitl", esports: [mlbb] }))).toBe("[สจล.] ต้น");
   });
 
   test("others get their institution, or just the nickname", () => {

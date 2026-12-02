@@ -12,6 +12,13 @@ const valorant = {
   sportName: "กีฬา Esports",
   ign: "",
 };
+// A division the Discord has no rooms for.
+const mlbb = {
+  divisionCode: "esports-mlbb",
+  divisionName: "MLBB",
+  sportName: "กีฬา Esports",
+  ign: "",
+};
 
 const linked = (fields: Partial<Extract<MemberInfo, { linked: true }>>): MemberInfo => ({
   linked: true,
@@ -39,11 +46,19 @@ describe("rolesFor", () => {
         esports: [
           { ...rov, institution: "kmitl" },
           { ...tft, institution: "kmitl" },
-          { ...valorant, institution: "kmitl" },
+          { ...valorant, institution: "kmutt" },
+          { ...mlbb, institution: "kmitl" },
         ],
       }),
     );
-    expect([...roles].sort()).toEqual(["game:rov", "game:tft", "team:rov:kmitl", "team:tft:kmitl"]);
+    expect([...roles].sort()).toEqual([
+      "game:rov",
+      "game:tft",
+      "game:valorant",
+      "team:rov:kmitl",
+      "team:tft:kmitl",
+      "team:valorant:kmutt",
+    ]);
   });
 
   test("a banned member gets nothing, even with staff and esports", () => {
@@ -72,6 +87,6 @@ describe("planRoleChange", () => {
 
   test("manages exactly the roles in the layout", () => {
     expect(MANAGED_ROLES).toContain("staff");
-    expect(MANAGED_ROLES).toContain("team:mlbb:kmutnb-prachinburi");
+    expect(MANAGED_ROLES).toContain("team:valorant:kmutnb-prachinburi");
   });
 });
