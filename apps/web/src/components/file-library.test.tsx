@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "@/lib/api-context";
+import type { FilesApi } from "@/lib/files";
 import { fakeApis } from "@/test/query";
 import { GiB } from "@it3k/db/profile";
 import { FileLibrary } from "./file-library";
@@ -53,6 +54,8 @@ test("searching waits for typing to pause and keeps the current files on screen 
     size: 1,
     contentType: "application/pdf",
     url: `https://files.test/${name}`,
+    access: "public" as const,
+    allowRoles: [],
     createdAt: new Date(0).toISOString(),
   });
   const apis = fakeApis({
@@ -112,6 +115,8 @@ test("deleting a file asks in a dialog first", async () => {
     size: 1,
     contentType: "application/pdf",
     url: "https://files.test/poster.pdf",
+    access: "public" as const,
+    allowRoles: [],
     createdAt: new Date(0).toISOString(),
   };
   const apis = fakeApis({
@@ -155,4 +160,90 @@ test("deleting a file asks in a dialog first", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "ลบ" }));
   await waitFor(() => expect(removed).toEqual(["f-1"]));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+});
+
+const image = (id: string, access: "public" | "private") => ({
+  id,
+  name: `${id}.png`,
+  size: 1,
+  contentType: "image/png",
+  url: `https://files.test/${id}`,
+  access,
+  allowRoles: [],
+  createdAt: new Date(0).toISOString(),
+});
+
+function renderLibrary(
+  files: Partial<FilesApi>,
+  props: Partial<Parameters<typeof FileLibrary>[0]> = {},
+) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ApiProvider value={fakeApis({ files })}>
+        <FileLibrary userId="guest" onClose={() => {}} {...props} />
+      </ApiProvider>
+    </QueryClientProvider>,
+  );
+}
+const page = (items: ReturnType<typeof image>[]) => ({
+  items,
+  uploads: [],
+  used: 1,
+  limit: GiB,
+  page: 1,
+  hasMore: false,
+});
+
+test("a public picker offers only public files, so nothing private reaches public content", async () => {
+  const asked: unknown[] = [];
+  renderLibrary(
+    {
+      list: async (params) => {
+        asked.push(params.access);
+        return page([image("cover", "public")]);
+      },
+    },
+    { onSelect: () => {} },
+  );
+  expect(await screen.findByRole("button", { name: "cover.png" })).toBeTruthy();
+  expect(asked).toEqual(["public"]);
+  expect(screen.getByText(/ไฟล์ที่อัปโหลดเปิดผ่านลิงก์สาธารณะได้/)).toBeTruthy();
+});
+
+test("a private picker offers every image and uploads private files", async () => {
+  const asked: unknown[] = [];
+  const uploads: unknown[] = [];
+  renderLibrary(
+    {
+      list: async (params) => {
+        asked.push(params.access);
+        return page([image("card", "private")]);
+      },
+      upload: async (_file, options) => {
+        uploads.push(options.access);
+        return { id: "00000000-0000-4000-8000-000000000000" as const };
+      },
+    },
+    { onSelect: () => {}, access: "private" },
+  );
+  expect(await screen.findByRole("button", { name: "card.png" })).toBeTruthy();
+  expect(asked).toEqual([undefined]);
+  expect(screen.getByText(/ไฟล์ที่อัปโหลดเป็นไฟล์ส่วนตัว/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "อัปโหลดไฟล์" }));
+  const input = await screen.findByLabelText("เลือกไฟล์อัปโหลด");
+  fireEvent.change(input, {
+    target: { files: [new File([new Uint8Array(4)], "new.png", { type: "image/png" })] },
+  });
+  await waitFor(() => expect(uploads).toEqual(["private"]));
+});
+
+test("a private file shows its lock and has no link to copy", async () => {
+  renderLibrary({ list: async () => page([image("card", "private"), image("cover", "public")]) });
+  fireEvent.click(await screen.findByRole("button", { name: "card.png" }));
+  expect(screen.getAllByLabelText("ไฟล์ส่วนตัว")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "คัดลอกลิงก์" })).toBeNull();
+  expect(screen.getByRole("group", { name: "ใครเปิดไฟล์นี้ได้" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "cover.png" }));
+  expect(screen.getByRole("button", { name: "คัดลอกลิงก์" })).toBeTruthy();
 });

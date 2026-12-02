@@ -1069,3 +1069,177 @@ describe("staff quota controls", () => {
     ).toBe(GiB);
   });
 });
+
+describe("private files", () => {
+  async function uploadAs(
+    owner: string,
+    extra: { access?: "public" | "private"; allowRoles?: string[] } = {},
+  ) {
+    const reservation = await app.request(
+      "/files/uploads",
+      t.as(owner, {
+        method: "POST",
+        json: {
+          userId: owner,
+          name: "card.png",
+          size: png.length,
+          contentType: "image/png",
+          ...extra,
+        },
+      }),
+    );
+    expect(reservation.status).toBe(201);
+    const { id } = (await reservation.json()) as { id: string };
+    const res = await app.request(`/files/${id}/content`, {
+      ...t.as(owner, { method: "PUT" }),
+      body: png,
+    });
+    expect(res.status).toBe(200);
+    return { id, url: ((await res.json()) as { url: string }).url };
+  }
+  const content = (id: string, as?: string, method = "GET") =>
+    app.request(`/files/${id}/content`, as ? t.as(as, { method }) : { method });
+  async function attachCard(owner: string, id: string, institution: "kmitl" | "kmutt") {
+    await t.db.insert(sportRegistration).values({
+      userId: owner,
+      divisionId: await t.divisionId("football"),
+      institution,
+      studentCardFileId: id,
+    });
+  }
+  async function access(id: string, as: string, json: object) {
+    return app.request(`/files/${id}`, t.as(as, { method: "PATCH", json }));
+  }
+
+  test("a private file opens only for its owner, never through the public route", async () => {
+    const { id, url } = await uploadAs("guest", { access: "private" });
+    expect(url).toEndWith(`/files/${id}/content`);
+    expect((await app.request(`/files/public/${id}`)).status).toBe(404);
+    expect((await content(id)).status).toBe(401);
+    const mine = await content(id, "guest");
+    expect(mine.status).toBe(200);
+    expect(mine.headers.get("cache-control")).toBe("private, no-store");
+    expect(mine.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await mine.arrayBuffer())).toEqual(png);
+    const head = await content(id, "guest", "HEAD");
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    for (const other of ["other", "admin", "tech-staff", "art"])
+      expect((await content(id, other)).status).toBe(404);
+  });
+
+  test("public files also open through the signed-in route", async () => {
+    const { id } = await uploadAs("guest");
+    const res = await content(id, "other");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, max-age=300");
+  });
+
+  test("allowed roles may open a private file; other roles may not", async () => {
+    const { id } = await uploadAs("guest", { access: "private", allowRoles: ["staff"] });
+    expect((await content(id, "art")).status).toBe(200);
+    expect((await content(id, "other")).status).toBe(404);
+    await t.seedUser("banned-staff", { banned: true });
+    expect((await content(id, "banned-staff")).status).toBe(403);
+  });
+
+  test("uploads refuse unknown roles and access levels", async () => {
+    for (const extra of [{ allowRoles: ["root"] }, { access: "secret" }]) {
+      const res = await app.request(
+        "/files/uploads",
+        t.as("guest", {
+          method: "POST",
+          json: { userId: "guest", name: "x", size: 1, contentType: "image/png", ...extra },
+        }),
+      );
+      expect(res.status).toBe(400);
+    }
+  });
+
+  test("student cards open for staff who may read that registration", async () => {
+    await t.seedUser("athlete", { role: "athlete" });
+    // Uploaded before cards were private: the card must still never be public.
+    const { id } = await uploadAs("athlete");
+    await attachCard("athlete", id, "kmutt");
+    expect((await app.request(`/files/public/${id}`)).status).toBe(404);
+    expect((await app.request(`/files/public/${id}`, { method: "HEAD" })).status).toBe(404);
+    await t.seedUser("reg-kmutt", { department: "ทะเบียน", institution: "kmutt" });
+    await t.seedUser("reg-kmitl", { department: "ทะเบียน", institution: "kmitl" });
+    await t.seedUser("reg-kmutnb", { department: "ทะเบียน", institution: "kmutnb-bangkok" });
+    for (const reader of [
+      "athlete",
+      "tech-staff",
+      "registration",
+      "admin",
+      "reg-kmutt",
+      "reg-kmitl",
+    ])
+      expect({ reader, status: (await content(id, reader)).status }).toEqual({
+        reader,
+        status: 200,
+      });
+    for (const reader of ["reg-kmutnb", "art", "other", "guest"])
+      expect({ reader, status: (await content(id, reader)).status }).toEqual({
+        reader,
+        status: 404,
+      });
+  });
+
+  test("a remembered card alone opens only for its owner", async () => {
+    await t.seedUser("athlete", { role: "athlete" });
+    const { id } = await uploadAs("athlete", { access: "private" });
+    await t.db.insert(athlete).values({ userId: "athlete", studentId: "1", studentCardFileId: id });
+    expect((await app.request(`/files/public/${id}`)).status).toBe(404);
+    expect((await content(id, "athlete")).status).toBe(200);
+    expect((await content(id, "tech-staff")).status).toBe(404);
+  });
+
+  test("owners change access and allowed roles; nobody else can", async () => {
+    const { id } = await uploadAs("guest");
+    const res = await access(id, "guest", { access: "private", allowRoles: ["staff", "staff"] });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id, access: "private", allowRoles: ["staff"] });
+    expect((await app.request(`/files/public/${id}`)).status).toBe(404);
+    expect((await content(id, "art")).status).toBe(200);
+    expect((await access(id, "other", { access: "public" })).status).toBe(404);
+    expect((await access(id, "guest", { access: "public" })).status).toBe(200);
+    expect((await app.request(`/files/public/${id}`)).status).toBe(200);
+    const [row] = await t.db.select().from(uploadedFile).where(eq(uploadedFile.id, id));
+    expect(row?.allowRoles).toBeNull();
+  });
+
+  test("a student card cannot be made public, even when it is attached mid-request", async () => {
+    await t.seedUser("athlete", { role: "athlete" });
+    const card = await uploadAs("athlete", { access: "private" });
+    await attachCard("athlete", card.id, "kmitl");
+    expect((await access(card.id, "athlete", { access: "public" })).status).toBe(409);
+
+    const racing = await uploadAs("athlete", { access: "private" });
+    const divisionId = await t.divisionId("basketball-5x5-male");
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run(
+        `insert into sport_registration (id, user_id, division_id, institution, student_card_file_id, status, version, created_at, updated_at) values ('r-race', 'athlete', '${divisionId}', 'kmitl', '${racing.id}', 'review', 1, 0, 0)`,
+      );
+    };
+    expect((await access(racing.id, "athlete", { access: "public" })).status).toBe(409);
+    const [row] = await t.db.select().from(uploadedFile).where(eq(uploadedFile.id, racing.id));
+    expect(row?.access).toBe("private");
+  });
+
+  test("the library lists access, links private files privately and filters by access", async () => {
+    const shared = await uploadAs("guest");
+    const secret = await uploadAs("guest", { access: "private", allowRoles: ["admin"] });
+    type Page = { items: { id: string; access: string; allowRoles: string[]; url: string }[] };
+    const all = (await (await app.request("/files", t.as("guest"))).json()) as Page;
+    const byId = Object.fromEntries(all.items.map((item) => [item.id, item]));
+    expect(byId[shared.id]).toMatchObject({ access: "public", allowRoles: [] });
+    expect(byId[shared.id]?.url).toEndWith(`/files/public/${shared.id}`);
+    expect(byId[secret.id]).toMatchObject({ access: "private", allowRoles: ["admin"] });
+    expect(byId[secret.id]?.url).toEndWith(`/files/${secret.id}/content`);
+    const onlyPublic = (await (
+      await app.request("/files?access=public", t.as("guest"))
+    ).json()) as Page;
+    expect(onlyPublic.items.map((item) => item.id)).toEqual([shared.id]);
+  });
+});

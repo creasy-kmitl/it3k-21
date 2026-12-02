@@ -31,6 +31,7 @@ import {
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { type MailDeps, queueEmails, recipientOf } from "../../email/mailer";
 import { validate } from "../../middleware/validation";
+import { markPrivate } from "../../policies/files";
 import { activeAccount, ownedPhoto } from "../profile";
 import {
   approvedCounts,
@@ -300,6 +301,8 @@ export const createRegistrationRoutes = (
             ? []
             : [db.update(user).set({ institution }).where(eq(user.id, me.id))]),
           rememberStudentCard(db, me.id, studentId, cardId),
+          // A student card is private from the moment it is attached (policies/files.ts).
+          markPrivate(db, cardId),
           db.insert(sportRegistration).values(values),
           logChange(
             db,
@@ -416,6 +419,8 @@ export const createRegistrationRoutes = (
             .set({ ...fields, ...discordUpdate, studentCardFileId: cardId, version: version + 1 })
             .where(eq(sportRegistration.id, id)),
           rememberStudentCard(db, me.id, studentId, cardId),
+          // A student card is private from the moment it is attached (policies/files.ts).
+          markPrivate(db, cardId),
           logChange(db, me, row.registration, "update", changes),
         ]);
       } catch (error) {

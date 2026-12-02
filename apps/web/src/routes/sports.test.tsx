@@ -143,6 +143,8 @@ function setup(
           size: 100,
           contentType: "image/jpeg",
           url: "/card.jpg",
+          access: "public" as const,
+          allowRoles: [],
           createdAt: NOW,
         },
       ],
@@ -244,7 +246,8 @@ describe("/sports", () => {
     const studentId = within(dialog).getByLabelText("รหัสนักศึกษา") as HTMLInputElement;
     expect(studentId.value).toBe("65070001");
     const card = within(dialog).getByAltText("รูปบัตรนักศึกษาที่แนบ") as HTMLImageElement;
-    expect(card.src).toContain("f-old-card");
+    // Signed-in route: a student card is a private file.
+    expect(card.src).toEndWith("/api/files/f-old-card/content");
     expect(within(dialog).getByText(/ใช้รูปจากการสมัครครั้งก่อน/)).toBeTruthy();
 
     fireEvent.change(studentId, { target: { value: "65070002" } });

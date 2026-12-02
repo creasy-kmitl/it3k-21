@@ -88,6 +88,16 @@ function setup(data: AthletePage, overrides: Partial<AthletesApi> = {}) {
 }
 
 describe("/staff/athletes", () => {
+  test("student cards open through the signed-in route, on the page and in the CSV", async () => {
+    const withCard = item({ studentCardFileId: "f-card" });
+    const view = setup(listPage({ items: [withCard] }));
+    const link = (await view.findByRole("link", { name: /ดูบัตรนักศึกษา/ })) as HTMLAnchorElement;
+    expect(link.href).toEndWith("/api/files/f-card/content");
+    const csv = await athletesCsv([withCard]).text();
+    expect(csv).toContain("/api/files/f-card/content");
+    expect(csv).not.toContain("/api/files/public/");
+  });
+
   test("another institution's staff review their own athletes but cannot edit", async () => {
     const reviewed: unknown[] = [];
     const view = setup(listPage(), {

@@ -60,7 +60,7 @@ import { RegistrationRow, RegistrationRows } from "@/components/sport-registrati
 import { DivisionTags, StatusBadge } from "@/components/sport-badges";
 import { useApis } from "@/lib/api-context";
 import { requireParticipantSession } from "@/lib/participant-auth";
-import { publicFileUrl } from "@/lib/files";
+import { PrivateImage } from "@/components/private-file";
 import type { MyRegistration, MyRegistrations } from "@/lib/registrations";
 import type { Division, Sport } from "@/lib/sports";
 import { ErrorState } from "@/components/error-state";
@@ -613,8 +613,8 @@ function RegistrationDialog({
                 รูปบัตรนักศึกษา
               </IconLabel>
               {cardId ? (
-                <img
-                  src={publicFileUrl(cardId)}
+                <PrivateImage
+                  fileId={cardId}
                   alt="รูปบัตรนักศึกษาที่แนบ"
                   className="aspect-[1.586] w-full rounded-xl border bg-muted object-contain"
                 />
@@ -644,6 +644,7 @@ function RegistrationDialog({
                 <FileLibrary
                   userId={userId}
                   selectTitle="เลือกรูปบัตรนักศึกษา"
+                  access="private"
                   selectHint="ด้านหน้าบัตร เห็นชื่อ รหัส และรูปชัดเจน"
                   onClose={() => setPickingCard(false)}
                   onSelect={(file) => {

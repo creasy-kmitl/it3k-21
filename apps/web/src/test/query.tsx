@@ -74,7 +74,9 @@ export function fakeUsersApi(overrides: Partial<UsersApi> = {}): UsersApi {
 }
 
 /** Every API client as a fake; each fails loudly unless a test provides it. */
-export function fakeApis(apis: Partial<Apis> = {}): Apis {
+export function fakeApis(
+  apis: Partial<Omit<Apis, "files">> & { files?: Partial<Apis["files"]> } = {},
+): Apis {
   return {
     leadership: apis.leadership ?? fakeApi(),
     users: apis.users ?? fakeUsersApi(),
@@ -87,10 +89,12 @@ export function fakeApis(apis: Partial<Apis> = {}): Apis {
       saveDraft: unexpected("profile.saveDraft"),
       submit: unexpected("profile.submit"),
     },
-    files: apis.files ?? {
+    files: {
       list: unexpected("files.list"),
       remove: unexpected("files.remove"),
       upload: unexpected("files.upload"),
+      setAccess: unexpected("files.setAccess"),
+      ...apis.files,
     },
     sports: apis.sports ?? fakeSportsApi(),
     sportRules: apis.sportRules ?? fakeSportRulesApi(),
