@@ -74,7 +74,8 @@ describe("layout", () => {
     for (const game of GAMES)
       expect(channel(ticketChannel(game.key))?.panel).toBe(`ticket:${game.key}`);
     expect(isTicketScope("rov")).toBe(true);
-    expect(isTicketScope("valorant")).toBe(false);
+    expect(isTicketScope("valorant")).toBe(true);
+    expect(isTicketScope("mlbb")).toBe(false);
   });
 });
 
@@ -88,12 +89,12 @@ describe("gameOf", () => {
   test("finds the game from the seeded division codes and names", () => {
     expect(gameOf(entry("esports-rov", "ROV"))?.key).toBe("rov");
     expect(gameOf(entry("esports-tft", "TFT"))?.key).toBe("tft");
-    expect(gameOf(entry("x", "Mobile Legends: Bang Bang"))?.key).toBe("mlbb");
-    expect(gameOf(entry("esports-mlbb"))?.key).toBe("mlbb");
+    expect(gameOf(entry("esports-valorant", "Valorant"))?.key).toBe("valorant");
+    expect(gameOf(entry("x", "VALORANT"))?.key).toBe("valorant");
   });
 
   test("a game the Discord has no room for is undefined", () => {
-    expect(gameOf(entry("esports-valorant", "Valorant"))).toBeUndefined();
+    expect(gameOf(entry("esports-mlbb", "Mobile Legends: Bang Bang"))).toBeUndefined();
     // Not a whole word: "provincial" must not read as ROV.
     expect(gameOf(entry("provincial"))).toBeUndefined();
   });

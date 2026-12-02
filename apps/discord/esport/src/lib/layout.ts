@@ -68,7 +68,7 @@ export const teamChannel = (game: GameKey, institution: Institution) =>
 export const channelSlug = (text: string) =>
   text.replace(/\./g, "").trim().replace(/\s+/g, "-").toLowerCase();
 
-const COLORS = { staff: 0xf59e0b, rov: 0xef4444, tft: 0x8b5cf6, mlbb: 0x3b82f6 } as const;
+const COLORS = { staff: 0xf59e0b, rov: 0xef4444, tft: 0x8b5cf6, valorant: 0x14b8a6 } as const;
 
 export function buildLayout(): Layout {
   const roles: RoleSpec[] = [

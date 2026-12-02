@@ -5,7 +5,7 @@
 export const GAMES = [
   { key: "rov", name: "ROV", emoji: "⚔️", match: /\brov\b|arena\s*of\s*valor/i },
   { key: "tft", name: "TFT", emoji: "♟️", match: /\btft\b|teamfight/i },
-  { key: "mlbb", name: "MLBB", emoji: "🛡️", match: /\bmlbb\b|mobile\s*legends?/i },
+  { key: "valorant", name: "Valorant", emoji: "🎯", match: /\bvalorant\b/i },
 ] as const;
 
 export type Game = (typeof GAMES)[number];
