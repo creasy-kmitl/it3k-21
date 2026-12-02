@@ -59,3 +59,31 @@ html {
 .leaflet-container .leaflet-control-attribution a {
   @apply text-foreground;
 }
+
+/*
+ * Zone labels. Leaflet's tooltip brings a white bubble, a border and a
+ * directional arrow; a zone name wants none of them, just large faint type
+ * sitting in the middle of its ring.
+ *
+ * Prefixed with `.leaflet-container` to out-specify Leaflet's own
+ * `.leaflet-tooltip`, which arrives later in the lazy map chunk.
+ */
+.leaflet-container .leaflet-tooltip.zone-label {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* The arrow, if Leaflet adds one for the direction. */
+.leaflet-container .leaflet-tooltip.zone-label::before {
+  display: none;
+}
