@@ -104,6 +104,7 @@ describe("transactional emails", () => {
               ign: "",
               ignReading: "",
               facebookUrl: "",
+              isInstitutionRepresentative: false,
             },
           }),
         ),

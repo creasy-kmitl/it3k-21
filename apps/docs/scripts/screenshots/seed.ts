@@ -28,7 +28,13 @@ import {
   emailOf,
   type Persona,
 } from "./personas";
-import { API_URL, SESSION_COOKIE, randomToken, readAuthSecret, signedSessionCookie } from "./session";
+import {
+  API_URL,
+  SESSION_COOKIE,
+  randomToken,
+  readAuthSecret,
+  signedSessionCookie,
+} from "./session";
 
 const force = process.argv.includes("--force");
 const file = findLocalD1();
@@ -37,11 +43,7 @@ sqlite.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
 const db = drizzle({ client: sqlite });
 
 // ── Safety: demo databases only ────────────────────────────────────────────
-const others = db
-  .select({ id: s.user.id })
-  .from(s.user)
-  .where(notLike(s.user.id, "demo-%"))
-  .all();
+const others = db.select({ id: s.user.id }).from(s.user).where(notLike(s.user.id, "demo-%")).all();
 if (others.length > 0 && !force) {
   console.error(
     `Refusing to seed ${file}: it holds ${others.length} non-demo account(s).\n` +
@@ -62,7 +64,8 @@ const at = (days: number, time = "09:00") => {
   const [h, m] = time.split(":").map(Number);
   return new Date(bangkokMidnight + days * DAY + ((h ?? 0) * 60 + (m ?? 0)) * 60_000);
 };
-const bangkokDay = (days: number) => new Date(bangkokMidnight + days * DAY + 7 * 3_600_000).toISOString().slice(0, 10);
+const bangkokDay = (days: number) =>
+  new Date(bangkokMidnight + days * DAY + 7 * 3_600_000).toISOString().slice(0, 10);
 
 // ── Lookups ────────────────────────────────────────────────────────────────
 const departments = db.select().from(s.department).all();
@@ -169,13 +172,23 @@ async function uploadAvatar(p: Persona): Promise<string> {
   const created = await fetch(`${API_URL}/api/files/uploads`, {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
-    body: JSON.stringify({ userId: p.id, name: `${p.nickname}.png`, contentType: "image/png", size: bytes.byteLength }),
+    body: JSON.stringify({
+      userId: p.id,
+      name: `${p.nickname}.png`,
+      contentType: "image/png",
+      size: bytes.byteLength,
+    }),
   });
-  if (!created.ok) throw new Error(`Upload for ${p.id} failed: ${created.status} ${await created.text()}`);
+  if (!created.ok)
+    throw new Error(`Upload for ${p.id} failed: ${created.status} ${await created.text()}`);
   const { id } = (await created.json()) as { id: string };
   const put = await fetch(`${API_URL}/api/files/${id}/content?userId=${p.id}`, {
     method: "PUT",
-    headers: { ...headers, "content-type": "image/png", "content-length": String(bytes.byteLength) },
+    headers: {
+      ...headers,
+      "content-type": "image/png",
+      "content-length": String(bytes.byteLength),
+    },
     body: bytes,
   });
   if (!put.ok) throw new Error(`Upload body for ${p.id} failed: ${put.status} ${await put.text()}`);
@@ -210,7 +223,10 @@ for (const [i, p] of ALL_ACCOUNTS.entries()) {
 const { techHead, techStaff, artStaff, artHead, regHead, participant, athlete } = PERSONAS;
 const doc = (...paragraphs: string[]) => ({
   type: "doc" as const,
-  content: paragraphs.map((text) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text }] })),
+  content: paragraphs.map((text) => ({
+    type: "paragraph" as const,
+    content: [{ type: "text" as const, text }],
+  })),
 });
 
 db.transaction((tx) => {
@@ -246,11 +262,14 @@ db.transaction((tx) => {
       reviewedBy: status === "review" ? null : regHead.id,
       reviewedAt: status === "review" ? null : at(-3, "14:00"),
       reviewNote: status === "rejected" ? "รูปบัตรนักศึกษาไม่ชัด กรุณาแก้ไขและส่งใหม่" : null,
+      // Answered "no" wherever the division asks, unless a persona says otherwise.
+      isInstitutionRepresentative: division(code).requiresRepresentativeStatus ? false : null,
       ...extra,
     });
   };
-  const [p01, p02, p03, p04, p05, p06, p07, p08, p09, p10] = CROWD as [Persona, ...Persona[]] & Persona[];
-  register(athlete, "football", "approved", { shirtNumber: 10 });
+  const [p01, p02, p03, p04, p05, p06, p07, p08, p09, p10] = CROWD as [Persona, ...Persona[]] &
+    Persona[];
+  register(athlete, "football", "approved", { shirtNumber: 10, isInstitutionRepresentative: true });
   register(athlete, "badminton-singles-male", "review", { badmintonRank: 1 });
   register(p01, "football", "approved", { shirtNumber: 7 });
   register(p03, "football", "approved", { shirtNumber: 9 });
@@ -273,10 +292,34 @@ db.transaction((tx) => {
 
   // Venues.
   const venues = [
-    { id: "demo-venue-hall", name: "หอประชุม สจล.", latitude: 13.727, longitude: 100.778, description: "ที่นั่ง 1,500 ที่ มีห้องพักนักกีฬาด้านหลังเวที" },
-    { id: "demo-venue-stadium", name: "สนามกีฬากลาง สจล.", latitude: 13.7302, longitude: 100.7745, description: "สนามฟุตบอลและลู่วิ่ง" },
-    { id: "demo-venue-gym", name: "โรงยิมเนเซียม", latitude: 13.7288, longitude: 100.7731, description: "แบดมินตัน เทเบิลเทนนิส และบาสเกตบอล" },
-    { id: "demo-venue-it", name: "ลานกิจกรรมคณะเทคโนโลยีสารสนเทศ", latitude: 13.7313, longitude: 100.781, description: "จุดลงทะเบียนและเวที Esports" },
+    {
+      id: "demo-venue-hall",
+      name: "หอประชุม สจล.",
+      latitude: 13.727,
+      longitude: 100.778,
+      description: "ที่นั่ง 1,500 ที่ มีห้องพักนักกีฬาด้านหลังเวที",
+    },
+    {
+      id: "demo-venue-stadium",
+      name: "สนามกีฬากลาง สจล.",
+      latitude: 13.7302,
+      longitude: 100.7745,
+      description: "สนามฟุตบอลและลู่วิ่ง",
+    },
+    {
+      id: "demo-venue-gym",
+      name: "โรงยิมเนเซียม",
+      latitude: 13.7288,
+      longitude: 100.7731,
+      description: "แบดมินตัน เทเบิลเทนนิส และบาสเกตบอล",
+    },
+    {
+      id: "demo-venue-it",
+      name: "ลานกิจกรรมคณะเทคโนโลยีสารสนเทศ",
+      latitude: 13.7313,
+      longitude: 100.781,
+      description: "จุดลงทะเบียนและเวที Esports",
+    },
   ];
   for (const v of venues) tx.insert(s.venue).values(v).run();
 
@@ -306,7 +349,10 @@ db.transaction((tx) => {
       name: "ฟุตบอล รอบแบ่งกลุ่ม สจล. พบ มจธ.",
       slug: "football-group-a",
       description: "ฟุตบอลชาย รอบแบ่งกลุ่ม นัดที่ 1",
-      content: doc("ฟุตบอลชาย รอบแบ่งกลุ่ม นัดที่ 1 นักกีฬากรุณารายงานตัวก่อนเวลาแข่ง 45 นาที", "กองเชียร์รับตั๋วได้ที่หน้านี้ จำนวนจำกัด"),
+      content: doc(
+        "ฟุตบอลชาย รอบแบ่งกลุ่ม นัดที่ 1 นักกีฬากรุณารายงานตัวก่อนเวลาแข่ง 45 นาที",
+        "กองเชียร์รับตั๋วได้ที่หน้านี้ จำนวนจำกัด",
+      ),
       startAt: at(16, "14:00"),
       endAt: at(16, "16:00"),
       venueId: "demo-venue-stadium",
@@ -347,16 +393,57 @@ db.transaction((tx) => {
       { eventId: "demo-event-football", institution: "kmutt" },
     ])
     .run();
-  tx.insert(s.eventDivision).values({ eventId: "demo-event-football", divisionId: division("football").id }).run();
-  tx.insert(s.eventDivision).values({ eventId: "demo-event-rov", divisionId: division("esports-rov").id }).run();
+  tx.insert(s.eventDivision)
+    .values({ eventId: "demo-event-football", divisionId: division("football").id })
+    .run();
+  tx.insert(s.eventDivision)
+    .values({ eventId: "demo-event-rov", divisionId: division("esports-rov").id })
+    .run();
 
   const types: (typeof s.eventTicketType.$inferInsert)[] = [
-    { id: "demo-tt-opening-general", eventId: "demo-event-opening", name: "ผู้เข้าร่วม", description: "สำหรับผู้เข้าร่วมและนักกีฬาทุกสถาบัน", capacity: 700, sortOrder: 0, allowedRoles: ["participant", "athlete"] },
-    { id: "demo-tt-opening-staff", eventId: "demo-event-opening", name: "ทีมงาน", description: "เฉพาะสตาฟ", capacity: 100, sortOrder: 1, allowedRoles: ["staff", "admin"] },
-    { id: "demo-tt-football-athlete", eventId: "demo-event-football", name: "นักกีฬา", description: "เฉพาะนักกีฬาในรายชื่อการแข่งขันนี้", sortOrder: 0, listedOnly: true },
-    { id: "demo-tt-football-fan", eventId: "demo-event-football", name: "กองเชียร์", description: "รับได้คนละ 2 ใบ", capacity: 200, maxPerUser: 2, sortOrder: 1 },
+    {
+      id: "demo-tt-opening-general",
+      eventId: "demo-event-opening",
+      name: "ผู้เข้าร่วม",
+      description: "สำหรับผู้เข้าร่วมและนักกีฬาทุกสถาบัน",
+      capacity: 700,
+      sortOrder: 0,
+      allowedRoles: ["participant", "athlete"],
+    },
+    {
+      id: "demo-tt-opening-staff",
+      eventId: "demo-event-opening",
+      name: "ทีมงาน",
+      description: "เฉพาะสตาฟ",
+      capacity: 100,
+      sortOrder: 1,
+      allowedRoles: ["staff", "admin"],
+    },
+    {
+      id: "demo-tt-football-athlete",
+      eventId: "demo-event-football",
+      name: "นักกีฬา",
+      description: "เฉพาะนักกีฬาในรายชื่อการแข่งขันนี้",
+      sortOrder: 0,
+      listedOnly: true,
+    },
+    {
+      id: "demo-tt-football-fan",
+      eventId: "demo-event-football",
+      name: "กองเชียร์",
+      description: "รับได้คนละ 2 ใบ",
+      capacity: 200,
+      maxPerUser: 2,
+      sortOrder: 1,
+    },
     { id: "demo-tt-rov", eventId: "demo-event-rov", name: "ผู้ชม", capacity: 3, sortOrder: 0 },
-    { id: "demo-tt-closing", eventId: "demo-event-closing", name: "ผู้เข้าร่วม", capacity: 500, sortOrder: 0 },
+    {
+      id: "demo-tt-closing",
+      eventId: "demo-event-closing",
+      name: "ผู้เข้าร่วม",
+      capacity: 500,
+      sortOrder: 0,
+    },
   ];
   for (const t of types) tx.insert(s.eventTicketType).values(t).run();
 
@@ -365,7 +452,14 @@ db.transaction((tx) => {
     n += 1;
     const id = `demo-ticket-${n}`;
     tx.insert(s.eventTicket)
-      .values({ id, eventId, ticketTypeId: typeId, userId, code: s.newTicketCode(), createdAt: at(-5 + (n % 5), "19:00") })
+      .values({
+        id,
+        eventId,
+        ticketTypeId: typeId,
+        userId,
+        code: s.newTicketCode(),
+        createdAt: at(-5 + (n % 5), "19:00"),
+      })
       .run();
     return id;
   };
@@ -381,53 +475,233 @@ db.transaction((tx) => {
   for (const [i, ticketId] of checkedIn.slice(0, 6).entries()) {
     const userId = CROWD[i]?.id ?? "";
     tx.insert(s.eventCheckin)
-      .values({ id: `demo-checkin-${i}`, eventId: "demo-event-opening", userId, ticketId, method: "scan", checkedInBy: techStaff.id })
+      .values({
+        id: `demo-checkin-${i}`,
+        eventId: "demo-event-opening",
+        userId,
+        ticketId,
+        method: "scan",
+        checkedInBy: techStaff.id,
+      })
       .run();
   }
 
   // Calendar.
   const calendar: (typeof s.calendarItem.$inferInsert & { id: string; with?: string[] })[] = [
-    { id: "demo-cal-1", departmentId: dept("art"), title: "ประชุมออกแบบฉากพิธีเปิด", status: "confirmed", startAt: at(1, "13:00"), endAt: at(1, "15:00"), venue: "ห้องประชุม E-12", ownerId: artHead.id, createdById: artHead.id, notes: "เตรียมร่างฉากและโทนสีมาคุยกัน", with: ["production"] },
-    { id: "demo-cal-2", departmentId: dept("art"), title: "ส่งไฟล์โปสเตอร์ให้ PR", status: "draft", startAt: at(3, "10:00"), endAt: at(3, "11:00"), ownerId: artStaff.id, createdById: artStaff.id, with: ["pr"] },
-    { id: "demo-cal-3", departmentId: dept("art"), title: "ทาสีป้ายจุดลงทะเบียน", status: "confirmed", startAt: at(6, "09:00"), endAt: at(6, "16:00"), venue: "ลานกิจกรรมคณะไอที", ownerId: artStaff.id, createdById: artHead.id },
-    { id: "demo-cal-4", departmentId: dept("tech-live"), title: "ซ้อมระบบถ่ายทอดสด", status: "confirmed", startAt: at(2, "18:00"), endAt: at(2, "21:00"), venue: "หอประชุม สจล.", ownerId: techHead.id, createdById: techHead.id, with: ["production"] },
-    { id: "demo-cal-5", departmentId: dept("tech-live"), title: "ติดตั้ง Kiosk เช็คอินหน้าหอประชุม", status: "confirmed", startAt: at(15, "15:00"), endAt: at(15, "18:00"), venue: "หอประชุม สจล.", ownerId: techStaff.id, createdById: techHead.id, with: ["registration"] },
-    { id: "demo-cal-6", departmentId: dept("registration"), title: "ปิดรับสมัครนักกีฬา", status: "confirmed", startAt: at(5, "23:00"), endAt: at(5, "23:59"), ownerId: regHead.id, createdById: regHead.id },
-    { id: "demo-cal-7", departmentId: dept("registration"), title: "ตรวจเอกสารนักกีฬา มจธ.", status: "draft", startAt: at(7, "13:00"), endAt: at(7, "17:00"), ownerId: PERSONAS.regOther.id, createdById: regHead.id },
-    { id: "demo-cal-8", departmentId: dept("pr"), title: "ถ่ายทำคลิปโปรโมต", status: "cancelled", startAt: at(4, "09:00"), endAt: at(4, "12:00"), createdById: techHead.id },
-    { id: "demo-cal-9", departmentId: dept("art"), title: "ซ้อมใหญ่พิธีเปิด", status: "confirmed", startAt: at(15, "08:00"), endAt: at(15, "17:00"), venue: "หอประชุม สจล.", ownerId: artHead.id, createdById: artHead.id, with: ["ceremony", "tech-live"] },
+    {
+      id: "demo-cal-1",
+      departmentId: dept("art"),
+      title: "ประชุมออกแบบฉากพิธีเปิด",
+      status: "confirmed",
+      startAt: at(1, "13:00"),
+      endAt: at(1, "15:00"),
+      venue: "ห้องประชุม E-12",
+      ownerId: artHead.id,
+      createdById: artHead.id,
+      notes: "เตรียมร่างฉากและโทนสีมาคุยกัน",
+      with: ["production"],
+    },
+    {
+      id: "demo-cal-2",
+      departmentId: dept("art"),
+      title: "ส่งไฟล์โปสเตอร์ให้ PR",
+      status: "draft",
+      startAt: at(3, "10:00"),
+      endAt: at(3, "11:00"),
+      ownerId: artStaff.id,
+      createdById: artStaff.id,
+      with: ["pr"],
+    },
+    {
+      id: "demo-cal-3",
+      departmentId: dept("art"),
+      title: "ทาสีป้ายจุดลงทะเบียน",
+      status: "confirmed",
+      startAt: at(6, "09:00"),
+      endAt: at(6, "16:00"),
+      venue: "ลานกิจกรรมคณะไอที",
+      ownerId: artStaff.id,
+      createdById: artHead.id,
+    },
+    {
+      id: "demo-cal-4",
+      departmentId: dept("tech-live"),
+      title: "ซ้อมระบบถ่ายทอดสด",
+      status: "confirmed",
+      startAt: at(2, "18:00"),
+      endAt: at(2, "21:00"),
+      venue: "หอประชุม สจล.",
+      ownerId: techHead.id,
+      createdById: techHead.id,
+      with: ["production"],
+    },
+    {
+      id: "demo-cal-5",
+      departmentId: dept("tech-live"),
+      title: "ติดตั้ง Kiosk เช็คอินหน้าหอประชุม",
+      status: "confirmed",
+      startAt: at(15, "15:00"),
+      endAt: at(15, "18:00"),
+      venue: "หอประชุม สจล.",
+      ownerId: techStaff.id,
+      createdById: techHead.id,
+      with: ["registration"],
+    },
+    {
+      id: "demo-cal-6",
+      departmentId: dept("registration"),
+      title: "ปิดรับสมัครนักกีฬา",
+      status: "confirmed",
+      startAt: at(5, "23:00"),
+      endAt: at(5, "23:59"),
+      ownerId: regHead.id,
+      createdById: regHead.id,
+    },
+    {
+      id: "demo-cal-7",
+      departmentId: dept("registration"),
+      title: "ตรวจเอกสารนักกีฬา มจธ.",
+      status: "draft",
+      startAt: at(7, "13:00"),
+      endAt: at(7, "17:00"),
+      ownerId: PERSONAS.regOther.id,
+      createdById: regHead.id,
+    },
+    {
+      id: "demo-cal-8",
+      departmentId: dept("pr"),
+      title: "ถ่ายทำคลิปโปรโมต",
+      status: "cancelled",
+      startAt: at(4, "09:00"),
+      endAt: at(4, "12:00"),
+      createdById: techHead.id,
+    },
+    {
+      id: "demo-cal-9",
+      departmentId: dept("art"),
+      title: "ซ้อมใหญ่พิธีเปิด",
+      status: "confirmed",
+      startAt: at(15, "08:00"),
+      endAt: at(15, "17:00"),
+      venue: "หอประชุม สจล.",
+      ownerId: artHead.id,
+      createdById: artHead.id,
+      with: ["ceremony", "tech-live"],
+    },
   ];
   for (const { with: collaborators = [], ...item } of calendar) {
     tx.insert(s.calendarItem).values(item).run();
     for (const code of collaborators) {
-      tx.insert(s.calendarItemCollaborator).values({ id: `${item.id}-${code}`, itemId: item.id, departmentId: dept(code) }).run();
+      tx.insert(s.calendarItemCollaborator)
+        .values({ id: `${item.id}-${code}`, itemId: item.id, departmentId: dept(code) })
+        .run();
     }
   }
 
   // Short links with a week of visits.
   const links: (typeof s.shortLink.$inferInsert)[] = [
-    { id: "demo-link-poster", slug: "poster", title: "โปสเตอร์พิธีเปิด", destination: "https://example.com/it3k/poster.pdf", tags: ["pr", "พิธีเปิด"], ownerId: artStaff.id },
-    { id: "demo-link-register", slug: "register", title: "ลงทะเบียนผู้เข้าร่วม", destination: "http://localhost:3001/signup", tags: ["ทะเบียน"], ownerId: techHead.id },
-    { id: "demo-link-live", slug: "live", title: "ถ่ายทอดสดพิธีเปิด", destination: "https://example.com/it3k/live", tags: ["live"], ownerId: techStaff.id, fallbackUrl: "http://localhost:3001/events/opening-ceremony" },
-    { id: "demo-link-staff-form", slug: "staff-form", title: "ฟอร์มสตาฟ (ปิดแล้ว)", destination: "https://example.com/it3k/staff-form", tags: ["สตาฟ"], ownerId: techHead.id, enabled: false },
-    { id: "demo-link-photos", slug: "photos", title: "รูปงานวันแรก", destination: "https://example.com/it3k/photos", tags: ["pr"], ownerId: artStaff.id, expiresAt: at(30, "23:59") },
+    {
+      id: "demo-link-poster",
+      slug: "poster",
+      title: "โปสเตอร์พิธีเปิด",
+      destination: "https://example.com/it3k/poster.pdf",
+      tags: ["pr", "พิธีเปิด"],
+      ownerId: artStaff.id,
+    },
+    {
+      id: "demo-link-register",
+      slug: "register",
+      title: "ลงทะเบียนผู้เข้าร่วม",
+      destination: "http://localhost:3001/signup",
+      tags: ["ทะเบียน"],
+      ownerId: techHead.id,
+    },
+    {
+      id: "demo-link-live",
+      slug: "live",
+      title: "ถ่ายทอดสดพิธีเปิด",
+      destination: "https://example.com/it3k/live",
+      tags: ["live"],
+      ownerId: techStaff.id,
+      fallbackUrl: "http://localhost:3001/events/opening-ceremony",
+    },
+    {
+      id: "demo-link-staff-form",
+      slug: "staff-form",
+      title: "ฟอร์มสตาฟ (ปิดแล้ว)",
+      destination: "https://example.com/it3k/staff-form",
+      tags: ["สตาฟ"],
+      ownerId: techHead.id,
+      enabled: false,
+    },
+    {
+      id: "demo-link-photos",
+      slug: "photos",
+      title: "รูปงานวันแรก",
+      destination: "https://example.com/it3k/photos",
+      tags: ["pr"],
+      ownerId: artStaff.id,
+      expiresAt: at(30, "23:59"),
+    },
   ];
   for (const link of links) tx.insert(s.shortLink).values(link).run();
   const visits = [42, 58, 31, 77, 64, 90, 120];
   for (const [i, count] of visits.entries()) {
-    for (const [linkId, scale] of [["demo-link-poster", 1], ["demo-link-register", 2], ["demo-link-live", 0.5]] as const) {
-      tx.insert(s.shortLinkVisitDay).values({ linkId, day: bangkokDay(i - 6), source: "qr", count: Math.round(count * scale) }).run();
-      tx.insert(s.shortLinkVisitDay).values({ linkId, day: bangkokDay(i - 6), source: "link", count: Math.round(count * scale * 0.4) }).run();
+    for (const [linkId, scale] of [
+      ["demo-link-poster", 1],
+      ["demo-link-register", 2],
+      ["demo-link-live", 0.5],
+    ] as const) {
+      tx.insert(s.shortLinkVisitDay)
+        .values({ linkId, day: bangkokDay(i - 6), source: "qr", count: Math.round(count * scale) })
+        .run();
+      tx.insert(s.shortLinkVisitDay)
+        .values({
+          linkId,
+          day: bangkokDay(i - 6),
+          source: "link",
+          count: Math.round(count * scale * 0.4),
+        })
+        .run();
     }
   }
 
   // Invitations.
   tx.insert(s.invitation)
     .values([
-      { id: "demo-invite-1", email: "volunteer.art@example.test", kind: "staff", departmentId: dept("art"), institution: "kmitl", invitedBy: techHead.id, expiresAt: at(12) },
-      { id: "demo-invite-2", email: "coach.kmutnb@example.test", kind: "athlete", institution: "kmutnb-bangkok", invitedBy: regHead.id, expiresAt: at(9) },
-      { id: "demo-invite-3", email: "sponsor.contact@example.test", kind: "guest", invitedBy: techHead.id, createdAt: at(-20), expiresAt: at(-6) },
-      { id: "demo-invite-4", email: "old.address@example.test", kind: "participant", invitedBy: regHead.id, expiresAt: at(5), revokedAt: at(-1) },
+      {
+        id: "demo-invite-1",
+        email: "volunteer.art@example.test",
+        kind: "staff",
+        departmentId: dept("art"),
+        institution: "kmitl",
+        invitedBy: techHead.id,
+        expiresAt: at(12),
+      },
+      {
+        id: "demo-invite-2",
+        email: "coach.kmutnb@example.test",
+        kind: "athlete",
+        institution: "kmutnb-bangkok",
+        invitedBy: regHead.id,
+        expiresAt: at(9),
+      },
+      {
+        id: "demo-invite-3",
+        email: "sponsor.contact@example.test",
+        kind: "guest",
+        invitedBy: techHead.id,
+        createdAt: at(-20),
+        expiresAt: at(-6),
+      },
+      {
+        id: "demo-invite-4",
+        email: "old.address@example.test",
+        kind: "participant",
+        invitedBy: regHead.id,
+        expiresAt: at(5),
+        revokedAt: at(-1),
+      },
     ])
     .run();
 
@@ -436,7 +710,10 @@ db.transaction((tx) => {
     .values({
       id: "demo-email-1",
       subject: "ยืนยันกำหนดการพิธีเปิด IT3Kings ครั้งที่ 21",
-      content: doc("สวัสดีผู้เข้าร่วมทุกคน", "พิธีเปิดจะเริ่มเวลา 08:30 น. ที่หอประชุม สจล. อย่าลืมเปิดตั๋วในหน้า “ตั๋วของฉัน” เพื่อเช็คอินนะครับ"),
+      content: doc(
+        "สวัสดีผู้เข้าร่วมทุกคน",
+        "พิธีเปิดจะเริ่มเวลา 08:30 น. ที่หอประชุม สจล. อย่าลืมเปิดตั๋วในหน้า “ตั๋วของฉัน” เพื่อเช็คอินนะครับ",
+      ),
       audience: { kind: "participants", institutions: [] },
       recipientCount: profiles.length,
       sentCount: profiles.length,
@@ -451,9 +728,7 @@ db.transaction((tx) => {
   const badminton = division("badminton-singles-female").id;
   const team = (institution: "kmitl" | "kmutt" | "kmutnb-bangkok", seq: number) => {
     const id = `demo-team-badminton-${institution}-${seq}`;
-    tx.insert(s.competitionTeam)
-      .values({ id, divisionId: badminton, institution, seq })
-      .run();
+    tx.insert(s.competitionTeam).values({ id, divisionId: badminton, institution, seq }).run();
     return id;
   };
   const kmitl1 = team("kmitl", 1);
@@ -511,10 +786,36 @@ db.transaction((tx) => {
       { matchId: "demo-match-sf1", slot: 2, teamId: kmutnb1, score: 0, outcome: "loss", rank: 2 },
       { matchId: "demo-match-sf2", slot: 1, teamId: kmutt1 },
       { matchId: "demo-match-sf2", slot: 2, teamId: kmitl2 },
-      { matchId: "demo-match-final", slot: 1, teamId: kmitl1, label: "ผู้ชนะ M1", sourceMatchId: "demo-match-sf1", sourceResult: "winner" },
-      { matchId: "demo-match-final", slot: 2, label: "ผู้ชนะ M2", sourceMatchId: "demo-match-sf2", sourceResult: "winner" },
-      { matchId: "demo-match-third", slot: 1, teamId: kmutnb1, label: "ผู้แพ้ M1", sourceMatchId: "demo-match-sf1", sourceResult: "loser" },
-      { matchId: "demo-match-third", slot: 2, label: "ผู้แพ้ M2", sourceMatchId: "demo-match-sf2", sourceResult: "loser" },
+      {
+        matchId: "demo-match-final",
+        slot: 1,
+        teamId: kmitl1,
+        label: "ผู้ชนะ M1",
+        sourceMatchId: "demo-match-sf1",
+        sourceResult: "winner",
+      },
+      {
+        matchId: "demo-match-final",
+        slot: 2,
+        label: "ผู้ชนะ M2",
+        sourceMatchId: "demo-match-sf2",
+        sourceResult: "winner",
+      },
+      {
+        matchId: "demo-match-third",
+        slot: 1,
+        teamId: kmutnb1,
+        label: "ผู้แพ้ M1",
+        sourceMatchId: "demo-match-sf1",
+        sourceResult: "loser",
+      },
+      {
+        matchId: "demo-match-third",
+        slot: 2,
+        label: "ผู้แพ้ M2",
+        sourceMatchId: "demo-match-sf2",
+        sourceResult: "loser",
+      },
     ])
     .run();
 });

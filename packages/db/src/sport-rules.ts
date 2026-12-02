@@ -70,6 +70,7 @@ export const divisionInput = z.strictObject({
   requiresShirtNumber: z.boolean(),
   requiresBadmintonRank: z.boolean(),
   requiresGameProfile: z.boolean(),
+  requiresRepresentativeStatus: z.boolean(),
   maxPerInstitution: z.number().int().min(1).max(1000).nullable(),
   registrationOpen: z.boolean(),
   sortOrder,
@@ -130,6 +131,10 @@ export const ATHLETE_SORT_LABELS: Record<AthleteSort, string> = {
 export const BADMINTON_RANKS = [1, 2] as const;
 export type BadmintonRank = (typeof BADMINTON_RANKS)[number];
 
+/** Who counts as a นักกีฬาผู้แทนสถาบัน, shown wherever the question is asked. */
+export const REPRESENTATIVE_DEFINITION =
+  "นักกีฬาที่เคยเข้าร่วมการแข่งขันหรือมีรายชื่อขึ้นทะเบียนเป็นนักกีฬาตัวแทนของสถาบันในระดับอุดมศึกษา (เช่น กีฬามหาวิทยาลัยแห่งประเทศไทย) หรือรายการแข่งขันระดับชาติ";
+
 export const REGISTRATION_CHANGE_ACTIONS = [
   "register",
   "update",
@@ -161,6 +166,7 @@ export const registrationFields = z.strictObject({
       (value) => value === "" || FACEBOOK_URL.test(value),
       "ใช้ลิงก์ Facebook ที่ขึ้นต้นด้วย https://",
     ),
+  isInstitutionRepresentative: z.boolean().nullable(),
 });
 export type RegistrationFields = z.infer<typeof registrationFields>;
 
@@ -170,12 +176,14 @@ export const EMPTY_REGISTRATION_FIELDS: RegistrationFields = {
   ign: "",
   ignReading: "",
   facebookUrl: "",
+  isInstitutionRepresentative: null,
 };
 
 type DivisionRequirements = {
   requiresShirtNumber: boolean;
   requiresBadmintonRank: boolean;
   requiresGameProfile: boolean;
+  requiresRepresentativeStatus: boolean;
 };
 
 /**
@@ -196,6 +204,9 @@ export function missingFields(division: DivisionRequirements, fields: Registrati
     if (!fields.ignReading) missing.ignReading = "กรอกคำอ่านชื่อในเกม";
     if (!fields.facebookUrl) missing.facebookUrl = "กรอกลิงก์ Facebook";
   }
+  if (division.requiresRepresentativeStatus && fields.isInstitutionRepresentative === null) {
+    missing.isInstitutionRepresentative = "ระบุว่าเป็นนักกีฬาผู้แทนสถาบันหรือไม่";
+  }
   return missing;
 }
 
@@ -210,6 +221,9 @@ export function applicableFields(
     ign: division.requiresGameProfile ? fields.ign : "",
     ignReading: division.requiresGameProfile ? fields.ignReading : "",
     facebookUrl: division.requiresGameProfile ? fields.facebookUrl : "",
+    isInstitutionRepresentative: division.requiresRepresentativeStatus
+      ? fields.isInstitutionRepresentative
+      : null,
   };
 }
 

@@ -27,6 +27,7 @@ function division(overrides: Partial<Division> = {}): Division {
     requiresShirtNumber: true,
     requiresBadmintonRank: false,
     requiresGameProfile: false,
+    requiresRepresentativeStatus: false,
     maxPerInstitution: null,
     registrationOpen: true,
     sortOrder: 10,
@@ -44,6 +45,7 @@ const ROV = division({
   gender: "open",
   requiresShirtNumber: false,
   requiresGameProfile: true,
+  requiresRepresentativeStatus: false,
 });
 
 function sport(overrides: Partial<Sport> = {}): Sport {
@@ -76,6 +78,7 @@ function registration(overrides: Partial<MyRegistration> = {}): MyRegistration {
     status: "review",
     shirtNumber: 10,
     badmintonRank: null,
+    isInstitutionRepresentative: null,
     ign: "",
     ignReading: "",
     facebookUrl: "",
@@ -97,6 +100,7 @@ function registration(overrides: Partial<MyRegistration> = {}): MyRegistration {
       requiresShirtNumber: true,
       requiresBadmintonRank: false,
       requiresGameProfile: false,
+      requiresRepresentativeStatus: false,
     },
     sport: {
       id: "s-football",
@@ -217,6 +221,7 @@ describe("/sports", () => {
           ign: "",
           ignReading: "",
           facebookUrl: "",
+          isInstitutionRepresentative: null,
           divisionId: "d-football",
           studentId: "65070001",
           studentCardFileId: "f-new-card",

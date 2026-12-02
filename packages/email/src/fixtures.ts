@@ -46,6 +46,7 @@ export const sampleSportRegistered: SportRegisteredJob = {
     shirtNumber: 10,
     badmintonRank: null,
     ign: null,
+    isInstitutionRepresentative: false,
   },
 };
 

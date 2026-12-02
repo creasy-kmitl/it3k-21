@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   ArrowDownUp,
+  Award,
   DoorOpen,
   Gamepad2,
   IdCard,
@@ -444,6 +445,7 @@ function DivisionForm({
     requiresShirtNumber: initial?.requiresShirtNumber ?? false,
     requiresBadmintonRank: initial?.requiresBadmintonRank ?? false,
     requiresGameProfile: initial?.requiresGameProfile ?? false,
+    requiresRepresentativeStatus: initial?.requiresRepresentativeStatus ?? false,
     registrationOpen: initial?.registrationOpen ?? true,
   });
   const [maxPerInstitution, setMax] = useState(
@@ -458,6 +460,7 @@ function DivisionForm({
     ["requiresShirtNumber", "ต้องกรอกเบอร์เสื้อ", Shirt],
     ["requiresBadmintonRank", "ต้องเลือกมือ 1 หรือ มือ 2", Trophy],
     ["requiresGameProfile", "ต้องกรอก IGN, Facebook และเชื่อม Discord", Gamepad2],
+    ["requiresRepresentativeStatus", "ต้องระบุว่าเป็นนักกีฬาผู้แทนสถาบันหรือไม่", Award],
     ["registrationOpen", "เปิดรับสมัคร", DoorOpen],
   ] as const;
 

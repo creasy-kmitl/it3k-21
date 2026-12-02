@@ -156,6 +156,7 @@ export function athletesCsv(items: AthleteItem[]) {
       "ign",
       "ign_reading",
       "facebook_url",
+      "institution_representative",
       "discord_username",
       "discord_user_id",
       "review_note",
@@ -180,6 +181,11 @@ export function athletesCsv(items: AthleteItem[]) {
       item.ign,
       item.ignReading,
       item.facebookUrl,
+      item.isInstitutionRepresentative === null
+        ? ""
+        : item.isInstitutionRepresentative
+          ? "ใช่"
+          : "ไม่ใช่",
       item.discordUsername,
       item.discordUserId,
       item.reviewNote,
@@ -593,6 +599,11 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
                     {item.shirtNumber !== null && <span>เบอร์ {item.shirtNumber}</span>}
                     {item.badmintonRank !== null && <span>มือ {item.badmintonRank}</span>}
                     {item.ign && <span>IGN {item.ign}</span>}
+                    {item.isInstitutionRepresentative !== null && (
+                      <span>
+                        {item.isInstitutionRepresentative ? "ผู้แทนสถาบัน" : "ไม่ใช่ผู้แทนสถาบัน"}
+                      </span>
+                    )}
                     {item.discordUsername && <span>Discord {item.discordUsername}</span>}
                   </span>
                   {item.reviewNote && (

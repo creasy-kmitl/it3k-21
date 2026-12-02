@@ -6,7 +6,14 @@ import type { MyRegistration } from "@/lib/registrations";
 
 type Registration = Pick<
   MyRegistration,
-  "status" | "shirtNumber" | "badmintonRank" | "ign" | "reviewNote" | "division" | "sport"
+  | "status"
+  | "shirtNumber"
+  | "badmintonRank"
+  | "ign"
+  | "isInstitutionRepresentative"
+  | "reviewNote"
+  | "division"
+  | "sport"
 >;
 
 /**
@@ -40,6 +47,11 @@ export function RegistrationRow({
           {registration.shirtNumber !== null && <span>เบอร์ {registration.shirtNumber}</span>}
           {registration.badmintonRank !== null && <span>มือ {registration.badmintonRank}</span>}
           {registration.ign && <span>IGN {registration.ign}</span>}
+          {registration.isInstitutionRepresentative !== null && (
+            <span>
+              {registration.isInstitutionRepresentative ? "นักกีฬาผู้แทนสถาบัน" : "ไม่ใช่นักกีฬาผู้แทนสถาบัน"}
+            </span>
+          )}
         </span>
         {registration.reviewNote && (
           <p className="text-xs text-destructive">เหตุผล: {registration.reviewNote}</p>

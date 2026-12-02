@@ -140,10 +140,7 @@ const CHECKIN_CODE_TRIES = 5;
 async function ensureCheckinCode(db: Database, userId: string, newCode: () => string) {
   const read = async () =>
     (
-      await db
-        .select({ code: athlete.checkinCode })
-        .from(athlete)
-        .where(eq(athlete.userId, userId))
+      await db.select({ code: athlete.checkinCode }).from(athlete).where(eq(athlete.userId, userId))
     ).at(0);
   const row = await read();
   if (!row) return null;
@@ -345,6 +342,7 @@ export const createRegistrationRoutes = (
               shirtNumber: created.registration.shirtNumber,
               badmintonRank: created.registration.badmintonRank,
               ign: created.registration.ign,
+              isInstitutionRepresentative: created.registration.isInstitutionRepresentative,
             },
           },
         ]);

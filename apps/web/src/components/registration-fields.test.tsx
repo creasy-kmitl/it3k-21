@@ -16,6 +16,7 @@ const esports = {
   requiresShirtNumber: false,
   requiresBadmintonRank: false,
   requiresGameProfile: true,
+  requiresRepresentativeStatus: false,
 };
 
 describe("facebookUsername", () => {
@@ -97,5 +98,56 @@ describe("the Facebook field", () => {
     fireEvent.change(input, { target: { value: "facebook.com/john.smith/" } });
     fireEvent.blur(input);
     expect(input.value).toBe("john.smith");
+  });
+});
+
+describe("the institution representative question", () => {
+  const football = {
+    requiresShirtNumber: false,
+    requiresBadmintonRank: false,
+    requiresGameProfile: false,
+    requiresRepresentativeStatus: true,
+  };
+
+  test("must be answered where the division asks, and reads back", () => {
+    expect(parseDraft(football, toDraft())).toEqual({
+      ok: false,
+      issues: { isInstitutionRepresentative: "ระบุว่าเป็นนักกีฬาผู้แทนสถาบันหรือไม่" },
+    });
+    for (const [answer, value] of [
+      ["yes", true],
+      ["no", false],
+    ] as const) {
+      expect(
+        parseDraft(football, { ...toDraft(), isInstitutionRepresentative: answer }),
+      ).toMatchObject({ ok: true, fields: { isInstitutionRepresentative: value } });
+      expect(toDraft({ isInstitutionRepresentative: value }).isInstitutionRepresentative).toBe(
+        answer,
+      );
+    }
+    expect(toDraft({ isInstitutionRepresentative: null }).isInstitutionRepresentative).toBe("");
+  });
+
+  test("shows the definition only for divisions that ask", () => {
+    const asks = render(
+      <RegistrationFieldsEditor
+        division={football}
+        draft={toDraft()}
+        issues={{}}
+        onChange={() => {}}
+      />,
+    );
+    expect(asks.getByText("เป็นนักกีฬาผู้แทนสถาบันหรือไม่")).toBeTruthy();
+    expect(asks.getByText(/กีฬามหาวิทยาลัยแห่งประเทศไทย/)).toBeTruthy();
+    cleanup();
+    const silent = render(
+      <RegistrationFieldsEditor
+        division={esports}
+        draft={toDraft()}
+        issues={{}}
+        onChange={() => {}}
+      />,
+    );
+    expect(silent.queryByText("เป็นนักกีฬาผู้แทนสถาบันหรือไม่")).toBeNull();
   });
 });

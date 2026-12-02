@@ -1,4 +1,9 @@
-import { type RegistrationFields, missingFields, registrationFields } from "@it3k/db/sport-rules";
+import {
+  REPRESENTATIVE_DEFINITION,
+  type RegistrationFields,
+  missingFields,
+  registrationFields,
+} from "@it3k/db/sport-rules";
 import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import {
@@ -7,7 +12,18 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@it3k/ui/components/input-group";
-import { AtSign, Gamepad2, type LucideIcon, Medal, Shirt, Trophy, Volume2 } from "lucide-react";
+import {
+  Award,
+  AtSign,
+  Check,
+  Gamepad2,
+  type LucideIcon,
+  Medal,
+  Shirt,
+  Trophy,
+  Volume2,
+  X,
+} from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
@@ -16,6 +32,7 @@ export type Requirements = {
   requiresShirtNumber: boolean;
   requiresBadmintonRank: boolean;
   requiresGameProfile: boolean;
+  requiresRepresentativeStatus: boolean;
 };
 
 /** The editable form of RegistrationFields: numbers as text while typing. */
@@ -26,6 +43,7 @@ export type FieldsDraft = {
   ignReading: string;
   /** The Facebook username; stored as a full link. */
   facebookUrl: string;
+  isInstitutionRepresentative: "" | "yes" | "no";
 };
 
 type StoredFields = {
@@ -34,6 +52,7 @@ type StoredFields = {
   ign?: string | null;
   ignReading?: string | null;
   facebookUrl?: string | null;
+  isInstitutionRepresentative?: boolean | null;
 };
 
 const FACEBOOK_LINK = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:facebook\.com|fb\.com|fb\.me)(?:\/|$)/i;
@@ -74,6 +93,12 @@ export function toDraft(fields: StoredFields = {}): FieldsDraft {
     ign: fields.ign ?? "",
     ignReading: fields.ignReading ?? "",
     facebookUrl: facebookUsername(fields.facebookUrl ?? ""),
+    isInstitutionRepresentative:
+      fields.isInstitutionRepresentative == null
+        ? ""
+        : fields.isInstitutionRepresentative
+          ? "yes"
+          : "no",
   };
 }
 
@@ -90,6 +115,8 @@ export function parseDraft(
     ign: draft.ign,
     ignReading: draft.ignReading,
     facebookUrl: facebookLink(draft.facebookUrl),
+    isInstitutionRepresentative:
+      draft.isInstitutionRepresentative === "" ? null : draft.isInstitutionRepresentative === "yes",
   });
   if (!parsed.success) {
     const issues: FieldIssues = {};
@@ -177,7 +204,10 @@ function TextInput({
   );
 }
 
-/** The division's own fields: shirt number, badminton rank, game profile. */
+/**
+ * The division's own fields: shirt number, badminton rank, game profile and
+ * whether the athlete represents an institution.
+ */
 export function RegistrationFieldsEditor({
   division,
   draft,
@@ -196,6 +226,10 @@ export function RegistrationFieldsEditor({
     label: `มือ ${value}`,
     icon: <Medal aria-hidden className={value === "1" ? "text-amber-500" : "text-slate-400"} />,
   }));
+  const representativeAnswers: IconSelectItem<"yes" | "no">[] = [
+    { value: "yes", label: "ใช่ เป็นนักกีฬาผู้แทนสถาบัน", icon: <Check aria-hidden /> },
+    { value: "no", label: "ไม่ใช่", icon: <X aria-hidden /> },
+  ];
 
   return (
     <>
@@ -229,6 +263,24 @@ export function RegistrationFieldsEditor({
           />
           <FieldDescription>
             {issues.badmintonRank ?? "แต่ละสถาบันมีมือ 1 และมือ 2 ได้อย่างละคน"}
+          </FieldDescription>
+        </Field>
+      )}
+      {division.requiresRepresentativeStatus && (
+        <Field data-invalid={!!issues.isInstitutionRepresentative}>
+          <IconLabel htmlFor="registration-representative" icon={Award}>
+            เป็นนักกีฬาผู้แทนสถาบันหรือไม่
+          </IconLabel>
+          <IconSelect<"yes" | "no">
+            id="registration-representative"
+            label="เป็นนักกีฬาผู้แทนสถาบันหรือไม่"
+            placeholder="เลือกคำตอบ"
+            items={representativeAnswers}
+            value={draft.isInstitutionRepresentative || null}
+            onChange={(value) => set("isInstitutionRepresentative", value ?? "")}
+          />
+          <FieldDescription>
+            {issues.isInstitutionRepresentative ?? `นักกีฬาผู้แทนสถาบัน คือ${REPRESENTATIVE_DEFINITION}`}
           </FieldDescription>
         </Field>
       )}

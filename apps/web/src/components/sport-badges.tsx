@@ -14,7 +14,12 @@ import type { Division } from "@/lib/sports";
 
 type DivisionSummary = Pick<
   Division,
-  "gender" | "format" | "requiresShirtNumber" | "requiresBadmintonRank" | "requiresGameProfile"
+  | "gender"
+  | "format"
+  | "requiresShirtNumber"
+  | "requiresBadmintonRank"
+  | "requiresGameProfile"
+  | "requiresRepresentativeStatus"
 > & { maxPerInstitution?: number | null };
 
 /** The division's tags as athletes see them, then what staff set on it. */
@@ -26,6 +31,7 @@ export function DivisionBadges({ division }: { division: DivisionSummary }) {
       {division.requiresShirtNumber && <Badge variant="outline">เบอร์เสื้อ</Badge>}
       {division.requiresBadmintonRank && <Badge variant="outline">มือ 1/2</Badge>}
       {division.requiresGameProfile && <Badge variant="outline">IGN · Discord</Badge>}
+      {division.requiresRepresentativeStatus && <Badge variant="outline">ผู้แทนสถาบัน</Badge>}
       {division.maxPerInstitution != null && (
         <Badge variant="outline">สูงสุด {division.maxPerInstitution} คน/สถาบัน</Badge>
       )}
