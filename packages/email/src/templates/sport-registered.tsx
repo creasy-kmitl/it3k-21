@@ -33,6 +33,12 @@ export function SportRegisteredEmail({ job, ctx }: { job: SportRegisteredJob; ct
   if (r.shirtNumber != null) rows.push({ label: "หมายเลขเสื้อ", value: String(r.shirtNumber) });
   if (r.badmintonRank != null) rows.push({ label: "มือ", value: `มือ ${r.badmintonRank}` });
   if (r.ign) rows.push({ label: "ชื่อในเกม", value: r.ign });
+  if (r.isInstitutionRepresentative != null) {
+    rows.push({
+      label: "นักกีฬาผู้แทนสถาบัน",
+      value: r.isInstitutionRepresentative ? "ใช่" : "ไม่ใช่",
+    });
+  }
 
   return (
     <EmailLayout ctx={ctx} preview={`ใบสมัคร${r.sport} รอตรวจสอบจากฝ่ายทะเบียน`} title="ส่งใบสมัครแล้ว">

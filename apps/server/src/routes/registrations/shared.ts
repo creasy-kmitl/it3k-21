@@ -53,6 +53,7 @@ export function selectRegistrations(db: Database) {
         requiresShirtNumber: sportDivision.requiresShirtNumber,
         requiresBadmintonRank: sportDivision.requiresBadmintonRank,
         requiresGameProfile: sportDivision.requiresGameProfile,
+        requiresRepresentativeStatus: sportDivision.requiresRepresentativeStatus,
       },
       sport: {
         id: sport.id,

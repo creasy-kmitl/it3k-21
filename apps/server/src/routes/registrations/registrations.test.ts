@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import {
   account,
   athlete,
+  sport,
   sportDivision,
   sportRegistration,
   sportRegistrationChange,
@@ -16,7 +17,14 @@ let t: ReturnType<typeof createTestContext>;
 let app: ReturnType<typeof createRegistrationRoutes>;
 let discordEnabled: boolean;
 
-const fields = { shirtNumber: null, badmintonRank: null, ign: "", ignReading: "", facebookUrl: "" };
+const fields = {
+  shirtNumber: null,
+  badmintonRank: null,
+  ign: "",
+  ignReading: "",
+  facebookUrl: "",
+  isInstitutionRepresentative: false,
+};
 
 async function linkDiscord(userId: string) {
   await t.db.insert(account).values({
@@ -183,6 +191,51 @@ describe("registering", () => {
     const ok = await register("a1", "football", { shirtNumber: 10, badmintonRank: 1, ign: "x" });
     expect(ok.body).toMatchObject({ shirtNumber: 10, badmintonRank: null, ign: "" });
     expect((await register("a2", "badminton-singles-male")).body.message).toBe("เลือกมือ 1 หรือ มือ 2");
+  });
+
+  test("asks the five listed sports whether the athlete represents an institution", async () => {
+    const listed = ["football", "basketball", "petanque", "table-tennis", "badminton"];
+    const divisions = await t.db
+      .select({
+        code: sportDivision.code,
+        sport: sport.code,
+        flag: sportDivision.requiresRepresentativeStatus,
+      })
+      .from(sportDivision)
+      .innerJoin(sport, eq(sport.id, sportDivision.sportId));
+    for (const division of divisions) {
+      expect({ code: division.code, flag: division.flag }).toEqual({
+        code: division.code,
+        flag: listed.includes(division.sport),
+      });
+    }
+
+    const unanswered = await register("a1", "football", {
+      shirtNumber: 10,
+      isInstitutionRepresentative: null,
+    });
+    expect(unanswered.res.status).toBe(400);
+    expect(unanswered.body.issues).toEqual([
+      { path: ["isInstitutionRepresentative"], message: "ระบุว่าเป็นนักกีฬาผู้แทนสถาบันหรือไม่" },
+    ]);
+    const yes = await register("a1", "football", {
+      shirtNumber: 10,
+      isInstitutionRepresentative: true,
+    });
+    expect(yes.res.status).toBe(201);
+    expect(yes.body).toMatchObject({ isInstitutionRepresentative: true });
+    const [log] = await t.db.select().from(sportRegistrationChange);
+    expect(defined(log).changes.isInstitutionRepresentative).toEqual([null, true]);
+    expect(t.mail.jobs.at(-1)).toMatchObject({
+      registration: { isInstitutionRepresentative: true },
+    });
+
+    // Divisions that do not ask store nothing, whatever was sent.
+    const athletics = await register("a2", "athletics-100m-male", {
+      isInstitutionRepresentative: true,
+    });
+    expect(athletics.res.status).toBe(201);
+    expect(athletics.body).toMatchObject({ isInstitutionRepresentative: null });
   });
 
   test("shirt numbers and badminton ranks are unique per team, not across teams", async () => {

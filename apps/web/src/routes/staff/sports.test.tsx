@@ -27,6 +27,7 @@ function division(overrides: Partial<Division> = {}): Division {
     requiresShirtNumber: false,
     requiresBadmintonRank: true,
     requiresGameProfile: false,
+    requiresRepresentativeStatus: false,
     maxPerInstitution: null,
     registrationOpen: true,
     sortOrder: 10,

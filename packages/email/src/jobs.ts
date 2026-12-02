@@ -44,6 +44,8 @@ export type SportRegisteredJob = {
     shirtNumber: number | null;
     badmintonRank: number | null;
     ign: string | null;
+    // Optional: jobs queued before the question existed have no such key.
+    isInstitutionRepresentative?: boolean | null;
   };
 };
 

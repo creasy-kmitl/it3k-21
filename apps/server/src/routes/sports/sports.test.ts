@@ -25,6 +25,7 @@ const newDivision = {
   requiresShirtNumber: true,
   requiresBadmintonRank: false,
   requiresGameProfile: false,
+  requiresRepresentativeStatus: false,
   maxPerInstitution: 12,
   registrationOpen: true,
   sortOrder: 10,

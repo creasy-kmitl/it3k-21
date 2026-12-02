@@ -19,6 +19,7 @@ function item(overrides: Partial<AthleteItem> = {}): AthleteItem {
     status: "review",
     shirtNumber: 10,
     badmintonRank: null,
+    isInstitutionRepresentative: null,
     ign: "",
     ignReading: "",
     facebookUrl: "",
@@ -40,6 +41,7 @@ function item(overrides: Partial<AthleteItem> = {}): AthleteItem {
       requiresShirtNumber: true,
       requiresBadmintonRank: false,
       requiresGameProfile: false,
+      requiresRepresentativeStatus: false,
     },
     sport: {
       id: "s-football",
@@ -198,6 +200,7 @@ describe("/staff/athletes", () => {
             ign: "",
             ignReading: "",
             facebookUrl: "",
+            isInstitutionRepresentative: null,
             studentId: "65070002",
             institution: "kmitl",
             version: 3,

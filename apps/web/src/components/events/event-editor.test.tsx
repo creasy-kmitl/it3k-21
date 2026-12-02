@@ -39,6 +39,7 @@ function division(overrides: Partial<Division>): Division {
     requiresShirtNumber: true,
     requiresBadmintonRank: false,
     requiresGameProfile: false,
+    requiresRepresentativeStatus: false,
     maxPerInstitution: null,
     registrationOpen: true,
     sortOrder: 10,

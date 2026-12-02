@@ -84,6 +84,10 @@ export const sportDivision = sqliteTable(
     requiresGameProfile: integer("requires_game_profile", { mode: "boolean" })
       .notNull()
       .default(false),
+    // Whether the athlete has represented an institution (REPRESENTATIVE_DEFINITION).
+    requiresRepresentativeStatus: integer("requires_representative_status", { mode: "boolean" })
+      .notNull()
+      .default(false),
     // Null means no limit on registrations per institution.
     maxPerInstitution: integer("max_per_institution"),
     registrationOpen: integer("registration_open", { mode: "boolean" }).notNull().default(true),
@@ -177,6 +181,9 @@ export const sportRegistration = sqliteTable(
     // Snapshot of the linked Discord account when the athlete last saved.
     discordUserId: text("discord_user_id"),
     discordUsername: text("discord_username"),
+    // Null when the division does not ask (requiresRepresentativeStatus), or
+    // the registration predates the question.
+    isInstitutionRepresentative: integer("is_institution_representative", { mode: "boolean" }),
     // The student card attached to this registration (an uploaded_file id).
     // Required on every registration since 2026-11-27; older ones have none.
     studentCardFileId: text("student_card_file_id"),
