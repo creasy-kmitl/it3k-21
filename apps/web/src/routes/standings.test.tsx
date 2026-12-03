@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 
 import { ApiProvider } from "@/lib/api-context";
 import type { Medals, PublicCompetitionApi, Standings } from "@/lib/public-competition";
@@ -91,5 +91,35 @@ describe("standings page", () => {
     expect(screen.getByText("รอบแบ่งกลุ่ม · สาย A")).toBeTruthy();
     expect(screen.getByText(/ผลการพบกัน > ผลต่างคะแนนได้-เสีย/)).toBeTruthy();
     expect(screen.getByText("ไม่นับคะแนน")).toBeTruthy();
+  });
+
+  test("a failed poll keeps the tables that were already shown", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let failing = false;
+    const apis = fakeApis({
+      publicCompetition: loudFake<PublicCompetitionApi>("publicCompetition", {
+        standings: async () => {
+          if (failing) throw new Error("offline");
+          return standings;
+        },
+        medals: async () => {
+          if (failing) throw new Error("offline");
+          return medals;
+        },
+      }),
+    });
+    await renderAtRoot(() => (
+      <QueryClientProvider client={client}>
+        <ApiProvider value={apis}>
+          <StandingsView />
+        </ApiProvider>
+      </QueryClientProvider>
+    ));
+    expect(await screen.findAllByRole("table")).toHaveLength(2);
+
+    failing = true;
+    await act(() => client.refetchQueries());
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.queryByText(/ไม่สำเร็จ/)).toBeNull();
   });
 });

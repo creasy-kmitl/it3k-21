@@ -74,8 +74,9 @@ export function MatchView({ matchId }: { matchId: string }) {
       </div>
     );
   }
-  if (query.isError) {
-    const missing = query.error instanceof ApiError && query.error.status === 404;
+  const missing = query.error instanceof ApiError && query.error.status === 404;
+  // One failed live poll keeps the match on screen; only a deleted match replaces it.
+  if (query.isError && (!query.data || missing)) {
     return (
       <div className="flex flex-col gap-4">
         {back}
