@@ -7,6 +7,7 @@ import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
 import { Label } from "@it3k/ui/components/label";
+import { Spinner } from "@it3k/ui/components/spinner";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GlobeIcon, LockIcon } from "lucide-react";
@@ -20,37 +21,56 @@ import { type FileAccessSettings, fileContentUrl } from "@/lib/files";
 /** The roles an owner may let open a private file, in the order they are offered. */
 export const SHAREABLE_ROLES: readonly Role[] = ["staff", "admin", "participant", "athlete"];
 
-/** An image the viewer may only see signed in, with a placeholder when they cannot. */
+/**
+ * An image the viewer may only see signed in: a spinner until it has loaded,
+ * and a placeholder when they cannot open it.
+ */
 export function PrivateImage({
   fileId,
   alt,
   className,
   ...props
-}: { fileId: string; alt: string } & Omit<ComponentProps<"img">, "src" | "alt">) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [fileId]);
-  if (failed)
+}: { fileId: string; alt: string } & Omit<
+  ComponentProps<"img">,
+  "src" | "alt" | "onLoad" | "onError"
+>) {
+  const [state, setState] = useState<{ fileId: string; status: "loading" | "loaded" | "failed" }>({
+    fileId,
+    status: "loading",
+  });
+  // A new file starts loading again, without a frame of the old one's state.
+  const status = state.fileId === fileId ? state.status : "loading";
+  const set = (next: "loaded" | "failed") => setState({ fileId, status: next });
+  const placeholder = cn(
+    "flex min-h-24 flex-col items-center justify-center gap-1 bg-muted text-xs text-muted-foreground",
+    className,
+  );
+  if (status === "failed")
     return (
-      <div
-        role="img"
-        aria-label={`${alt} (เปิดรูปนี้ไม่ได้)`}
-        className={cn(
-          "flex flex-col items-center justify-center gap-1 bg-muted text-xs text-muted-foreground",
-          className,
-        )}
-      >
+      <div role="img" aria-label={`${alt} (เปิดรูปนี้ไม่ได้)`} className={placeholder}>
         <LockIcon className="size-5" aria-hidden />
         เปิดรูปนี้ไม่ได้
       </div>
     );
   return (
-    <img
-      {...props}
-      src={fileContentUrl(fileId)}
-      alt={alt}
-      className={className}
-      onError={() => setFailed(true)}
-    />
+    <>
+      {status === "loading" && (
+        <div role="status" aria-label={`กำลังโหลด ${alt}`} className={placeholder}>
+          <Spinner className="size-6" aria-hidden />
+        </div>
+      )}
+      {/* Hidden images still load, so this one shows as soon as it is ready. */}
+      <img
+        {...props}
+        key={fileId}
+        src={fileContentUrl(fileId)}
+        alt={alt}
+        className={className}
+        hidden={status === "loading"}
+        onLoad={() => set("loaded")}
+        onError={() => set("failed")}
+      />
+    </>
   );
 }
 
