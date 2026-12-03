@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 import type { AthleteItem, AthletePage, AthletesApi } from "@/lib/athletes";
 import { choose, fakeAthletesApi, fakeSportsApi, renderRoute } from "@/test/query";
@@ -87,12 +87,34 @@ function setup(data: AthletePage, overrides: Partial<AthletesApi> = {}) {
   return renderRoute({ options: { component: AthletesPage } }, { athletes, sports });
 }
 
+/** Opens the details dialog from the row and scopes queries to it. */
+async function openDetails(view: ReturnType<typeof setup>, who = "Somchai G ฟุตบอลชาย") {
+  fireEvent.click(await view.findByRole("button", { name: `ดูข้อมูล ${who}` }));
+  return within(await view.findByRole("dialog"));
+}
+
 describe("/staff/athletes", () => {
-  test("student cards open through the signed-in route, on the page and in the CSV", async () => {
+  test("rows only summarise; the details open in a dialog", async () => {
+    const view = setup(listPage());
+    expect(await view.findByText("นายสมชาย ใจดี")).toBeTruthy();
+    expect(view.queryByText("รหัสนักศึกษา")).toBeNull();
+    expect(view.queryByRole("button", { name: /^อนุมัติ Somchai/ })).toBeNull();
+    expect(view.queryByRole("button", { name: /^ไม่อนุมัติ Somchai/ })).toBeNull();
+
+    const dialog = await openDetails(view);
+    expect(dialog.getByText("65070001")).toBeTruthy();
+    expect(dialog.getByText("0812345678")).toBeTruthy();
+    expect(dialog.getByText("ไม่มีรูปบัตร")).toBeTruthy();
+  });
+
+  test("student cards open through the signed-in route, in the dialog and in the CSV", async () => {
     const withCard = item({ studentCardFileId: "f-card" });
     const view = setup(listPage({ items: [withCard] }));
-    const link = (await view.findByRole("link", { name: /ดูบัตรนักศึกษา/ })) as HTMLAnchorElement;
+    const dialog = await openDetails(view);
+    const link = dialog.getByRole("link", { name: /ดูบัตรนักศึกษา/ }) as HTMLAnchorElement;
     expect(link.href).toEndWith("/api/files/f-card/content");
+    const image = dialog.getByRole("img", { name: /บัตรนักศึกษาของ/ }) as HTMLImageElement;
+    expect(image.src).toEndWith("/api/files/f-card/content");
     const csv = await athletesCsv([withCard]).text();
     expect(csv).toContain("/api/files/f-card/content");
     expect(csv).not.toContain("/api/files/public/");
@@ -107,40 +129,33 @@ describe("/staff/athletes", () => {
       },
     });
     expect(await view.findByText("การสมัครของ มจธ.")).toBeTruthy();
-    expect(view.getByText("นายสมชาย ใจดี")).toBeTruthy();
-    expect(view.getByText("รหัส 65070001")).toBeTruthy();
     expect(view.queryByRole("combobox", { name: "สถาบัน" })).toBeNull();
-    expect(view.queryByRole("button", { name: /^แก้ไข/ })).toBeNull();
     expect(view.getByRole("button", { name: "ส่งออก CSV" })).toBeTruthy();
 
-    fireEvent.click(view.getByRole("button", { name: "อนุมัติ Somchai G ฟุตบอลชาย" }));
+    const dialog = await openDetails(view);
+    expect(dialog.queryByRole("button", { name: "แก้ไขข้อมูล" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "อนุมัติ" }));
     await waitFor(() =>
       expect(reviewed).toEqual([["r-1", { status: "approved", note: "", version: 3 }]]),
     );
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 
-  test("only the clicked row spins while its review runs", async () => {
+  test("the approve button spins while its review runs", async () => {
     let finish = () => {};
-    const other = item({
-      id: "r-2",
-      userId: "u-2",
-      athlete: { ...item().athlete, userId: "u-2", name: "Somsri K" },
-    });
-    const view = setup(listPage({ items: [item(), other] }), {
+    const view = setup(listPage(), {
       review: () =>
         new Promise((resolve) => {
           finish = () => resolve(item({ status: "approved" }));
         }),
     });
-    const mine = await view.findByRole("button", { name: "อนุมัติ Somchai G ฟุตบอลชาย" });
-    fireEvent.click(mine);
-    await waitFor(() => expect(mine.getAttribute("aria-busy")).toBe("true"));
-    // The other row waits too, but without a spinner.
-    const theirs = view.getByRole("button", { name: "อนุมัติ Somsri K ฟุตบอลชาย" });
-    expect(theirs.hasAttribute("disabled")).toBe(true);
-    expect(theirs.getAttribute("aria-busy")).toBeNull();
+    const dialog = await openDetails(view);
+    const approve = dialog.getByRole("button", { name: "อนุมัติ" });
+    fireEvent.click(approve);
+    await waitFor(() => expect(approve.getAttribute("aria-busy")).toBe("true"));
+    expect(dialog.getByRole("button", { name: "ไม่อนุมัติ" }).hasAttribute("disabled")).toBe(true);
     finish();
-    await waitFor(() => expect(mine.getAttribute("aria-busy")).toBeNull());
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 
   test("rejecting asks for a reason", async () => {
@@ -151,22 +166,41 @@ describe("/staff/athletes", () => {
         return item({ status: "rejected" });
       },
     });
-    fireEvent.click(await view.findByRole("button", { name: "ไม่อนุมัติ Somchai G ฟุตบอลชาย" }));
-    const submit = await view.findByRole("button", { name: "ไม่อนุมัติ" });
+    const details = await openDetails(view);
+    fireEvent.click(details.getByRole("button", { name: "ไม่อนุมัติ" }));
+    const reject = within(await view.findByRole("dialog", { name: "ไม่อนุมัติ Somchai G" }));
+    const submit = reject.getByRole("button", { name: "ไม่อนุมัติ" });
     fireEvent.click(submit);
     await waitFor(() =>
-      expect(view.getByLabelText("เหตุผล").getAttribute("aria-invalid")).toBe("true"),
+      expect(reject.getByLabelText("เหตุผล").getAttribute("aria-invalid")).toBe("true"),
     );
     expect(reviewed).toEqual([]);
 
-    fireEvent.change(view.getByLabelText("เหตุผล"), { target: { value: "เอกสารไม่ครบ" } });
+    fireEvent.change(reject.getByLabelText("เหตุผล"), { target: { value: "เอกสารไม่ครบ" } });
     fireEvent.click(submit);
     await waitFor(() =>
       expect(reviewed).toEqual([["r-1", { status: "rejected", note: "เอกสารไม่ครบ", version: 3 }]]),
     );
   });
 
-  test("staff who can view only see the list, without buttons", async () => {
+  test("rejected registrations show the reason and can go back to review", async () => {
+    const reviewed: unknown[] = [];
+    const view = setup(listPage({ items: [item({ status: "rejected", reviewNote: "รูปไม่ชัด" })] }), {
+      review: async (id, json) => {
+        reviewed.push([id, json]);
+        return item();
+      },
+    });
+    const dialog = await openDetails(view);
+    expect(dialog.getByText("เหตุผล: รูปไม่ชัด")).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "ไม่อนุมัติ" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "กลับไปรอตรวจสอบ" }));
+    await waitFor(() =>
+      expect(reviewed).toEqual([["r-1", { status: "review", note: "", version: 3 }]]),
+    );
+  });
+
+  test("staff who can view only see the details, without buttons", async () => {
     const view = setup(
       listPage({
         scope: { kind: "all" },
@@ -179,10 +213,13 @@ describe("/staff/athletes", () => {
     expect(await view.findByText("นายสมชาย ใจดี")).toBeTruthy();
     expect(view.getByText("การสมัครของทุกสถาบัน")).toBeTruthy();
     expect(view.getByRole("combobox", { name: "สถาบัน" })).toBeTruthy();
-    // Row actions are named after the athlete; the status tabs are not actions.
-    expect(view.queryByRole("button", { name: /Somchai G/ })).toBeNull();
     expect(view.queryByRole("checkbox")).toBeNull();
     expect(view.queryByRole("button", { name: "ส่งออก CSV" })).toBeNull();
+
+    const dialog = await openDetails(view);
+    expect(dialog.getByText("65070001")).toBeTruthy();
+    for (const name of [/^อนุมัติ$/, /^ไม่อนุมัติ$/, /แก้ไขข้อมูล/, /กลับไปรอตรวจสอบ/])
+      expect(dialog.queryByRole("button", { name })).toBeNull();
   });
 
   test("managers edit the student id, institution and fields", async () => {
@@ -193,8 +230,8 @@ describe("/staff/athletes", () => {
         return item();
       },
     });
-    fireEvent.click(await view.findByRole("button", { name: "ตัวเลือกเพิ่มเติม Somchai G ฟุตบอลชาย" }));
-    fireEvent.click(await view.findByRole("menuitem", { name: "แก้ไขข้อมูล" }));
+    const details = await openDetails(view);
+    fireEvent.click(details.getByRole("button", { name: "แก้ไขข้อมูล" }));
     fireEvent.change(view.getByLabelText("รหัสนักศึกษา"), { target: { value: "65070002" } });
     fireEvent.change(view.getByLabelText("เบอร์เสื้อ"), { target: { value: "11" } });
     await choose(view.getByRole("combobox", { name: "สถาบันของนักกีฬา" }), "สจล.");

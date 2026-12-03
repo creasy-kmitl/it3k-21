@@ -26,7 +26,6 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@it3k/ui/components/dropdown-menu";
 import {
@@ -58,7 +57,6 @@ import {
   History,
   IdCard,
   type LucideIcon,
-  MoreHorizontal,
   Pencil,
   RotateCcw,
   Search,
@@ -67,7 +65,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -90,7 +88,7 @@ import { useApis } from "@/lib/api-context";
 import type { AthleteFilters, AthleteItem } from "@/lib/athletes";
 import { csvBlob } from "@/lib/csv";
 import { fileContentUrl } from "@/lib/files";
-import { PrivateFileLink } from "@/components/private-file";
+import { PrivateFileLink, PrivateImage } from "@/components/private-file";
 import { optional, replacesHistory } from "@/lib/list-search";
 import { downloadBlob } from "@/lib/qr-export";
 import { ErrorState } from "@/components/error-state";
@@ -196,7 +194,10 @@ export function athletesCsv(items: AthleteItem[]) {
   ]);
 }
 
-type Acting = { kind: "reject"; items: AthleteItem[] } | { kind: "edit"; item: AthleteItem };
+type Acting =
+  | { kind: "view"; id: string }
+  | { kind: "reject"; items: AthleteItem[] }
+  | { kind: "edit"; item: AthleteItem };
 
 const SORT_ICONS: Record<AthleteSort, LucideIcon> = {
   division: ArrowDownWideNarrow,
@@ -382,6 +383,12 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
   const selectable = !!(data?.canReview || data?.canExport);
   const chosen = items.filter((item) => selected.has(item.id));
   const allChosen = items.length > 0 && chosen.length === items.length;
+  // The dialog follows the row on screen, so it always shows the latest version
+  // and closes once the row leaves the list (approved while on "รอตรวจสอบ").
+  const viewing = acting?.kind === "view" ? items.find((item) => item.id === acting.id) : undefined;
+  if (acting?.kind === "view" && data && !viewing) setActing(null);
+  const closeView = (id: string) =>
+    setActing((current) => (current?.kind === "view" && current.id === id ? null : current));
   const toggle = (id: string, on: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
@@ -553,7 +560,7 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
           )}
           <ul className="flex flex-col divide-y" aria-busy={list.isFetching}>
             {items.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <li key={item.id} className="flex items-center gap-3 pl-4 hover:bg-muted/50">
                 {selectable && (
                   <Checkbox
                     aria-label={`เลือก ${who(item)}`}
@@ -561,116 +568,33 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
                     onCheckedChange={(on) => toggle(item.id, on)}
                   />
                 )}
-                <Avatar>
-                  <AvatarImage src={item.athlete.image ?? undefined} alt="" />
-                  <AvatarFallback>
-                    {item.athlete.name.trim().slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate font-medium">
-                    {fullName(item.athlete)}
-                    {item.athlete.nickname && (
-                      <span className="text-muted-foreground"> ({item.athlete.nickname})</span>
-                    )}
-                  </span>
-                  <span className="text-sm">
-                    {item.sport.name} · {item.division.name}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <StatusBadge status={item.status} />
-                    <InstitutionLabel
-                      institution={item.institution}
-                      className="rounded-md border px-1.5 py-0.5 text-foreground"
-                    />
-                    {item.athlete.studentId && <span>รหัส {item.athlete.studentId}</span>}
-                    {item.studentCardFileId ? (
-                      <PrivateFileLink
-                        fileId={item.studentCardFileId}
-                        className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
-                      >
-                        <IdCard className="size-3.5" aria-hidden />
-                        ดูบัตรนักศึกษา
-                        <span className="sr-only">ของ {who(item)}</span>
-                      </PrivateFileLink>
-                    ) : (
-                      <span>ไม่มีรูปบัตร</span>
-                    )}
-                    {item.shirtNumber !== null && <span>เบอร์ {item.shirtNumber}</span>}
-                    {item.badmintonRank !== null && <span>มือ {item.badmintonRank}</span>}
-                    {item.ign && <span>IGN {item.ign}</span>}
-                    {item.isInstitutionRepresentative !== null && (
-                      <span>
-                        {item.isInstitutionRepresentative ? "ผู้แทนสถาบัน" : "ไม่ใช่ผู้แทนสถาบัน"}
-                      </span>
-                    )}
-                    {item.discordUsername && <span>Discord {item.discordUsername}</span>}
-                  </span>
-                  {item.reviewNote && (
-                    <span className="text-sm text-destructive">เหตุผล: {item.reviewNote}</span>
-                  )}
-                </div>
-                <div className="flex basis-full items-center justify-end gap-1.5 sm:basis-auto">
-                  {data?.canReview && item.status !== "approved" && (
-                    <LoadingButton
-                      variant="success"
-                      size="sm"
-                      aria-label={`อนุมัติ ${who(item)}`}
-                      icon={Check}
-                      loading={reviewing(item, "approved")}
-                      disabled={review.isPending || bulkApprove.isPending}
-                      onClick={() => review.mutate({ item, status: "approved" })}
-                    >
-                      อนุมัติ
-                    </LoadingButton>
-                  )}
-                  {data?.canReview && item.status !== "rejected" && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`ไม่อนุมัติ ${who(item)}`}
-                      onClick={() => setActing({ kind: "reject", items: [item] })}
-                    >
-                      <X data-icon="inline-start" aria-hidden className="text-destructive" />
-                      ไม่อนุมัติ
-                    </Button>
-                  )}
-                  {((data?.canReview && item.status !== "review") || data?.canEdit) && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <LoadingButton
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`ตัวเลือกเพิ่มเติม ${who(item)}`}
-                            icon={MoreHorizontal}
-                            loading={reviewing(item, "review")}
-                          />
-                        }
+                <button
+                  type="button"
+                  aria-label={`ดูข้อมูล ${who(item)}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 text-left outline-none focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                  onClick={() => setActing({ kind: "view", id: item.id })}
+                >
+                  <AthleteAvatar athlete={item.athlete} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="truncate font-medium">
+                      {fullName(item.athlete)}
+                      {item.athlete.nickname && (
+                        <span className="text-muted-foreground"> ({item.athlete.nickname})</span>
+                      )}
+                    </span>
+                    <span className="truncate text-sm">
+                      {item.sport.name} · {item.division.name}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <StatusBadge status={item.status} />
+                      <InstitutionLabel
+                        institution={item.institution}
+                        className="rounded-md border px-1.5 py-0.5 text-foreground"
                       />
-                      <DropdownMenuContent align="end" className="w-52">
-                        {data?.canEdit && (
-                          <DropdownMenuItem onClick={() => setActing({ kind: "edit", item })}>
-                            <Pencil aria-hidden />
-                            แก้ไขข้อมูล
-                          </DropdownMenuItem>
-                        )}
-                        {data?.canReview && item.status !== "review" && (
-                          <>
-                            {data.canEdit && <DropdownMenuSeparator />}
-                            <DropdownMenuItem
-                              disabled={review.isPending}
-                              onClick={() => review.mutate({ item, status: "review" })}
-                            >
-                              <RotateCcw aria-hidden />
-                              กลับไปรอตรวจสอบ
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
               </li>
             ))}
           </ul>
@@ -756,6 +680,22 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
         </section>
       )}
 
+      {viewing && (
+        <AthleteDialog
+          key={viewing.id}
+          item={viewing}
+          canReview={!!data?.canReview}
+          canEdit={!!data?.canEdit}
+          busy={review.isPending || bulkApprove.isPending}
+          reviewing={(status) => reviewing(viewing, status)}
+          onReview={(status) =>
+            review.mutate({ item: viewing, status }, { onSuccess: () => closeView(viewing.id) })
+          }
+          onReject={() => setActing({ kind: "reject", items: [viewing] })}
+          onEdit={() => setActing({ kind: "edit", item: viewing })}
+          onClose={() => closeView(viewing.id)}
+        />
+      )}
       {acting?.kind === "reject" && (
         <RejectDialog
           key={acting.items.map((item) => item.id).join()}
@@ -768,6 +708,204 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
         <EditDialog key={acting.item.id} item={acting.item} onClose={() => setActing(null)} />
       )}
     </div>
+  );
+}
+
+function AthleteAvatar({
+  athlete,
+  className,
+}: {
+  athlete: AthleteItem["athlete"];
+  className?: string;
+}) {
+  return (
+    <Avatar className={className}>
+      <AvatarImage src={athlete.image ?? undefined} alt="" />
+      <AvatarFallback>{athlete.name.trim().slice(0, 2).toUpperCase()}</AvatarFallback>
+    </Avatar>
+  );
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm break-words">{children}</dd>
+    </div>
+  );
+}
+
+const registeredAt = new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short" });
+
+/** One registration in full, with the review buttons the viewer may use. */
+function AthleteDialog({
+  item,
+  canReview,
+  canEdit,
+  busy,
+  reviewing,
+  onReview,
+  onReject,
+  onEdit,
+  onClose,
+}: {
+  item: AthleteItem;
+  canReview: boolean;
+  canEdit: boolean;
+  busy: boolean;
+  reviewing: (status: RegistrationStatus) => boolean;
+  onReview: (status: RegistrationStatus) => void;
+  onReject: () => void;
+  onEdit: () => void;
+  onClose: () => void;
+}) {
+  const { athlete } = item;
+  const name = who(item);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <AthleteAvatar athlete={athlete} className="size-12" />
+            <div className="flex min-w-0 flex-col gap-1">
+              <DialogTitle>
+                {fullName(athlete)}
+                {athlete.nickname && (
+                  <span className="font-normal text-muted-foreground"> ({athlete.nickname})</span>
+                )}
+              </DialogTitle>
+              <DialogDescription>
+                {item.sport.name} · {item.division.name}
+              </DialogDescription>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+            <StatusBadge status={item.status} />
+            <InstitutionLabel
+              institution={item.institution}
+              className="rounded-md border px-1.5 py-0.5"
+            />
+          </div>
+        </DialogHeader>
+
+        {item.reviewNote && (
+          <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            เหตุผล: {item.reviewNote}
+          </p>
+        )}
+
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+          <Detail label="รหัสนักศึกษา">{athlete.studentId || "-"}</Detail>
+          <Detail label="เบอร์โทร">
+            {athlete.phone ? (
+              <a href={`tel:${athlete.phone}`} className="text-primary hover:underline">
+                {athlete.phone}
+              </a>
+            ) : (
+              "-"
+            )}
+          </Detail>
+          {item.shirtNumber !== null && <Detail label="เบอร์เสื้อ">{item.shirtNumber}</Detail>}
+          {item.badmintonRank !== null && <Detail label="มือ">{item.badmintonRank}</Detail>}
+          {item.ign && (
+            <Detail label="ชื่อในเกม (IGN)">
+              {item.ign}
+              {item.ignReading && (
+                <span className="text-muted-foreground"> ({item.ignReading})</span>
+              )}
+            </Detail>
+          )}
+          {item.facebookUrl.startsWith("https://") && (
+            <Detail label="Facebook">
+              <a
+                href={item.facebookUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary hover:underline"
+              >
+                {item.facebookUrl.replace(/^https:\/\/(www\.)?/, "")}
+              </a>
+            </Detail>
+          )}
+          {item.isInstitutionRepresentative !== null && (
+            <Detail label="ผู้แทนสถาบัน">{item.isInstitutionRepresentative ? "ใช่" : "ไม่ใช่"}</Detail>
+          )}
+          {item.discordUsername && <Detail label="Discord">{item.discordUsername}</Detail>}
+          <Detail label="สมัครเมื่อ">{registeredAt.format(new Date(item.createdAt))}</Detail>
+        </dl>
+
+        <section aria-label="บัตรนักศึกษา" className="flex flex-col gap-2">
+          <h3 className="text-xs text-muted-foreground">บัตรนักศึกษา</h3>
+          {item.studentCardFileId ? (
+            <PrivateFileLink
+              fileId={item.studentCardFileId}
+              className="group flex flex-col gap-2 text-sm text-primary"
+            >
+              <PrivateImage
+                fileId={item.studentCardFileId}
+                alt={`บัตรนักศึกษาของ ${name}`}
+                className="max-h-64 w-full rounded-lg border bg-muted object-contain"
+              />
+              <span className="inline-flex items-center gap-1 group-hover:underline">
+                <IdCard className="size-3.5" aria-hidden />
+                ดูบัตรนักศึกษา
+                <span className="sr-only">ของ {name}</span>
+              </span>
+            </PrivateFileLink>
+          ) : (
+            <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+              ไม่มีรูปบัตร
+            </p>
+          )}
+        </section>
+
+        {(canReview || canEdit) && (
+          <DialogFooter className="flex-col sm:justify-between">
+            <div className="flex flex-wrap gap-1.5">
+              {canEdit && (
+                <Button variant="ghost" size="sm" onClick={onEdit}>
+                  <Pencil data-icon="inline-start" aria-hidden />
+                  แก้ไขข้อมูล
+                </Button>
+              )}
+              {canReview && item.status !== "review" && (
+                <LoadingButton
+                  variant="ghost"
+                  size="sm"
+                  icon={RotateCcw}
+                  loading={reviewing("review")}
+                  disabled={busy}
+                  onClick={() => onReview("review")}
+                >
+                  กลับไปรอตรวจสอบ
+                </LoadingButton>
+              )}
+            </div>
+            {canReview && (
+              <div className="flex flex-wrap justify-end gap-1.5">
+                {item.status !== "rejected" && (
+                  <Button variant="outline" disabled={busy} onClick={onReject}>
+                    <X data-icon="inline-start" aria-hidden className="text-destructive" />
+                    ไม่อนุมัติ
+                  </Button>
+                )}
+                {item.status !== "approved" && (
+                  <LoadingButton
+                    variant="success"
+                    icon={Check}
+                    loading={reviewing("approved")}
+                    disabled={busy}
+                    onClick={() => onReview("approved")}
+                  >
+                    อนุมัติ
+                  </LoadingButton>
+                )}
+              </div>
+            )}
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
