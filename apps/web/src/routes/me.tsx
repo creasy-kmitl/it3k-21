@@ -24,6 +24,7 @@ import {
   Pencil,
   Phone,
   Pill,
+  RotateCw,
   ScanBarcode,
   Smile,
   Stethoscope,
@@ -277,7 +278,30 @@ export function SportCheckinCard() {
     queryKey: ["registrations", "me", "checkin-code"],
     queryFn: () => registrations.checkinCode(),
   });
-  const value = code.data?.code;
+  if (code.isPending)
+    return (
+      <Card role="status" aria-label="กำลังโหลดรหัสเช็คอิน">
+        <CardContent className="flex flex-col items-center gap-3">
+          <Skeleton className="h-5 w-36 self-start" />
+          <Skeleton className="h-[72px] w-full" />
+          <Skeleton className="h-8 w-40" />
+        </CardContent>
+      </Card>
+    );
+  if (code.isError)
+    return (
+      <Card>
+        <CardContent>
+          <ErrorState
+            error={code.error}
+            onRetry={code.refetch}
+            title="โหลดรหัสเช็คอินไม่สำเร็จ"
+            size="sm"
+          />
+        </CardContent>
+      </Card>
+    );
+  const value = code.data.code;
   if (!value) return null;
   return (
     <Card>
@@ -351,10 +375,20 @@ function AthleteCard() {
             ))}
           </RegistrationRows>
         )}
-        <Button className="self-start" render={<Link to="/sports" />} nativeButton={false}>
-          <Trophy data-icon="inline-start" aria-hidden />
-          {items.length === 0 ? "สมัครเป็นนักกีฬา" : "จัดการการสมัคร"}
-        </Button>
+        {mine.isPending ? (
+          // Whether it says "สมัคร" or "จัดการ" depends on what has loaded.
+          <Skeleton role="status" aria-label="กำลังโหลด" className="h-9 w-40" />
+        ) : mine.isError ? (
+          <Button variant="outline" className="self-start" onClick={() => void mine.refetch()}>
+            <RotateCw data-icon="inline-start" aria-hidden />
+            ลองโหลดอีกครั้ง
+          </Button>
+        ) : (
+          <Button className="self-start" render={<Link to="/sports" />} nativeButton={false}>
+            <Trophy data-icon="inline-start" aria-hidden />
+            {items.length === 0 ? "สมัครเป็นนักกีฬา" : "จัดการการสมัคร"}
+          </Button>
+        )}
       </CardContent>
     </Card>
   );

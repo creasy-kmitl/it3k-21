@@ -123,3 +123,29 @@ describe("perksFor", () => {
     );
   });
 });
+
+describe("Discord card while loading", () => {
+  function renderWith(discord: () => Promise<MyDiscord>) {
+    const base = fakeApis({ registrations: fakeRegistrationsApi({}) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return renderAtRoot(() => (
+      <QueryClientProvider client={client}>
+        <ApiProvider value={{ ...base, profile: { ...base.profile, discord } }}>
+          <DiscordCard />
+        </ApiProvider>
+      </QueryClientProvider>
+    ));
+  }
+
+  test("holds its place while loading instead of popping in", async () => {
+    const v = await renderWith(() => new Promise(() => {}));
+    expect(await v.findByRole("status", { name: "กำลังโหลด Discord" })).toBeTruthy();
+  });
+
+  test("says so when it cannot load, with a retry", async () => {
+    const v = await renderWith(async () => {
+      throw new Error("boom");
+    });
+    expect(await v.findByText("โหลดข้อมูล Discord ไม่สำเร็จ")).toBeTruthy();
+  });
+});

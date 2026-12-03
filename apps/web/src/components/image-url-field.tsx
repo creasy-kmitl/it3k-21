@@ -12,6 +12,7 @@ import { useApis } from "@/lib/api-context";
 import { toastError } from "@/lib/errors";
 import { publicFileUrl } from "@/lib/files";
 import { useMe } from "@/lib/users";
+import { LoadingButton } from "@/components/loading-button";
 
 const isPhoto = (type: string) => PHOTO_TYPES.some((allowed) => allowed === type);
 
@@ -75,16 +76,18 @@ export function ImageUrlField({
         )}
       </div>
       <div className={cn("grid gap-2", url !== "" && "grid-cols-2 sm:flex")}>
-        <Button
+        <LoadingButton
           type="button"
           variant="outline"
           className="h-11 sm:h-9"
+          icon={ImagePlus}
+          // The file library needs the account, so the button waits for it.
+          loading={me.isPending}
           disabled={!me.data}
           onClick={() => setPicking(true)}
         >
-          <ImagePlus data-icon="inline-start" aria-hidden />
           {url !== "" ? "เปลี่ยนรูป" : "อัปโหลดหรือเลือกรูป"}
-        </Button>
+        </LoadingButton>
         {url !== "" && (
           <Button
             type="button"

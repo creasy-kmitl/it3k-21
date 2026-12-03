@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useState, type ReactNode } 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { authClient } from "@/lib/auth-client";
+import Loader from "@/components/loader";
 
 export type SessionObserver = {
   useSession: () => {
@@ -52,5 +53,8 @@ export function SessionBoundary({
   // Unmounting also stops pending autosaves and aborts active file uploads.
   return !ended && currentId === userId ? (
     <EndSessionContext value={endSession}>{children}</EndSessionContext>
-  ) : null;
+  ) : (
+    // While the session loads, or on the way to sign-in, a spinner beats a blank page.
+    <Loader />
+  );
 }
