@@ -72,7 +72,7 @@ describe("staff menu", () => {
     ]);
   });
 
-  test("other institutions' registration staff see athletes but no competition pages", () => {
+  test("other institutions' registration and sports staff see athletes but no competition pages", () => {
     const menu = sportsMenu(["athletes.read", "athletes.export"]);
     expect(menu).toContain("/staff/athletes");
     expect(menu).not.toContain("/staff/teams");

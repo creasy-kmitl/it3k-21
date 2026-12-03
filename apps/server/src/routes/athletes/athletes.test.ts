@@ -50,6 +50,7 @@ beforeEach(async () => {
   // One head seat per department, so the other institution's leader is vicehead.
   await t.seedUser("kmutt-head", { department: "ทะเบียน", seat: "vicehead", institution: "kmutt" });
   await t.seedUser("kmutt-staff", { department: "ทะเบียน", institution: "kmutt" });
+  await t.seedUser("kmutt-sports", { department: "กีฬา", institution: "kmutt" });
   await t.seedUser("art", { department: "Art", institution: "kmitl" });
   for (const [id, institution] of [
     ["kmitl-1", "kmitl"],
@@ -95,6 +96,33 @@ describe("reading", () => {
         "kmutt-2",
       ]);
     }
+  });
+
+  test("other institutions' sports staff follow their own athletes and approvals", async () => {
+    await t.db
+      .update(sportRegistration)
+      .set({ status: "approved" })
+      .where(eq(sportRegistration.userId, "kmutt-1"));
+    type Page = {
+      items: Item[];
+      counts: Record<string, number>;
+      canReview: boolean;
+      canEdit: boolean;
+      canExport: boolean;
+    };
+    const { res, body } = await send<Page>("kmutt-sports", "GET", "/");
+    expect(res.status).toBe(200);
+    expect(body.items.map((item) => [item.athlete.userId, item.status]).toSorted()).toEqual([
+      ["kmutt-1", "approved"],
+      ["kmutt-2", "review"],
+    ]);
+    expect(body.counts).toEqual({ review: 1, approved: 1, rejected: 0 });
+    expect(body).toMatchObject({ canReview: false, canEdit: false, canExport: true });
+    expect((await send<Page>("kmutt-sports", "GET", "/?institution=kmitl")).body.items).toEqual([]);
+    expect(ids((await send<Page>("kmutt-sports", "GET", "/export")).body)).toEqual([
+      "kmutt-1",
+      "kmutt-2",
+    ]);
   });
 
   test("lists carry the profile, student id and the caller's rights", async () => {
@@ -172,8 +200,8 @@ describe("reviewing", () => {
   const review = (who: string, id: string, json: unknown) =>
     send<Item & { message?: string }>(who, "PUT", `/${id}/status`, json);
 
-  test("other institutions' registration, staff or a leftover seat, cannot review", async () => {
-    for (const who of ["kmutt-staff", "kmutt-head"]) {
+  test("other institutions' registration or sports staff, or a leftover seat, cannot review", async () => {
+    for (const who of ["kmutt-staff", "kmutt-head", "kmutt-sports"]) {
       const res = await review(who, "r-kmutt-1-football", {
         status: "approved",
         note: "",
@@ -294,7 +322,7 @@ describe("editing", () => {
   });
 
   test("only full managers edit", async () => {
-    for (const who of ["reg-staff", "kmutt-head", "tech-staff"]) {
+    for (const who of ["reg-staff", "kmutt-head", "kmutt-sports", "tech-staff"]) {
       expect((await send(who, "PUT", "/r-kmutt-1-football", edit)).res.status).toBe(403);
     }
   });
