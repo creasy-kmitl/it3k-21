@@ -14,7 +14,8 @@
 //   registerAthletes without an institution            nothing
 //   assistSports, head/vice (KMITL)                    run competitions and edit sport rules
 //   assistSports, KMITL staff                          read competitions and keep score
-//   assistSports, any other institution                nothing
+//   assistSports, any other institution                read and export its own athletes
+//   assistSports without an institution                nothing
 //
 // Seats are KMITL's (mayHoldSeat): a seat holder of another institution, left
 // from before that rule, counts as staff of their institution.
@@ -104,6 +105,14 @@ const SPORTS_STAFF: SportAccess = {
   can: new Set(["competition.read", "matches.score"]),
   scope: { kind: "all" },
 };
+// Another institution's ทะเบียน or sports staff follow their own athletes'
+// registrations and approval status, but leave reviewing them to KMITL.
+function ownAthletes(institution: Institution): SportAccess {
+  return {
+    can: new Set(["athletes.read", "athletes.export"]),
+    scope: { kind: "institution", institution },
+  };
+}
 
 export function sportAccess(actor: SportActor | null): SportAccess {
   if (!actor || actor.banned) return NONE;
@@ -113,7 +122,8 @@ export function sportAccess(actor: SportActor | null): SportAccess {
   const registers = hasCapability(actor.departmentCode, "registerAthletes");
   if (hasCapability(actor.departmentCode, "assistSports")) {
     if (actor.leadershipRole && mayHoldSeat(actor.institution)) return SPORTS_LEADER;
-    return actor.institution === HOST_INSTITUTION ? SPORTS_STAFF : NONE;
+    if (!actor.institution) return NONE;
+    return actor.institution === HOST_INSTITUTION ? SPORTS_STAFF : ownAthletes(actor.institution);
   }
   if (!runs && !registers) return NONE;
   // A seat always belongs to the account's own department.
@@ -122,10 +132,7 @@ export function sportAccess(actor: SportActor | null): SportAccess {
   // Without an institution nobody can tell whose athletes they may see.
   if (!actor.institution) return NONE;
   if (actor.institution === HOST_INSTITUTION) return REG_KMITL_STAFF;
-  return {
-    can: new Set(["athletes.read", "athletes.export"]),
-    scope: { kind: "institution", institution: actor.institution },
-  };
+  return ownAthletes(actor.institution);
 }
 
 export function canSport(actor: SportActor | null, permission: SportPermission): boolean {

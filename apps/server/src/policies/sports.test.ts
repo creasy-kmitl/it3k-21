@@ -133,12 +133,22 @@ describe("sport access", () => {
     ]);
     for (const who of [
       actor({ departmentCode: "sports" }),
+      actor({ role: "participant", departmentCode: "sports", institution: "kmitl" }),
+      actor({ departmentCode: "sports", institution: "kmutt", banned: true }),
+    ]) {
+      expect(permissions(who)).toEqual([]);
+      expect(sportAccess(who).scope).toEqual({ kind: "none" });
+    }
+  });
+
+  test("other institutions' sports staff read and export their own athletes", () => {
+    for (const who of [
       actor({ departmentCode: "sports", institution: "kmutt" }),
       // A seat left from before seats were KMITL's.
       actor({ departmentCode: "sports", leadershipRole: "head", institution: "kmutt" }),
-      actor({ role: "participant", departmentCode: "sports", institution: "kmitl" }),
     ]) {
-      expect(permissions(who)).toEqual([]);
+      expect(permissions(who)).toEqual(["athletes.export", "athletes.read"]);
+      expect(sportAccess(who).scope).toEqual({ kind: "institution", institution: "kmutt" });
     }
   });
 
