@@ -119,6 +119,8 @@ export function ViewAsDialog({
                   items={departmentItems}
                   value={departmentId || null}
                   onChange={(value) => setDepartmentId(value ?? "")}
+                  loading={departments.isPending}
+                  loadError={departments.isError}
                 />
               </Field>
             )}

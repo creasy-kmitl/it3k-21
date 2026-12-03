@@ -142,7 +142,11 @@ export function QrPresetBar({
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          {list.isPending ? "กำลังโหลด preset…" : "ยังไม่มี preset บันทึกดีไซน์นี้ไว้ให้ทั้งทีมใช้ซ้ำได้"}
+          {list.isPending
+            ? "กำลังโหลด preset…"
+            : list.isError
+              ? "โหลด preset ไม่สำเร็จ"
+              : "ยังไม่มี preset บันทึกดีไซน์นี้ไว้ให้ทั้งทีมใช้ซ้ำได้"}
         </p>
       )}
       {canCreate && (

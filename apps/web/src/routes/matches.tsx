@@ -130,6 +130,7 @@ export function MatchesView({
       )}
       <MatchFiltersBar
         options={options.data}
+        optionsError={options.isError}
         value={view === "bracket" ? filters : chosen}
         onChange={onChange}
         bracket={view === "bracket"}

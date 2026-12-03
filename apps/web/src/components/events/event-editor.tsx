@@ -407,7 +407,7 @@ export function EventEditor({
             <IconSelect
               id="event-venue"
               label="สถานที่"
-              placeholder={venues.isPending ? "กำลังโหลดสถานที่" : "เลือกสถานที่"}
+              placeholder="เลือกสถานที่"
               searchPlaceholder="ค้นหาสถานที่"
               emptyLabel="ไม่พบสถานที่ เพิ่มได้ที่หน้าสถานที่"
               items={[
@@ -420,6 +420,9 @@ export function EventEditor({
               ]}
               value={selectedVenue?.id ?? null}
               onChange={(venueId) => set("venueId", venueId)}
+              // Until the venues load, a saved venue would read as "ไม่ระบุสถานที่".
+              loading={venues.isPending}
+              loadError={venues.isError}
             />
           </Field>
         </Section>
@@ -526,6 +529,7 @@ export function EventEditor({
             value={form.ticketTypes}
             onChange={(types) => set("ticketTypes", types)}
             sports={sports.data?.items ?? []}
+            sportsLoading={sports.isPending}
             sportEvent={sport}
             issues={issues}
             expanded={expanded}

@@ -30,6 +30,7 @@ import { STATUS_LABELS } from "@/lib/calendar-labels";
 import type { LeadershipDepartment } from "@/lib/leadership";
 
 import { IconLabel } from "./icon-label";
+import { Spinner } from "@it3k/ui/components/spinner";
 
 export const VIEWS = ["month", "week", "day", "agenda"] as const;
 export type CalendarView = (typeof VIEWS)[number];
@@ -137,11 +138,17 @@ export function DepartmentScopePicker({
   onChange,
   departments,
   myDepartmentId,
+  loading,
+  loadError,
 }: {
   scope: DepartmentScope;
   onChange: (scope: DepartmentScope) => void;
   departments: LeadershipDepartment[];
   myDepartmentId: string | null;
+  /** The departments are still loading, so there is nothing to pick yet. */
+  loading?: boolean;
+  /** The departments failed to load. */
+  loadError?: boolean;
 }) {
   const chosen = scope.kind === "some" ? scope.ids : [];
   const toggle = (id: string, checked: boolean) => {
@@ -159,7 +166,7 @@ export function DepartmentScopePicker({
   };
   const pickedLabel =
     chosen.length === 1
-      ? (departments.find((d) => d.id === chosen[0])?.name ?? "1 แผนก")
+      ? (departments.find((d) => d.id === chosen[0])?.name ?? (loading ? "…" : "1 แผนก"))
       : `${chosen.length} แผนก`;
   return (
     <fieldset
@@ -184,16 +191,25 @@ export function DepartmentScopePicker({
               size="sm"
               variant={scope.kind === "some" ? "default" : "outline"}
               aria-pressed={scope.kind === "some"}
+              disabled={loading}
+              aria-busy={loading || undefined}
             />
           }
         >
-          <UsersRound data-icon="inline-start" />
+          {loading ? (
+            <Spinner data-icon="inline-start" aria-hidden />
+          ) : (
+            <UsersRound data-icon="inline-start" />
+          )}
           {scope.kind === "some" ? pickedLabel : "เลือกแผนก"}
           <ChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="max-h-80 w-60 overflow-y-auto">
           <DropdownMenuGroup>
             <DropdownMenuLabel>แสดงปฏิทินของ</DropdownMenuLabel>
+            {loadError && (
+              <p className="px-2 py-1.5 text-sm text-destructive">โหลดรายชื่อแผนกไม่สำเร็จ</p>
+            )}
             {departments.map((department) => {
               const checked =
                 scope.kind === "all" ||

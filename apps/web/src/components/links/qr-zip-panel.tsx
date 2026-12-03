@@ -108,7 +108,13 @@ export function QrZipPanel({
         <OptionSelect
           id="zip-design"
           label="ดีไซน์"
-          hint="ใช้ preset ของทีม หรือดีไซน์ที่ปรับไว้ล่าสุดในหน้า QR Code บนเครื่องนี้"
+          hint={
+            presets.isPending
+              ? "กำลังโหลด preset ของทีม…"
+              : presets.isError
+                ? "โหลด preset ของทีมไม่สำเร็จ ใช้ดีไซน์ล่าสุดหรือขาวดำได้"
+                : "ใช้ preset ของทีม หรือดีไซน์ที่ปรับไว้ล่าสุดในหน้า QR Code บนเครื่องนี้"
+          }
           options={sources}
           value={source}
           onChange={setSource}

@@ -1,6 +1,6 @@
 // Test-only: renders UI with a fresh, non-retrying QueryClient, plus a fake
 // leadership API whose methods fail loudly unless a test provides them.
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { RouteComponent } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -36,6 +36,10 @@ export function renderWithQuery(ui: ReactNode) {
 
 /** Opens a select from its trigger and picks the option with this label. */
 export async function choose(trigger: HTMLElement, option: string) {
+  // A select fed by a request stays disabled (aria-busy) until its choices load.
+  await waitFor(() => {
+    if (trigger.getAttribute("aria-busy") === "true") throw new Error("choices still loading");
+  });
   fireEvent.click(trigger);
   const item = await screen.findByRole("option", { name: option });
   // Base UI ignores mouse clicks that did not start on the item.

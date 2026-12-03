@@ -78,15 +78,16 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
   const match = detail.data?.match;
   const canManage = detail.data?.canManage ?? false;
   const editing = dialog === "edit" && match;
+  // Loaded ahead for anyone who may edit, so the edit dialog does not open empty.
   const divisions = useQuery({
     queryKey: ["competition-divisions"],
     queryFn: () => apis.competitionDivisions.list(),
-    enabled: !!editing,
+    enabled: canManage,
   });
   const venues = useQuery({
     queryKey: ["venues"],
     queryFn: () => apis.venues.list(),
-    enabled: !!editing,
+    enabled: canManage,
   });
 
   /** Keeps the page in step with what a write returned. */
@@ -367,6 +368,7 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
         <MatchForm
           divisions={divisions.data?.items ?? []}
           venues={venues.data?.items ?? []}
+          lookupsLoading={divisions.isPending || venues.isPending}
           initial={match}
           onClose={() => setDialog(null)}
           onSaved={(next) => {
@@ -494,6 +496,8 @@ function AssignTeam({
         ]}
         value={teamId}
         onChange={setTeamId}
+        loading={setup.isPending}
+        loadError={setup.isError}
       />
       <LoadingButton
         variant="outline"

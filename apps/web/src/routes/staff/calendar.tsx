@@ -302,6 +302,8 @@ export function CalendarPage({
           scope={scope}
           onChange={setScope}
           departments={departments.data ?? []}
+          loading={departments.isPending}
+          loadError={departments.isError}
           myDepartmentId={myDepartmentId}
         />
         <CalendarToolbar

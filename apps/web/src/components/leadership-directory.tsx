@@ -150,6 +150,8 @@ export default function LeadershipDirectory({
           items={[{ value: null, label: "ทุกฝ่าย", icon: ALL_DEPARTMENTS_ICON }, ...departmentItems]}
           value={departmentId ?? null}
           onChange={(value) => setDepartmentId(value ?? undefined)}
+          loading={departments.isPending}
+          loadError={departments.isError}
           className="sm:w-52"
         />
         <div className="relative flex-1">

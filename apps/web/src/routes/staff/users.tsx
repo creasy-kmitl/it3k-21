@@ -40,6 +40,7 @@ import { authClient, authError } from "@/lib/auth-client";
 import { reloadAt } from "@/lib/view-as";
 import { BusyRegion } from "@/components/busy-region";
 import { isRefreshing } from "@/lib/query-state";
+import { Spinner } from "@it3k/ui/components/spinner";
 
 export const Route = createFileRoute("/staff/users")({
   validateSearch: (search) => listSearchSchema.parse(search),
@@ -158,7 +159,12 @@ export function UsersPage({
         description="กำหนดสถานะ Guest, ผู้เข้าร่วม, นักกีฬา, Staff หรือหัวหน้าฝ่าย และพื้นที่จัดเก็บไฟล์"
       />
 
-      {me.data?.canManageUsers && <InvitationsPanel departments={departments.data ?? []} />}
+      {me.data?.canManageUsers && (
+        <InvitationsPanel
+          departments={departments.data ?? []}
+          departmentsLoading={departments.isPending}
+        />
+      )}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <IconSelect
@@ -166,6 +172,8 @@ export function UsersPage({
           items={departmentItems}
           value={departmentId ?? null}
           onChange={(value) => setDepartmentId(value ?? undefined)}
+          loading={departments.isPending}
+          loadError={departments.isError}
           className="sm:w-52"
         />
         <div className="relative flex-1">
@@ -261,6 +269,8 @@ export function UsersPage({
           key={editing.id}
           account={editing}
           departments={departments.data ?? []}
+          departmentsLoading={departments.isPending}
+          departmentsError={departments.isError}
           canGrantAdmin={accounts.data?.canGrantAdmin ?? false}
           assignableKinds={accounts.data?.assignableKinds ?? []}
           api={api}
@@ -352,6 +362,8 @@ const NO_INSTITUTION = "none";
 function EditAccountDialog({
   account,
   departments,
+  departmentsLoading,
+  departmentsError,
   canGrantAdmin,
   assignableKinds,
   api,
@@ -360,6 +372,8 @@ function EditAccountDialog({
 }: {
   account: Account;
   departments: LeadershipDepartment[];
+  departmentsLoading: boolean;
+  departmentsError: boolean;
   canGrantAdmin: boolean;
   /** What the caller may make this account; its current status stays listed. */
   assignableKinds: Status[];
@@ -486,7 +500,15 @@ function EditAccountDialog({
                 items={departmentItems}
                 value={departmentId || null}
                 onChange={(value) => setDepartmentId(value ?? "")}
+                loading={departmentsLoading}
+                loadError={departmentsError}
               />
+              {occupant.isFetching && (
+                <FieldDescription className="flex items-center gap-1.5">
+                  <Spinner className="size-3.5" aria-hidden />
+                  กำลังตรวจว่าใครครองตำแหน่งนี้อยู่…
+                </FieldDescription>
+              )}
               {occupant.data && (
                 <FieldDescription>
                   จะแทนที่ {occupant.data.displayName} ซึ่งจะกลายเป็น Staff ของฝ่ายนี้
@@ -547,7 +569,10 @@ function EditAccountDialog({
           <LoadingButton
             loading={save.isPending}
             disabled={
-              (account.canSetStorage && !validStorage) || (needsDepartment && departmentId === "")
+              (account.canSetStorage && !validStorage) ||
+              (needsDepartment && departmentId === "") ||
+              // Saving waits for who holds the seat, so the takeover warning is seen first.
+              occupant.isFetching
             }
             onClick={() => save.mutate()}
           >

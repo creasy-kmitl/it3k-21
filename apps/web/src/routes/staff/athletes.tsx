@@ -463,6 +463,8 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
         <IconSelect
           label="กีฬา"
           items={sportItems}
+          loading={sports.isPending}
+          loadError={sports.isError}
           value={filters.sport ?? null}
           icon={<Trophy aria-hidden className="text-muted-foreground" />}
           onChange={(sport) => setFilters({ sport: sport ?? undefined, page: undefined })}

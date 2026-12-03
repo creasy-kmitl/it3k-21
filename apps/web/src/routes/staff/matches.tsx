@@ -146,6 +146,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
     ? divisionItems.filter((d) => d.sportId === filters.sportId)
     : divisionItems;
   const venueItems = venues.data?.items ?? [];
+  const lookupsLoading = divisions.isPending || venues.isPending;
   const canManage = matches.data?.canManage ?? false;
   const set = (patch: MatchFilters) => setFilters((current) => ({ ...current, ...patch }));
 
@@ -199,6 +200,8 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
           ]}
           value={filters.sportId ?? null}
           onChange={(sportId) => set({ sportId: sportId ?? undefined, divisionId: undefined })}
+          loading={divisions.isPending}
+          loadError={divisions.isError}
         />
         <MatchSelect
           label="ประเภท"
@@ -206,6 +209,8 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
           items={[{ value: null, label: "ทุกประเภท" }, ...divisionSelectItems(shownDivisions)]}
           value={filters.divisionId ?? null}
           onChange={(divisionId) => set({ divisionId: divisionId ?? undefined })}
+          loading={divisions.isPending}
+          loadError={divisions.isError}
         />
         {view === "list" && (
           <MatchSelect
@@ -217,6 +222,8 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
             ]}
             value={filters.venueId ?? null}
             onChange={(venueId) => set({ venueId: venueId ?? undefined })}
+            loading={venues.isPending}
+            loadError={venues.isError}
           />
         )}
         {view === "list" && (
@@ -283,6 +290,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         <MatchForm
           divisions={divisionItems}
           venues={venueItems}
+          lookupsLoading={lookupsLoading}
           initial={null}
           divisionId={filters.divisionId ?? null}
           onClose={() => setCreating(false)}
@@ -296,6 +304,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         <MatchForm
           divisions={divisionItems}
           venues={venueItems}
+          lookupsLoading={lookupsLoading}
           initial={null}
           preset={preset}
           onClose={() => setPreset(null)}
@@ -305,6 +314,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
       {building && (
         <BracketBuilder
           divisions={divisionItems}
+          divisionsLoading={divisions.isPending}
           divisionId={filters.divisionId ?? null}
           onClose={() => setBuilding(false)}
           onBuilt={() => setBuilding(false)}
