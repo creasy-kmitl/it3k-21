@@ -245,12 +245,17 @@ export function CalendarPage({
   const confirm = useMutation({
     mutationFn: (item: CalendarItem) =>
       calendar.update(item.id, { status: "confirmed", version: item.version }),
+    // The menu closes on click, so a toast is what shows the confirm is running.
+    onMutate: () => ({ toastId: toast.loading("กำลังยืนยันรายการ…") }),
     onSuccess: () => toast.success("ยืนยันรายการแล้ว"),
     onError: (error) =>
       error instanceof ApiError && error.status === 409
         ? toast.error("มีคนแก้ไขรายการนี้ก่อนคุณ ข้อมูลล่าสุดโหลดให้แล้ว")
         : toastError(error, "บันทึกไม่สำเร็จ"),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["calendar"] }),
+    onSettled: (_data, _error, _item, context) => {
+      if (context) toast.dismiss(context.toastId);
+      return queryClient.invalidateQueries({ queryKey: ["calendar"] });
+    },
   });
   const shortcuts: CalendarShortcuts = {
     open: (item, next) => {
@@ -259,6 +264,7 @@ export function CalendarPage({
       onSearch({ item: item.id });
     },
     confirm: (item) => confirm.mutate(item),
+    confirming: confirm.isPending,
     openDay,
     createAt: canCreate ? (start) => setCreateAt(start) : null,
   };

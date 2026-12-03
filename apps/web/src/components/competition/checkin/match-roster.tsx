@@ -10,6 +10,7 @@ import {
 } from "@it3k/ui/components/alert-dialog";
 import { Badge } from "@it3k/ui/components/badge";
 import { Checkbox } from "@it3k/ui/components/checkbox";
+import { Spinner } from "@it3k/ui/components/spinner";
 import { cn } from "@it3k/ui/lib/utils";
 import { Flag, ScanLine, UserCheck } from "lucide-react";
 
@@ -49,13 +50,22 @@ export function SideRoster({
             const id = `checkin-${side.participantId}-${entry.userId}`;
             return (
               <li key={entry.userId} className="flex items-center gap-3 px-3 py-2.5">
-                <Checkbox
-                  id={id}
-                  checked={!!entry.checkin}
-                  disabled={!canCheckIn || busyUserId === entry.userId}
-                  onCheckedChange={(checked) => onToggle(entry, checked === true)}
-                  className="size-5"
-                />
+                {busyUserId === entry.userId ? (
+                  <Spinner
+                    role="status"
+                    aria-label={`กำลังบันทึกการเช็คอินของ ${entry.displayName}`}
+                    className="size-5 shrink-0 text-muted-foreground"
+                  />
+                ) : (
+                  <Checkbox
+                    id={id}
+                    checked={!!entry.checkin}
+                    // One tick at a time: the panel tracks only the latest save.
+                    disabled={!canCheckIn || busyUserId !== null}
+                    onCheckedChange={(checked) => onToggle(entry, checked === true)}
+                    className="size-5"
+                  />
+                )}
                 <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer flex-col">
                   <span
                     className={cn("truncate font-medium", !entry.listed && "text-muted-foreground")}

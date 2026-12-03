@@ -58,7 +58,11 @@ function PendingPage() {
                     },
                   },
                 })
-                .finally(() => setSigningOut(false));
+                // On success the page is leaving, so only a failure stops the spinner.
+                .then(
+                  ({ error }) => error && setSigningOut(false),
+                  () => setSigningOut(false),
+                );
             }}
           >
             ออกจากระบบ

@@ -68,6 +68,8 @@ export function InvitationsPanel({
     onError: (error) => toastError(error, "ยกเลิกคำเชิญไม่สำเร็จ"),
     onSettled: refresh,
   });
+  // A mutation tracks only its latest request, so rows wait for the one running.
+  const busy = resend.isPending || revoke.isPending;
 
   const kinds = list.data?.assignableKinds ?? [];
 
@@ -135,6 +137,7 @@ export function InvitationsPanel({
                     title="ส่งอีกครั้ง"
                     icon={RotateCw}
                     loading={resend.isPending && resend.variables === invite.id}
+                    disabled={busy}
                     onClick={() => resend.mutate(invite.id)}
                   />
                   <LoadingButton
@@ -144,6 +147,7 @@ export function InvitationsPanel({
                     title="ยกเลิกคำเชิญ"
                     icon={X}
                     loading={revoke.isPending && revoke.variables === invite.id}
+                    disabled={busy}
                     onClick={() => revoke.mutate(invite.id)}
                   />
                 </>

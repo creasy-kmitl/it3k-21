@@ -228,6 +228,8 @@ function Result({
     forceable,
     forceLabel,
   } = describeResult(outcome, failure);
+  // A forced check-in is still being saved, so the result stays until it answers.
+  const dismiss = () => !forcing && onDismiss();
 
   return (
     <div
@@ -239,9 +241,9 @@ function Result({
         "fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-4 p-6 text-center",
         toneClass,
       )}
-      onClick={onDismiss}
+      onClick={dismiss}
       onKeyDown={(e) => {
-        if (e.key === "Escape" || e.key === "Enter") onDismiss();
+        if (e.key === "Escape" || e.key === "Enter") dismiss();
       }}
     >
       <Icon className="size-24 wide:size-32 wide-xl:size-40" aria-hidden />
@@ -281,7 +283,12 @@ function Result({
           >
             {forceLabel}
           </LoadingButton>
-          <Button variant="outline" size="lg" className="bg-transparent text-inherit">
+          <Button
+            variant="outline"
+            size="lg"
+            className="bg-transparent text-inherit"
+            disabled={forcing}
+          >
             ไม่เช็คอิน
           </Button>
         </div>

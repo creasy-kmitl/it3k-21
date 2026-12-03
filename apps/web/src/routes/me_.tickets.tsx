@@ -180,7 +180,7 @@ function CancelDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void
     onSettled: () => queryClient.invalidateQueries({ queryKey: TICKETS_KEY }),
   });
   return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
+    <AlertDialog open onOpenChange={(open) => !open && !cancel.isPending && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
@@ -192,7 +192,7 @@ function CancelDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>ไม่ยกเลิก</AlertDialogCancel>
+          <AlertDialogCancel disabled={cancel.isPending}>ไม่ยกเลิก</AlertDialogCancel>
           <LoadingButton
             variant="destructive"
             loading={cancel.isPending}

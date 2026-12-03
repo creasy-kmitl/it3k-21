@@ -88,6 +88,8 @@ export function DiscordCard() {
     ]);
   const link = useMutation({
     mutationFn: () => registrations.linkDiscord(`${window.location.origin}/me`),
+    // Success means the browser is already on its way to Discord, so the button
+    // keeps spinning (isSuccess) until the page goes.
     onError: (error) => toastError(error, "เชื่อม Discord ไม่สำเร็จ"),
   });
   const unlink = useMutation({
@@ -220,10 +222,12 @@ export function DiscordCard() {
             </ul>
             <LoadingButton
               className={cn("self-start hover:bg-[#4752C4]", BLURPLE)}
-              loading={link.isPending}
+              loading={link.isPending || link.isSuccess}
               onClick={() => link.mutate()}
             >
-              {!link.isPending && <DiscordMark data-icon="inline-start" className="size-4" />}
+              {!(link.isPending || link.isSuccess) && (
+                <DiscordMark data-icon="inline-start" className="size-4" />
+              )}
               เชื่อม Discord
             </LoadingButton>
           </>

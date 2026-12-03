@@ -78,17 +78,16 @@ function RouteComponent() {
     setLoading(true);
     try {
       const { origin } = window.location;
-      await authClient.signIn.social({
+      const { error } = await authClient.signIn.social({
         provider: "google",
         callbackURL: `${origin}${to ? safeRedirect(to) : "/login"}`,
         // A failed attempt comes back here still knowing where to return to.
         errorCallbackURL: to ? `${origin}/login?${new URLSearchParams({ to })}` : `${origin}/login`,
       });
+      if (error) throw new Error(error.message ?? "เข้าสู่ระบบไม่สำเร็จ");
+      // Success means the browser is on its way to Google, so the button keeps spinning.
     } catch (err) {
-      if (err instanceof Error) {
-        toastError(err, "เกิดข้อผิดพลาดในการเข้าสู่ระบบ");
-      }
-    } finally {
+      toastError(err, "เกิดข้อผิดพลาดในการเข้าสู่ระบบ");
       setLoading(false);
     }
   }

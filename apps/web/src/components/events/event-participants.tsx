@@ -133,6 +133,11 @@ export function EventParticipants({
   const checkIn = useMutation({
     mutationFn: (vars: { userId: string; force?: boolean }) =>
       api.checkIn(id, { ...vars, method: "manual" }),
+    // A forced check-in starts from a toast, which closes on click, so it gets
+    // a toast of its own while it runs.
+    onMutate: (vars) => ({
+      toastId: vars.force ? toast.loading("กำลังบังคับเช็คอิน…") : undefined,
+    }),
     onSuccess: (outcome, vars) => {
       if (outcome.code === "checked-in") {
         const which = outcome.ticket && outcome.ticket.total > 1
@@ -149,7 +154,10 @@ export function EventParticipants({
       } else toast.error(outcome.message);
     },
     onError: (error) => toastError(error, "เช็คอินไม่สำเร็จ"),
-    onSettled: refresh,
+    onSettled: (_outcome, _error, _vars, context) => {
+      if (context?.toastId !== undefined) toast.dismiss(context.toastId);
+      return refresh();
+    },
   });
   const undo = useMutation({
     mutationFn: (checkinId: string) => api.undoCheckIn(id, checkinId),

@@ -17,20 +17,28 @@ import { toastError } from "@/lib/errors";
 const CUSTOM = "__custom__";
 
 /** Asks for a name, then saves. */
-function SaveAsNew({ onSave, saving }: { onSave: (name: string) => void; saving: boolean }) {
+function SaveAsNew({
+  onSave,
+  saving,
+}: {
+  onSave: (name: string, onSaved: () => void) => void;
+  saving: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
-    onSave(name.trim());
-    setOpen(false);
-    setName("");
+    // Stays open on failure, so the name can be tried again.
+    onSave(name.trim(), () => {
+      setOpen(false);
+      setName("");
+    });
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
       <PopoverTrigger render={<Button variant="outline" size="sm" />}>
         <BookmarkPlus data-icon="inline-start" />
         บันทึกเป็น preset
@@ -155,7 +163,10 @@ export function QrPresetBar({
       )}
       {canCreate && (
         <div className="flex flex-wrap gap-2">
-          <SaveAsNew onSave={(name) => create.mutate(name)} saving={create.isPending} />
+          <SaveAsNew
+            onSave={(name, onSaved) => create.mutate(name, { onSuccess: onSaved })}
+            saving={create.isPending}
+          />
           {base?.canEdit && !samePresetDesign(base.design, current) && (
             <LoadingButton
               variant="outline"

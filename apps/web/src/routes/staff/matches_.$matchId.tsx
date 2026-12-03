@@ -98,8 +98,15 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
     void queryClient.invalidateQueries({ queryKey: ["competition-matches", "list"] });
   };
 
+  // Each write names what it changes, so only that control shows a spinner.
+  // Every write moves the match's version, so the others wait for it.
   const write = useMutation({
-    mutationFn: async (action: () => Promise<{ match: MatchDetail }>) => (await action()).match,
+    mutationFn: async ({
+      action,
+    }: {
+      key: string;
+      action: () => Promise<{ match: MatchDetail }>;
+    }) => (await action()).match,
     onSuccess: (next) => {
       apply(next);
       toast.success("บันทึกแล้ว");
@@ -109,6 +116,14 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
       void queryClient.invalidateQueries({ queryKey: matchKey(matchId) });
     },
   });
+
+  const run = (
+    key: string,
+    action: () => Promise<{ match: MatchDetail }>,
+    options?: { onSuccess?: () => void },
+  ) => write.mutate({ key, action }, options);
+  const writing = (key: string) => write.isPending && write.variables?.key === key;
+  const busy = write.isPending;
 
   const remove = useMutation({
     mutationFn: (version: number) => api.remove(matchId, version),
@@ -201,9 +216,10 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
         <StatusControl
           key={`${match.status}-${match.version}`}
           status={match.status}
-          pending={write.isPending}
+          pending={writing("status")}
+          busy={busy}
           onSave={(status) =>
-            write.mutate(() => api.setStatus(match.id, { status, version: match.version }))
+            run("status", () => api.setStatus(match.id, { status, version: match.version }))
           }
         />
       )}
@@ -232,9 +248,10 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
                 <AssignTeam
                   divisionId={match.divisionId}
                   takenTeamIds={match.participants.flatMap((p) => (p.teamId ? [p.teamId] : []))}
-                  pending={write.isPending}
+                  pending={writing(`assign:${side.id}`)}
+                  busy={busy}
                   onAssign={(teamId) =>
-                    write.mutate(() =>
+                    run(`assign:${side.id}`, () =>
                       api.assignTeam(match.id, side.id, { teamId, version: match.version }),
                     )
                   }
@@ -289,9 +306,15 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
       <Referees
         match={match}
         canManage={canManage}
-        pending={write.isPending}
-        onAdd={(input) => write.mutate(() => api.addReferee(match.id, input))}
-        onRemove={(refereeId) => write.mutate(() => api.removeReferee(match.id, refereeId))}
+        busy={busy}
+        adding={writing("referee:add")}
+        removing={(refereeId) => writing(`referee:remove:${refereeId}`)}
+        onAdd={(input, onAdded) =>
+          run("referee:add", () => api.addReferee(match.id, input), { onSuccess: onAdded })
+        }
+        onRemove={(refereeId) =>
+          run(`referee:remove:${refereeId}`, () => api.removeReferee(match.id, refereeId))
+        }
       />
 
       <Section
@@ -329,12 +352,14 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
                 {canManage && (
                   <div className="flex gap-1">
                     {!image.isCover && (
-                      <Button
+                      <LoadingButton
                         size="sm"
                         variant="ghost"
-                        disabled={write.isPending}
+                        icon={Star}
+                        loading={writing(`cover:${image.id}`)}
+                        disabled={busy}
                         onClick={() =>
-                          write.mutate(() =>
+                          run(`cover:${image.id}`, () =>
                             api.updateImage(match.id, image.id, {
                               url: image.url,
                               caption: image.caption,
@@ -344,18 +369,21 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
                           )
                         }
                       >
-                        <Star /> ตั้งเป็นปก
-                      </Button>
+                        ตั้งเป็นปก
+                      </LoadingButton>
                     )}
-                    <Button
+                    <LoadingButton
                       size="sm"
                       variant="ghost"
                       aria-label="ลบรูป"
-                      disabled={write.isPending}
-                      onClick={() => write.mutate(() => api.removeImage(match.id, image.id))}
-                    >
-                      <Trash2 className="text-destructive" />
-                    </Button>
+                      icon={Trash2}
+                      iconClassName="text-destructive"
+                      loading={writing(`image:remove:${image.id}`)}
+                      disabled={busy}
+                      onClick={() =>
+                        run(`image:remove:${image.id}`, () => api.removeImage(match.id, image.id))
+                      }
+                    />
                   </div>
                 )}
               </li>
@@ -392,11 +420,10 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
           pending={write.isPending}
           onClose={() => setDialog(null)}
           onSubmit={(input) =>
-            write.mutate(
+            run(
+              "image:add",
               () => api.addImage(match.id, { ...input, sortOrder: match.images.length }),
-              {
-                onSuccess: () => setDialog(null),
-              },
+              { onSuccess: () => setDialog(null) },
             )
           }
         />
@@ -433,10 +460,13 @@ function Section({
 export function StatusControl({
   status,
   pending,
+  busy = pending,
   onSave,
 }: {
   status: MatchDetail["status"];
   pending: boolean;
+  /** Another write to this match is running. */
+  busy?: boolean;
   onSave: (status: ManualStatus) => void;
 }) {
   const current = (MANUAL_MATCH_STATUSES as readonly string[]).includes(status)
@@ -459,7 +489,7 @@ export function StatusControl({
       <LoadingButton
         icon={Check}
         loading={pending}
-        disabled={next === null || next === current}
+        disabled={busy || next === null || next === current}
         onClick={() => next && onSave(next)}
       >
         เปลี่ยนสถานะ
@@ -472,11 +502,13 @@ function AssignTeam({
   divisionId,
   takenTeamIds,
   pending,
+  busy,
   onAssign,
 }: {
   divisionId: string;
   takenTeamIds: string[];
   pending: boolean;
+  busy: boolean;
   onAssign: (teamId: string) => void;
 }) {
   const { competitionMatches: api } = useApis();
@@ -503,7 +535,7 @@ function AssignTeam({
         variant="outline"
         icon={Check}
         loading={pending}
-        disabled={teamId === null}
+        disabled={busy || teamId === null}
         onClick={() => teamId && onAssign(teamId)}
       >
         ใส่ทีม
@@ -515,14 +547,19 @@ function AssignTeam({
 function Referees({
   match,
   canManage,
-  pending,
+  busy,
+  adding,
+  removing,
   onAdd,
   onRemove,
 }: {
   match: MatchDetail;
   canManage: boolean;
-  pending: boolean;
-  onAdd: (input: { name: string; role: string; sortOrder: number }) => void;
+  /** A write to this match is running. */
+  busy: boolean;
+  adding: boolean;
+  removing: (refereeId: string) => boolean;
+  onAdd: (input: { name: string; role: string; sortOrder: number }, onAdded: () => void) => void;
   onRemove: (refereeId: string) => void;
 }) {
   const [name, setName] = useState("");
@@ -541,15 +578,16 @@ function Referees({
                 <span className="ml-2 text-sm text-muted-foreground">{referee.role}</span>
               </span>
               {canManage && (
-                <Button
+                <LoadingButton
                   size="icon-sm"
                   variant="ghost"
                   aria-label={`ลบ ${referee.name}`}
-                  disabled={pending}
+                  icon={Trash2}
+                  iconClassName="text-destructive"
+                  loading={removing(referee.id)}
+                  disabled={busy}
                   onClick={() => onRemove(referee.id)}
-                >
-                  <Trash2 className="text-destructive" />
-                </Button>
+                />
               )}
             </li>
           ))}
@@ -571,8 +609,8 @@ function Referees({
               return;
             }
             setIssue(null);
-            onAdd(parsed.data);
-            setName("");
+            // The name stays until it is saved, so a failed add can be sent again.
+            onAdd(parsed.data, () => setName(""));
           }}
         >
           <Input
@@ -589,7 +627,13 @@ function Referees({
             onChange={(event) => setRole(event.target.value)}
             className="sm:max-w-48"
           />
-          <LoadingButton type="submit" variant="outline" icon={UserPlus} loading={pending}>
+          <LoadingButton
+            type="submit"
+            variant="outline"
+            icon={UserPlus}
+            loading={adding}
+            disabled={busy}
+          >
             เพิ่มกรรมการ
           </LoadingButton>
         </form>
