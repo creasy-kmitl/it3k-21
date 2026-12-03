@@ -126,10 +126,14 @@ export const SHOTS: Shot[] = [
   { file: "reg-head/sidebar", as: "regHead", path: "/staff/dashboard", sidebar: true },
   { file: "reg-head/athletes", as: "regHead", path: "/staff/athletes" },
   { file: "reg-head/departments", as: "regHead", path: "/staff/departments" },
-  { file: "reg-head/athlete-reject", as: "regHead", path: "/staff/athletes", act: click(/^ไม่อนุมัติ กฤษดา/) },
+  { file: "reg-head/athlete-detail", as: "regHead", path: "/staff/athletes", act: click(/^ดูข้อมูล กฤษดา วงศ์ทอง แบดมินตัน/) },
+  { file: "reg-head/athlete-reject", as: "regHead", path: "/staff/athletes", act: async (page) => {
+    await click(/^ดูข้อมูล กฤษดา วงศ์ทอง แบดมินตัน/)(page);
+    await click(/^ไม่อนุมัติ$/)(page);
+  } },
   { file: "reg-head/athlete-edit", as: "regHead", path: "/staff/athletes", act: async (page) => {
-    await click(/^ตัวเลือกเพิ่มเติม กฤษดา วงศ์ทอง แบดมินตัน/)(page);
-    await click("แก้ไขข้อมูล", "menuitem")(page);
+    await click(/^ดูข้อมูล กฤษดา วงศ์ทอง แบดมินตัน/)(page);
+    await click(/^แก้ไขข้อมูล$/)(page);
   } },
   { file: "reg-head/athletes-bulk", as: "regHead", path: "/staff/athletes", act: async (page) => {
     const boxes = page.getByRole("checkbox", { name: /^เลือก (?!ทั้งหน้า)/ });
