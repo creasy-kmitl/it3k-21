@@ -2,7 +2,13 @@
 // Google for the first time. The API decides who may invite as what; the
 // kinds it lists are the only ones offered here.
 import { Badge } from "@it3k/ui/components/badge";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@it3k/ui/components/collapsible";
 import { Skeleton } from "@it3k/ui/components/skeleton";
+import { cn } from "@it3k/ui/lib/utils";
 import { type AssignKind, needsDepartment } from "@it3k/db/invitation-rules";
 import {
   INSTITUTIONS,
@@ -11,7 +17,16 @@ import {
   suggestedInstitution,
 } from "@it3k/db/profile";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, GraduationCap, Mail, MailPlus, RotateCw, Shield, X } from "lucide-react";
+import {
+  Building2,
+  ChevronDown,
+  GraduationCap,
+  Mail,
+  MailPlus,
+  RotateCw,
+  Shield,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -53,6 +68,8 @@ export function InvitationsPanel({
   const { invitations: api } = useApis();
   const queryClient = useQueryClient();
   const [inviting, setInviting] = useState(false);
+  // Folded by default so the user list stays near the top of the page.
+  const [open, setOpen] = useState(false);
   const list = useQuery({ queryKey: ["invitations"], queryFn: () => api.list() });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["invitations"] });
@@ -72,13 +89,35 @@ export function InvitationsPanel({
   const busy = resend.isPending || revoke.isPending;
 
   const kinds = list.data?.assignableKinds ?? [];
+  const pending = list.data?.items.filter((i) => i.status === "pending").length ?? 0;
 
   return (
-    <section aria-labelledby="invitations-heading" className="flex flex-col gap-3">
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      render={<section aria-labelledby="invitations-heading" className="flex flex-col gap-3" />}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-0.5">
           <h2 id="invitations-heading" className="font-medium">
-            คำเชิญ
+            <CollapsibleTrigger
+              render={
+                <button
+                  type="button"
+                  className="-mx-1.5 inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left hover:bg-muted/50"
+                />
+              }
+            >
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform",
+                  !open && "-rotate-90",
+                )}
+              />
+              คำเชิญ
+              {pending > 0 && <Badge variant="secondary">รอเข้าใช้งาน {pending}</Badge>}
+            </CollapsibleTrigger>
           </h2>
           <p className="text-sm text-muted-foreground">
             อีเมล {SELF_SIGNUP_DOMAINS.map((d) => `@${d}`).join(", ")} เข้าใช้งานเองได้
@@ -96,66 +135,68 @@ export function InvitationsPanel({
         </LoadingButton>
       </div>
 
-      {list.isPending ? (
-        <div role="status">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ) : list.isError ? (
-        <ErrorState error={list.error} onRetry={list.refetch} title="โหลดคำเชิญไม่สำเร็จ" />
-      ) : list.data.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">ยังไม่มีคำเชิญ</p>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-2xl border" aria-label="คำเชิญ">
-          {list.data.items.map((invite) => (
-            <li key={invite.id} className="flex items-center gap-3 px-4 py-3">
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate font-medium">{invite.email}</span>
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <Badge variant="outline">{ROLE_BADGES[invite.kind].label}</Badge>
-                  {invite.department && <span>{invite.department.name}</span>}
-                  {invite.institution && (
-                    <span>{INSTITUTIONS.find((i) => i.id === invite.institution)?.short}</span>
-                  )}
-                  <Badge variant={invite.status === "pending" ? "secondary" : "outline"}>
-                    {STATUS_LABELS[invite.status]}
-                  </Badge>
-                  <span>
-                    {invite.status === "pending" || invite.status === "expired"
-                      ? `ใช้ได้ถึง ${dateFormat.format(invite.expiresAt)}`
-                      : `ส่งเมื่อ ${dateFormat.format(invite.createdAt)}`}
-                    {invite.invitedBy && ` · โดย ${invite.invitedBy}`}
-                  </span>
+      <CollapsibleContent>
+        {list.isPending ? (
+          <div role="status">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : list.isError ? (
+          <ErrorState error={list.error} onRetry={list.refetch} title="โหลดคำเชิญไม่สำเร็จ" />
+        ) : list.data.items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">ยังไม่มีคำเชิญ</p>
+        ) : (
+          <ul className="flex flex-col divide-y rounded-2xl border" aria-label="คำเชิญ">
+            {list.data.items.map((invite) => (
+              <li key={invite.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-medium">{invite.email}</span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <Badge variant="outline">{ROLE_BADGES[invite.kind].label}</Badge>
+                    {invite.department && <span>{invite.department.name}</span>}
+                    {invite.institution && (
+                      <span>{INSTITUTIONS.find((i) => i.id === invite.institution)?.short}</span>
+                    )}
+                    <Badge variant={invite.status === "pending" ? "secondary" : "outline"}>
+                      {STATUS_LABELS[invite.status]}
+                    </Badge>
+                    <span>
+                      {invite.status === "pending" || invite.status === "expired"
+                        ? `ใช้ได้ถึง ${dateFormat.format(invite.expiresAt)}`
+                        : `ส่งเมื่อ ${dateFormat.format(invite.createdAt)}`}
+                      {invite.invitedBy && ` · โดย ${invite.invitedBy}`}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              {invite.canManage && (
-                <>
-                  <LoadingButton
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`ส่งคำเชิญถึง ${invite.email} อีกครั้ง`}
-                    title="ส่งอีกครั้ง"
-                    icon={RotateCw}
-                    loading={resend.isPending && resend.variables === invite.id}
-                    disabled={busy}
-                    onClick={() => resend.mutate(invite.id)}
-                  />
-                  <LoadingButton
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`ยกเลิกคำเชิญของ ${invite.email}`}
-                    title="ยกเลิกคำเชิญ"
-                    icon={X}
-                    loading={revoke.isPending && revoke.variables === invite.id}
-                    disabled={busy}
-                    onClick={() => revoke.mutate(invite.id)}
-                  />
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                {invite.canManage && (
+                  <>
+                    <LoadingButton
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`ส่งคำเชิญถึง ${invite.email} อีกครั้ง`}
+                      title="ส่งอีกครั้ง"
+                      icon={RotateCw}
+                      loading={resend.isPending && resend.variables === invite.id}
+                      disabled={busy}
+                      onClick={() => resend.mutate(invite.id)}
+                    />
+                    <LoadingButton
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`ยกเลิกคำเชิญของ ${invite.email}`}
+                      title="ยกเลิกคำเชิญ"
+                      icon={X}
+                      loading={revoke.isPending && revoke.variables === invite.id}
+                      disabled={busy}
+                      onClick={() => revoke.mutate(invite.id)}
+                    />
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CollapsibleContent>
 
       {inviting && (
         <InviteDialog
@@ -164,10 +205,13 @@ export function InvitationsPanel({
           canSetInstitution={list.data?.canSetInstitution ?? false}
           departments={departments}
           onClose={() => setInviting(false)}
-          onSent={refresh}
+          onSent={() => {
+            setOpen(true);
+            return refresh();
+          }}
         />
       )}
-    </section>
+    </Collapsible>
   );
 }
 

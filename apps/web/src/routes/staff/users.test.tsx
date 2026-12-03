@@ -299,6 +299,11 @@ describe("invitations", () => {
         invitation({ email: "theirs@gmail.com", kind: "staff", canManage: false }),
       ],
     );
+    // Folded by default; the heading says how many are still waiting.
+    const toggle = await view.findByRole("button", { name: /^คำเชิญ\s*รอเข้าใช้งาน 2$/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(view.queryByText("mine@gmail.com")).toBeNull();
+    fireEvent.click(toggle);
     await view.findByText("mine@gmail.com");
     expect(view.getByRole("button", { name: "ยกเลิกคำเชิญของ mine@gmail.com" })).toBeDefined();
     expect(view.queryByRole("button", { name: "ยกเลิกคำเชิญของ theirs@gmail.com" })).toBeNull();
