@@ -2,7 +2,6 @@ import { Button } from "@it3k/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@it3k/ui/components/popover";
-import { Spinner } from "@it3k/ui/components/spinner";
 import { PRESET_NAME_MAX, type PresetDesign } from "@it3k/db/qr-preset-rules";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookmarkPlus, Palette, PencilLine, Save, Sparkles, Trash2 } from "lucide-react";
@@ -50,10 +49,15 @@ function SaveAsNew({ onSave, saving }: { onSave: (name: string) => void; saving:
             />
             <FieldDescription>ทุกคนในทีมเลือกใช้ได้ รวมถึงโลโก้ที่ใส่อยู่</FieldDescription>
           </Field>
-          <Button type="submit" size="sm" disabled={!name.trim() || saving}>
-            {saving ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}
+          <LoadingButton
+            type="submit"
+            size="sm"
+            icon={Save}
+            loading={saving}
+            disabled={!name.trim()}
+          >
             บันทึก
-          </Button>
+          </LoadingButton>
         </form>
       </PopoverContent>
     </Popover>
@@ -153,19 +157,15 @@ export function QrPresetBar({
         <div className="flex flex-wrap gap-2">
           <SaveAsNew onSave={(name) => create.mutate(name)} saving={create.isPending} />
           {base?.canEdit && !samePresetDesign(base.design, current) && (
-            <Button
+            <LoadingButton
               variant="outline"
               size="sm"
-              disabled={update.isPending}
+              icon={Save}
+              loading={update.isPending}
               onClick={() => update.mutate(base)}
             >
-              {update.isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <Save data-icon="inline-start" />
-              )}
               บันทึกทับ “{base.name}”
-            </Button>
+            </LoadingButton>
           )}
           {matching?.canEdit && (
             <LoadingButton

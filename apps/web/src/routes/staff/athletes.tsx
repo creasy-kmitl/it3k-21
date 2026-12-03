@@ -672,10 +672,15 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
             </>
           )}
           {data?.canExport && (
-            <Button variant="outline" size="sm" onClick={() => exporting.mutate(chosen)}>
-              <Download data-icon="inline-start" aria-hidden />
+            <LoadingButton
+              variant="outline"
+              size="sm"
+              icon={Download}
+              loading={exporting.isPending}
+              onClick={() => exporting.mutate(chosen)}
+            >
               ส่งออก
-            </Button>
+            </LoadingButton>
           )}
           <Button
             variant="ghost"

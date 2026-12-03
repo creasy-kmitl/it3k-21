@@ -15,7 +15,6 @@ import {
   FieldLabel,
 } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
-import { Spinner } from "@it3k/ui/components/spinner";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -38,6 +37,7 @@ import { DateTimePicker } from "./date-time-picker";
 import { Hint } from "./hint";
 import { IconLabel } from "./icon-label";
 import { OwnerPicker } from "./owner-picker";
+import { LoadingButton } from "@/components/loading-button";
 
 export type ItemFormMode =
   | { kind: "create"; start: number; departmentId: string | null }
@@ -504,14 +504,9 @@ export function ItemForm({
           <Button type="button" variant="ghost" onClick={onCancel}>
             ยกเลิก
           </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Save data-icon="inline-start" />
-            )}
+          <LoadingButton type="submit" icon={Save} loading={save.isPending}>
             บันทึก
-          </Button>
+          </LoadingButton>
         </div>
       </FieldGroup>
     </form>

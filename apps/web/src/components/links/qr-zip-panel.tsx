@@ -1,5 +1,3 @@
-import { Button } from "@it3k/ui/components/button";
-import { Spinner } from "@it3k/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { FileArchive, FileCode, FileImage, Palette, PencilLine, ShieldCheck } from "lucide-react";
 import { useState } from "react";
@@ -12,6 +10,7 @@ import { type QrBrowser, qrBrowser } from "@/lib/qr-export";
 import { fromPresetDesign } from "@/lib/qr-presets";
 import { loadQrSettings } from "@/lib/qr-settings";
 import { UnreadableDesignError, type ZipFormat, type ZipLink, buildQrZip } from "@/lib/qr-zip";
+import { LoadingButton } from "@/components/loading-button";
 
 const STUDIO = "__studio__";
 const PLAIN = "__plain__";
@@ -136,12 +135,16 @@ export function QrZipPanel({
           {problem}
         </p>
       )}
-      <Button disabled={progress !== null || links.length === 0} onClick={() => void download()}>
-        {progress ? <Spinner data-icon="inline-start" /> : <FileArchive data-icon="inline-start" />}
+      <LoadingButton
+        icon={FileArchive}
+        loading={progress !== null}
+        disabled={links.length === 0}
+        onClick={() => void download()}
+      >
         {progress
           ? `กำลังสร้าง ${progress.done}/${progress.total}`
           : `ดาวน์โหลด QR ${links.length} อัน (.zip)`}
-      </Button>
+      </LoadingButton>
     </div>
   );
 }
