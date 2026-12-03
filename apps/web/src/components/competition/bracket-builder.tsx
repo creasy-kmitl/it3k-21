@@ -30,11 +30,13 @@ export function bracketSummary(teams: BracketSize, thirdPlace: boolean) {
 export function BracketBuilder({
   divisions,
   divisionId: initialDivisionId,
+  divisionsLoading = false,
   onClose,
   onBuilt,
 }: {
   divisions: MatchFormDivision[];
   divisionId: string | null;
+  divisionsLoading?: boolean;
   onClose: () => void;
   onBuilt: (divisionId: string) => void;
 }) {
@@ -65,6 +67,7 @@ export function BracketBuilder({
       submitLabel={`สร้าง ${total} แมตช์`}
       submitIcon={Network}
       pending={build.isPending}
+      submitDisabled={divisionsLoading}
       onClose={onClose}
       onSubmit={() => {
         if (!divisionId) {
@@ -85,6 +88,7 @@ export function BracketBuilder({
           searchPlaceholder="ค้นหากีฬาหรือประเภท"
           icon={<Shapes aria-hidden className="text-muted-foreground" />}
           invalid={missingDivision}
+          loading={divisionsLoading}
           items={divisionSelectItems(divisions)}
           value={divisionId}
           onChange={(next) => {

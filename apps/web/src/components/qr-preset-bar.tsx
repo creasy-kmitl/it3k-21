@@ -2,7 +2,6 @@ import { Button } from "@it3k/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@it3k/ui/components/popover";
-import { Spinner } from "@it3k/ui/components/spinner";
 import { PRESET_NAME_MAX, type PresetDesign } from "@it3k/db/qr-preset-rules";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookmarkPlus, Palette, PencilLine, Save, Sparkles, Trash2 } from "lucide-react";
@@ -18,20 +17,28 @@ import { toastError } from "@/lib/errors";
 const CUSTOM = "__custom__";
 
 /** Asks for a name, then saves. */
-function SaveAsNew({ onSave, saving }: { onSave: (name: string) => void; saving: boolean }) {
+function SaveAsNew({
+  onSave,
+  saving,
+}: {
+  onSave: (name: string, onSaved: () => void) => void;
+  saving: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
-    onSave(name.trim());
-    setOpen(false);
-    setName("");
+    // Stays open on failure, so the name can be tried again.
+    onSave(name.trim(), () => {
+      setOpen(false);
+      setName("");
+    });
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
       <PopoverTrigger render={<Button variant="outline" size="sm" />}>
         <BookmarkPlus data-icon="inline-start" />
         บันทึกเป็น preset
@@ -50,10 +57,15 @@ function SaveAsNew({ onSave, saving }: { onSave: (name: string) => void; saving:
             />
             <FieldDescription>ทุกคนในทีมเลือกใช้ได้ รวมถึงโลโก้ที่ใส่อยู่</FieldDescription>
           </Field>
-          <Button type="submit" size="sm" disabled={!name.trim() || saving}>
-            {saving ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}
+          <LoadingButton
+            type="submit"
+            size="sm"
+            icon={Save}
+            loading={saving}
+            disabled={!name.trim()}
+          >
             บันทึก
-          </Button>
+          </LoadingButton>
         </form>
       </PopoverContent>
     </Popover>
@@ -142,26 +154,29 @@ export function QrPresetBar({
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          {list.isPending ? "กำลังโหลด preset…" : "ยังไม่มี preset บันทึกดีไซน์นี้ไว้ให้ทั้งทีมใช้ซ้ำได้"}
+          {list.isPending
+            ? "กำลังโหลด preset…"
+            : list.isError
+              ? "โหลด preset ไม่สำเร็จ"
+              : "ยังไม่มี preset บันทึกดีไซน์นี้ไว้ให้ทั้งทีมใช้ซ้ำได้"}
         </p>
       )}
       {canCreate && (
         <div className="flex flex-wrap gap-2">
-          <SaveAsNew onSave={(name) => create.mutate(name)} saving={create.isPending} />
+          <SaveAsNew
+            onSave={(name, onSaved) => create.mutate(name, { onSuccess: onSaved })}
+            saving={create.isPending}
+          />
           {base?.canEdit && !samePresetDesign(base.design, current) && (
-            <Button
+            <LoadingButton
               variant="outline"
               size="sm"
-              disabled={update.isPending}
+              icon={Save}
+              loading={update.isPending}
               onClick={() => update.mutate(base)}
             >
-              {update.isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <Save data-icon="inline-start" />
-              )}
               บันทึกทับ “{base.name}”
-            </Button>
+            </LoadingButton>
           )}
           {matching?.canEdit && (
             <LoadingButton

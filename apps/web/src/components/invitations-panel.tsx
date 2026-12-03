@@ -2,7 +2,6 @@
 // Google for the first time. The API decides who may invite as what; the
 // kinds it lists are the only ones offered here.
 import { Badge } from "@it3k/ui/components/badge";
-import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { type AssignKind, needsDepartment } from "@it3k/db/invitation-rules";
 import {
@@ -43,7 +42,14 @@ const dateFormat = new Intl.DateTimeFormat("th-TH", {
   year: "numeric",
 });
 
-export function InvitationsPanel({ departments }: { departments: LeadershipDepartment[] }) {
+export function InvitationsPanel({
+  departments,
+  departmentsLoading = false,
+}: {
+  departments: LeadershipDepartment[];
+  /** The invite form picks a department, so it waits until they have loaded. */
+  departmentsLoading?: boolean;
+}) {
   const { invitations: api } = useApis();
   const queryClient = useQueryClient();
   const [inviting, setInviting] = useState(false);
@@ -62,6 +68,8 @@ export function InvitationsPanel({ departments }: { departments: LeadershipDepar
     onError: (error) => toastError(error, "ยกเลิกคำเชิญไม่สำเร็จ"),
     onSettled: refresh,
   });
+  // A mutation tracks only its latest request, so rows wait for the one running.
+  const busy = resend.isPending || revoke.isPending;
 
   const kinds = list.data?.assignableKinds ?? [];
 
@@ -77,9 +85,15 @@ export function InvitationsPanel({ departments }: { departments: LeadershipDepar
             อีเมลอื่นต้องได้รับคำเชิญ
           </p>
         </div>
-        <Button size="sm" disabled={kinds.length === 0} onClick={() => setInviting(true)}>
-          <MailPlus /> เชิญผู้ใช้
-        </Button>
+        <LoadingButton
+          size="sm"
+          icon={MailPlus}
+          loading={departmentsLoading}
+          disabled={kinds.length === 0}
+          onClick={() => setInviting(true)}
+        >
+          เชิญผู้ใช้
+        </LoadingButton>
       </div>
 
       {list.isPending ? (
@@ -123,6 +137,7 @@ export function InvitationsPanel({ departments }: { departments: LeadershipDepar
                     title="ส่งอีกครั้ง"
                     icon={RotateCw}
                     loading={resend.isPending && resend.variables === invite.id}
+                    disabled={busy}
                     onClick={() => resend.mutate(invite.id)}
                   />
                   <LoadingButton
@@ -132,6 +147,7 @@ export function InvitationsPanel({ departments }: { departments: LeadershipDepar
                     title="ยกเลิกคำเชิญ"
                     icon={X}
                     loading={revoke.isPending && revoke.variables === invite.id}
+                    disabled={busy}
                     onClick={() => revoke.mutate(invite.id)}
                   />
                 </>

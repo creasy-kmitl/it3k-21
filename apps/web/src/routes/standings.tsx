@@ -58,7 +58,7 @@ export function StandingsView() {
         </h2>
         {medals.isPending ? (
           loading
-        ) : medals.isError ? (
+        ) : medals.isError && !medals.data ? (
           <ErrorState
             error={medals.error}
             onRetry={() => medals.refetch()}
@@ -78,7 +78,7 @@ export function StandingsView() {
         </h2>
         {standings.isPending ? (
           loading
-        ) : standings.isError ? (
+        ) : standings.isError && !standings.data ? (
           <ErrorState
             error={standings.error}
             onRetry={() => standings.refetch()}

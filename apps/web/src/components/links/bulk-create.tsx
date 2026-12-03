@@ -1,7 +1,6 @@
 import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
-import { Spinner } from "@it3k/ui/components/spinner";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +27,7 @@ import { type QrBrowser, qrBrowser } from "@/lib/qr-export";
 import { displayUrl } from "./link-parts";
 import { QrZipPanel } from "./qr-zip-panel";
 import { toastError } from "@/lib/errors";
+import { LoadingButton } from "@/components/loading-button";
 
 /** The links as an Excel sheet, short URLs included. */
 export function linksSheet(links: ShortLink[]) {
@@ -206,14 +206,14 @@ export function BulkCreate({
             <ArrowLeft data-icon="inline-start" />
             แก้รายการ
           </Button>
-          <Button disabled={bad.length > 0 || create.isPending} onClick={() => create.mutate(rows)}>
-            {create.isPending ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Rows3 data-icon="inline-start" />
-            )}
+          <LoadingButton
+            icon={Rows3}
+            loading={create.isPending}
+            disabled={bad.length > 0}
+            onClick={() => create.mutate(rows)}
+          >
             สร้าง {rows.length} ลิงก์
-          </Button>
+          </LoadingButton>
         </div>
       </div>
     );

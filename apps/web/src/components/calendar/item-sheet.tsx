@@ -488,7 +488,21 @@ export function ItemSheet({
       }
     >
       <div className="flex flex-col gap-6">
-        {formMode ? (
+        {formMode && departments.isPending ? (
+          // The form picks departments, so it waits for them rather than open empty.
+          <div className="flex flex-col gap-2" role="status" aria-label="กำลังโหลด">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        ) : formMode && departments.isError ? (
+          <ErrorState
+            error={departments.error}
+            onRetry={departments.refetch}
+            title="โหลดรายชื่อแผนกไม่สำเร็จ"
+            size="sm"
+          />
+        ) : formMode ? (
           <ItemForm
             // A fresh form whenever the item's saved version changes.
             key={formMode.kind === "edit" ? `${formMode.item.id}:${formMode.item.version}` : "new"}
@@ -536,7 +550,15 @@ export function ItemSheet({
                 <History aria-hidden className="size-4 text-primary" />
                 ประวัติการเปลี่ยนแปลง
               </h3>
-              <ChangeLog changes={detail.data.changes} departmentNames={departmentNames} />
+              {departments.isPending ? (
+                // Until the names arrive, every department would read as deleted.
+                <div className="flex flex-col gap-2" role="status" aria-label="กำลังโหลดประวัติ">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-4 w-1/2" />
+                </div>
+              ) : (
+                <ChangeLog changes={detail.data.changes} departmentNames={departmentNames} />
+              )}
             </section>
           </>
         ) : null}

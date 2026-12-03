@@ -336,3 +336,28 @@ describe("athletesCsv", () => {
     expect(row).toContain("'=HYPERLINK()");
   });
 });
+
+describe("/staff/athletes loading", () => {
+  test("a new filter fades the old rows and shows a spinner until the new ones arrive", async () => {
+    let release = () => {};
+    const view = setup(listPage(), {
+      list: async (filters) => {
+        if (!filters.status) return listPage();
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return listPage({ items: [item({ status: "approved" })] });
+      },
+    });
+    expect(await view.findByText("นายสมชาย ใจดี")).toBeTruthy();
+    expect(view.queryByRole("status", { name: "กำลังโหลด" })).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "อนุมัติแล้ว 0" }));
+    expect(await view.findByRole("status", { name: "กำลังโหลด" })).toBeTruthy();
+    // The old row stays on screen while the new list loads.
+    expect(view.getByText("นายสมชาย ใจดี")).toBeTruthy();
+
+    release();
+    await waitFor(() => expect(view.queryByRole("status", { name: "กำลังโหลด" })).toBeNull());
+  });
+});

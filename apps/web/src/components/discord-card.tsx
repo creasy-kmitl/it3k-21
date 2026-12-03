@@ -31,6 +31,8 @@ import { LoadingButton } from "@/components/loading-button";
 import { useApis } from "@/lib/api-context";
 import { toastError } from "@/lib/errors";
 import type { MyDiscord } from "@/lib/profile";
+import { Skeleton } from "@it3k/ui/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 /** Discord's brand colour, for the mark and the connect button. */
 const BLURPLE = "bg-[#5865F2] text-white";
@@ -86,6 +88,8 @@ export function DiscordCard() {
     ]);
   const link = useMutation({
     mutationFn: () => registrations.linkDiscord(`${window.location.origin}/me`),
+    // Success means the browser is already on its way to Discord, so the button
+    // keeps spinning (isSuccess) until the page goes.
     onError: (error) => toastError(error, "เชื่อม Discord ไม่สำเร็จ"),
   });
   const unlink = useMutation({
@@ -98,7 +102,29 @@ export function DiscordCard() {
     onSettled: refresh,
   });
 
-  if (!discord.data) return null;
+  if (discord.isPending)
+    return (
+      <Card role="status" aria-label="กำลังโหลด Discord">
+        <CardContent className="flex flex-col gap-3">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-8 w-40" />
+        </CardContent>
+      </Card>
+    );
+  if (discord.isError)
+    return (
+      <Card>
+        <CardContent>
+          <ErrorState
+            error={discord.error}
+            onRetry={discord.refetch}
+            title="โหลดข้อมูล Discord ไม่สำเร็จ"
+            size="sm"
+          />
+        </CardContent>
+      </Card>
+    );
   const { enabled, linked, audience, inviteUrl } = discord.data;
   if (!audience.staff && !audience.athlete) return null;
   if (!enabled && !linked) return null;
@@ -196,10 +222,12 @@ export function DiscordCard() {
             </ul>
             <LoadingButton
               className={cn("self-start hover:bg-[#4752C4]", BLURPLE)}
-              loading={link.isPending}
+              loading={link.isPending || link.isSuccess}
               onClick={() => link.mutate()}
             >
-              {!link.isPending && <DiscordMark data-icon="inline-start" className="size-4" />}
+              {!(link.isPending || link.isSuccess) && (
+                <DiscordMark data-icon="inline-start" className="size-4" />
+              )}
               เชื่อม Discord
             </LoadingButton>
           </>

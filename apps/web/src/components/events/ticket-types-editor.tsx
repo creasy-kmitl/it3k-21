@@ -42,6 +42,7 @@ import type { ReactNode } from "react";
 import { FormLegend, TextAreaField, TextField } from "@/components/form-dialog";
 import { ROLE_BADGES } from "@/components/role-badge";
 import type { Sport } from "@/lib/sports";
+import { Spinner } from "@it3k/ui/components/spinner";
 
 /** A ticket type as the editor holds it: numbers as typed, plus what the API reported. */
 export type TicketTypeDraft = Omit<TicketTypeInput, "capacity" | "maxPerUser"> & {
@@ -83,7 +84,7 @@ const toggle = <T,>(list: T[], value: T, on: boolean) =>
   on ? (list.includes(value) ? list : [...list, value]) : list.filter((item) => item !== value);
 
 /** "ทุกคน" or a short list of who may claim, for a collapsed card. */
-function audience(draft: TicketTypeDraft, sports: Sport[]) {
+function audience(draft: TicketTypeDraft, sports: Sport[], sportsLoading: boolean) {
   const parts: string[] = [];
   if (draft.listedOnly) parts.push("นักกีฬาในรายชื่อ");
   if (draft.allowedRoles.length > 0) {
@@ -99,7 +100,11 @@ function audience(draft: TicketTypeDraft, sports: Sport[]) {
   if (draft.allowedSportIds.length > 0) {
     parts.push(
       draft.allowedSportIds
-        .map((id) => sports.find((sport) => sport.id === id)?.name ?? "กีฬาที่ถูกลบ")
+        // Until the sports load, a name that is not there yet is not a deleted sport.
+        .map(
+          (id) =>
+            sports.find((sport) => sport.id === id)?.name ?? (sportsLoading ? "…" : "กีฬาที่ถูกลบ"),
+        )
         .join("/"),
     );
   }
@@ -115,6 +120,7 @@ export function TicketTypesEditor({
   value,
   onChange,
   sports,
+  sportsLoading = false,
   sportEvent,
   issues,
   expanded,
@@ -123,6 +129,8 @@ export function TicketTypesEditor({
   value: TicketTypeDraft[];
   onChange: (value: TicketTypeDraft[]) => void;
   sports: Sport[];
+  /** The sports are still loading. */
+  sportsLoading?: boolean;
   /** Only sport events offer "listed athletes only". */
   sportEvent: boolean;
   /** Messages keyed `ticketTypes.<index>.<field>`, plus `ticketTypes` itself. */
@@ -185,7 +193,7 @@ export function TicketTypesEditor({
                     {capacity !== null && Number.isFinite(capacity)
                       ? `/${capacity.toLocaleString("th-TH")}`
                       : ""}{" "}
-                    ใบ · {audience(draft, sports)}
+                    ใบ · {audience(draft, sports, sportsLoading)}
                   </span>
                 </span>
                 <Badge variant={draft.open ? "default" : "outline"} className="shrink-0">
@@ -340,6 +348,12 @@ export function TicketTypesEditor({
                     error={at("allowedSportIds")}
                     hint="ผู้ที่สมัครกีฬานั้นและได้รับอนุมัติแล้ว"
                   >
+                    {sportsLoading && (
+                      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Spinner className="size-3.5" aria-hidden />
+                        กำลังโหลดรายชื่อกีฬา…
+                      </p>
+                    )}
                     {sports.map((sport) => (
                       <CheckRow
                         key={sport.id}

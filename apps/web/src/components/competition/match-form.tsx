@@ -83,11 +83,14 @@ export function MatchForm({
   initial,
   divisionId: fixedDivisionId,
   preset,
+  lookupsLoading = false,
   onClose,
   onSaved,
 }: {
   divisions: MatchFormDivision[];
   venues: MatchFormVenue[];
+  /** The divisions and venues are still loading. */
+  lookupsLoading?: boolean;
   /** The match being edited; null creates one. */
   initial: MatchDetail | null;
   /** Starts a new match in this division. */
@@ -133,6 +136,8 @@ export function MatchForm({
     queryFn: () => api.setup(divisionId as string),
     enabled: divisionId !== null,
   });
+  // Teams, groups, the next match number and the friendly default come from here.
+  const setupLoading = divisionId !== null && setup.isPending;
   const teams = setup.data?.teams ?? [];
   const groups = setup.data?.groups ?? [];
   // A knockout side may wait on any other match of the division.
@@ -246,6 +251,8 @@ export function MatchForm({
       title={initial ? "แก้ไขแมตช์" : "สร้างแมตช์"}
       icon={initial ? Swords : Plus}
       pending={save.isPending}
+      // Saving before the setup arrives would drop the default match number and friendly flag.
+      submitDisabled={lookupsLoading || setupLoading}
       onClose={onClose}
       onSubmit={submit}
     >
@@ -261,6 +268,7 @@ export function MatchForm({
           searchPlaceholder="ค้นหากีฬาหรือประเภท"
           icon={<Shapes aria-hidden className="text-muted-foreground" />}
           invalid={!!issues.divisionId}
+          loading={lookupsLoading}
           items={divisionSelectItems(divisions)}
           value={divisionId}
           onChange={(next) => {
@@ -291,6 +299,8 @@ export function MatchForm({
                 items={teamItems}
                 value={side.teamId}
                 disabled={divisionId === null}
+                loading={setupLoading}
+                loadError={setup.isError}
                 onChange={(teamId) => setSide(index, { teamId })}
               />
               {sides.length > 2 && (
@@ -311,6 +321,8 @@ export function MatchForm({
                 items={sourceItems}
                 value={side.source ? sourceKey(side.source) : null}
                 disabled={divisionId === null}
+                loading={setupLoading}
+                loadError={setup.isError}
                 onChange={(key) =>
                   setSide(index, { source: key ? parseSourceKey(key) : null, label: "" })
                 }
@@ -373,6 +385,8 @@ export function MatchForm({
             ]}
             value={groupId}
             onChange={setGroupId}
+            loading={setupLoading}
+            loadError={setup.isError}
           />
         </Field>
         <TextField
@@ -417,6 +431,7 @@ export function MatchForm({
             ]}
             value={venueId}
             onChange={setVenueId}
+            loading={lookupsLoading}
           />
         </Field>
         <TextField

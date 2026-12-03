@@ -6,6 +6,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSkeleton,
 } from "@it3k/ui/components/sidebar";
 import { Link } from "@tanstack/react-router";
 import {
@@ -110,7 +111,7 @@ export function staffNavGroups(me: NavAccess | undefined): NavMainGroup[] {
 }
 
 export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
-  const { data: me } = useMe();
+  const { data: me, isPending } = useMe();
   const closeOnMobile = useCloseSidebarOnMobile();
   const groups = staffNavGroups(me);
 
@@ -137,6 +138,16 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       </SidebarHeader>
       <SidebarContent>
         <NavMain groups={groups} />
+        {isPending && (
+          // Items gated by the account's rights appear once it loads; hold their place.
+          <SidebarMenu role="status" aria-label="กำลังโหลดเมนู" className="px-2">
+            {[0, 1, 2].map((key) => (
+              <SidebarMenuItem key={key}>
+                <SidebarMenuSkeleton showIcon />
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        )}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

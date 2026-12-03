@@ -83,6 +83,7 @@ import {
 import { toastError } from "@/lib/errors";
 import { ApiError } from "@/lib/leadership";
 import { useMe } from "@/lib/users";
+import { Spinner } from "@it3k/ui/components/spinner";
 
 export const Route = createFileRoute("/staff/email")({
   component: EmailPage,
@@ -257,6 +258,8 @@ function PeoplePicker({
     enabled: search.length > 0,
   });
   const chosen = new Set(people.map((person) => person.id));
+  // Until the typing pauses, the results below are for the previous words.
+  const typing = q.trim() !== search;
 
   return (
     <div className="flex flex-col gap-2">
@@ -275,11 +278,16 @@ function PeoplePicker({
           className="flex max-h-56 flex-col divide-y overflow-y-auto rounded-lg border"
           aria-label="ผลการค้นหา"
         >
-          {results.isPending && (
-            <li className="px-3 py-2 text-sm text-muted-foreground">กำลังค้นหา…</li>
+          {(results.isPending || typing) && (
+            <li role="status" className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
+              <Spinner className="size-3.5" aria-hidden />
+              กำลังค้นหา…
+            </li>
           )}
-          {results.isError && <li className="px-3 py-2 text-sm text-destructive">ค้นหาไม่สำเร็จ</li>}
-          {results.data?.items.length === 0 && (
+          {results.isError && !typing && (
+            <li className="px-3 py-2 text-sm text-destructive">ค้นหาไม่สำเร็จ</li>
+          )}
+          {results.data?.items.length === 0 && !typing && (
             <li className="px-3 py-2 text-sm text-muted-foreground">ไม่พบผู้ใช้</li>
           )}
           {results.data?.items.map((person) => (

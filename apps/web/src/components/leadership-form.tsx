@@ -18,7 +18,6 @@ import {
   FieldSet,
 } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
-import { Spinner } from "@it3k/ui/components/spinner";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Unlink } from "lucide-react";
@@ -39,6 +38,7 @@ import { DepartmentIcon } from "./department-icon";
 import { IconSelect, type IconSelectItem } from "./icon-select";
 import { ROLE_BADGES } from "./role-badge";
 import { ROLE_LABELS } from "./leadership-list";
+import { LoadingButton } from "@/components/loading-button";
 
 export type FormMode =
   | { kind: "create" }
@@ -217,6 +217,8 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
                   placeholder="เลือกฝ่าย"
                   items={departmentItems}
                   disabled={selfOnly}
+                  loading={departments.isPending}
+                  loadError={departments.isError}
                   value={field.state.value || null}
                   invalid={!field.state.meta.isValid}
                   onBlur={field.handleBlur}
@@ -420,10 +422,9 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
         <div className="flex gap-2">
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(isSubmitting) => (
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting && <Spinner />}
+              <LoadingButton type="submit" loading={isSubmitting}>
                 บันทึก
-              </Button>
+              </LoadingButton>
             )}
           </form.Subscribe>
           {onCancel && (

@@ -93,3 +93,31 @@ describe("IconSelect", () => {
     expect(await screen.findByText("ไม่พบตัวเลือก")).toBeTruthy();
   });
 });
+
+describe("IconSelect while its choices load", () => {
+  const small = DIVISIONS.slice(0, 3);
+  for (const [name, items] of [
+    ["select", small],
+    ["searchable combobox", DIVISIONS],
+  ] as const) {
+    test(`a ${name} is disabled and says it is loading, then shows the value`, () => {
+      const props = { label: "ประเภท", items, value: "fb-0", onChange: () => {} };
+      const { rerender } = render(<IconSelect {...props} loading />);
+      const trigger = screen.getByRole("combobox", { name: "ประเภท" });
+      expect(trigger.textContent).toContain("กำลังโหลด…");
+      expect(trigger.getAttribute("aria-busy")).toBe("true");
+      expect(
+        trigger.hasAttribute("disabled") || trigger.getAttribute("data-disabled") !== null,
+      ).toBe(true);
+      rerender(<IconSelect {...props} />);
+      expect(screen.getByRole("combobox", { name: "ประเภท" }).textContent).toContain("ฟุตบอล · ชาย");
+    });
+  }
+
+  test("a failed load says so instead of looking empty", () => {
+    render(<IconSelect label="ฝ่าย" items={[]} value={null} onChange={() => {}} loadError />);
+    expect(screen.getByRole("combobox", { name: "ฝ่าย" }).textContent).toContain(
+      "โหลดตัวเลือกไม่สำเร็จ",
+    );
+  });
+});

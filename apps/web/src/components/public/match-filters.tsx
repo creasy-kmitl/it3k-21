@@ -21,12 +21,16 @@ function FilterSelect({
   options,
   value,
   onChange,
+  loading,
+  loadError,
 }: {
   label: string;
   allLabel: string;
   options: Option[];
   value: string | undefined;
   onChange: (value: string | undefined) => void;
+  loading?: boolean;
+  loadError?: boolean;
 }) {
   const items = [{ value: ALL, label: allLabel }, ...options];
   return (
@@ -35,6 +39,8 @@ function FilterSelect({
       items={items}
       value={value ?? ALL}
       onChange={(next) => onChange(!next || next === ALL ? undefined : next)}
+      loading={loading}
+      loadError={loadError}
       className="min-w-0"
     />
   );
@@ -56,12 +62,17 @@ export function MatchFiltersBar({
   value,
   onChange,
   bracket = false,
+  optionsError = false,
 }: {
+  /** Undefined while the choices are still loading. */
   options: FilterOptions | undefined;
   value: MatchFilters;
   onChange: (next: MatchFilters) => void;
   bracket?: boolean;
+  optionsError?: boolean;
 }) {
+  const optionsLoading = !options && !optionsError;
+  const choices = { loading: optionsLoading, loadError: optionsError };
   const [text, setText] = useState(value.q ?? "");
   useEffect(() => setText(value.q ?? ""), [value.q]);
   useEffect(() => {
@@ -106,6 +117,7 @@ export function MatchFiltersBar({
         <FilterSelect
           label="กีฬา"
           allLabel="ทุกกีฬา"
+          {...choices}
           options={sports.map((s) => ({
             value: s.id,
             label: s.name,
@@ -117,6 +129,7 @@ export function MatchFiltersBar({
         <FilterSelect
           label="ประเภท"
           allLabel="ทุกประเภท"
+          {...choices}
           options={divisions}
           value={value.divisionId}
           onChange={(divisionId) => set({ divisionId })}
@@ -126,6 +139,7 @@ export function MatchFiltersBar({
             <FilterSelect
               label="วัน"
               allLabel="ทุกวัน"
+              {...choices}
               options={(options?.days ?? []).map((day) => ({
                 value: day,
                 label: dayLabel(day),
@@ -137,6 +151,7 @@ export function MatchFiltersBar({
             <FilterSelect
               label="สนาม"
               allLabel="ทุกสนาม"
+              {...choices}
               options={(options?.venues ?? []).map((v) => ({
                 value: v.id,
                 label: v.name,

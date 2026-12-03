@@ -38,6 +38,9 @@ import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
 import { authClient, authError } from "@/lib/auth-client";
 import { reloadAt } from "@/lib/view-as";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
+import { Spinner } from "@it3k/ui/components/spinner";
 
 export const Route = createFileRoute("/staff/users")({
   validateSearch: (search) => listSearchSchema.parse(search),
@@ -137,6 +140,7 @@ export function UsersPage({
   // As in the leadership directory: keep results up while searching, but show
   // the skeleton when moving to another page.
   const loading = accounts.isPending || (accounts.isPlaceholderData && accounts.data.page !== page);
+  const refreshing = isRefreshing(accounts) && !loading;
 
   const departmentItems: IconSelectItem<string>[] = [
     { value: null, label: "ทุกฝ่าย" },
@@ -155,7 +159,12 @@ export function UsersPage({
         description="กำหนดสถานะ Guest, ผู้เข้าร่วม, นักกีฬา, Staff หรือหัวหน้าฝ่าย และพื้นที่จัดเก็บไฟล์"
       />
 
-      {me.data?.canManageUsers && <InvitationsPanel departments={departments.data ?? []} />}
+      {me.data?.canManageUsers && (
+        <InvitationsPanel
+          departments={departments.data ?? []}
+          departmentsLoading={departments.isPending}
+        />
+      )}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <IconSelect
@@ -163,6 +172,8 @@ export function UsersPage({
           items={departmentItems}
           value={departmentId ?? null}
           onChange={(value) => setDepartmentId(value ?? undefined)}
+          loading={departments.isPending}
+          loadError={departments.isError}
           className="sm:w-52"
         />
         <div className="relative flex-1">
@@ -182,56 +193,58 @@ export function UsersPage({
         </div>
       </div>
 
-      {loading ? (
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ) : accounts.isError ? (
-        <ErrorState error={accounts.error} onRetry={accounts.refetch} title="โหลดรายชื่อไม่สำเร็จ" />
-      ) : accounts.data.items.length === 0 ? (
-        <p className="text-muted-foreground">ไม่พบบัญชี</p>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-2xl border" aria-busy={accounts.isFetching}>
-          {accounts.data.items.map((account) => (
-            <li key={account.id} className="flex items-center gap-3 px-4 py-3">
-              <Avatar>
-                <AvatarImage src={account.image ?? undefined} alt="" />
-                <AvatarFallback>{initials(account.name)}</AvatarFallback>
-              </Avatar>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate font-medium">{account.name}</span>
-                <AccountBadges account={account} />
-                <span className="text-xs text-muted-foreground">
-                  ไฟล์ {fileSize(account.storageUsed)} / {fileSize(account.storageLimit)}
-                </span>
-              </div>
-              {account.canImpersonate && (
+      <BusyRegion busy={refreshing}>
+        {loading ? (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : accounts.isError ? (
+          <ErrorState error={accounts.error} onRetry={accounts.refetch} title="โหลดรายชื่อไม่สำเร็จ" />
+        ) : accounts.data.items.length === 0 ? (
+          <p className="text-muted-foreground">ไม่พบบัญชี</p>
+        ) : (
+          <ul className="flex flex-col divide-y rounded-2xl border">
+            {accounts.data.items.map((account) => (
+              <li key={account.id} className="flex items-center gap-3 px-4 py-3">
+                <Avatar>
+                  <AvatarImage src={account.image ?? undefined} alt="" />
+                  <AvatarFallback>{initials(account.name)}</AvatarFallback>
+                </Avatar>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-medium">{account.name}</span>
+                  <AccountBadges account={account} />
+                  <span className="text-xs text-muted-foreground">
+                    ไฟล์ {fileSize(account.storageUsed)} / {fileSize(account.storageLimit)}
+                  </span>
+                </div>
+                {account.canImpersonate && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`ดูในฐานะ ${account.name}`}
+                    title="ดูในฐานะผู้ใช้นี้"
+                    onClick={() => setActingAs(account)}
+                  >
+                    <UserRoundCogIcon />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`ดูในฐานะ ${account.name}`}
-                  title="ดูในฐานะผู้ใช้นี้"
-                  onClick={() => setActingAs(account)}
+                  aria-label={`แก้ไข ${account.name}`}
+                  disabled={!account.canEdit}
+                  onClick={() => setEditing(account)}
                 >
-                  <UserRoundCogIcon />
+                  <Pencil />
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`แก้ไข ${account.name}`}
-                disabled={!account.canEdit}
-                onClick={() => setEditing(account)}
-              >
-                <Pencil />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </BusyRegion>
 
       {accounts.data && (page > 1 || accounts.data.hasMore) && (
         <nav className="flex items-center justify-between" aria-label="เลื่อนหน้า">
@@ -256,6 +269,8 @@ export function UsersPage({
           key={editing.id}
           account={editing}
           departments={departments.data ?? []}
+          departmentsLoading={departments.isPending}
+          departmentsError={departments.isError}
           canGrantAdmin={accounts.data?.canGrantAdmin ?? false}
           assignableKinds={accounts.data?.assignableKinds ?? []}
           api={api}
@@ -347,6 +362,8 @@ const NO_INSTITUTION = "none";
 function EditAccountDialog({
   account,
   departments,
+  departmentsLoading,
+  departmentsError,
   canGrantAdmin,
   assignableKinds,
   api,
@@ -355,6 +372,8 @@ function EditAccountDialog({
 }: {
   account: Account;
   departments: LeadershipDepartment[];
+  departmentsLoading: boolean;
+  departmentsError: boolean;
   canGrantAdmin: boolean;
   /** What the caller may make this account; its current status stays listed. */
   assignableKinds: Status[];
@@ -481,7 +500,15 @@ function EditAccountDialog({
                 items={departmentItems}
                 value={departmentId || null}
                 onChange={(value) => setDepartmentId(value ?? "")}
+                loading={departmentsLoading}
+                loadError={departmentsError}
               />
+              {occupant.isFetching && (
+                <FieldDescription className="flex items-center gap-1.5">
+                  <Spinner className="size-3.5" aria-hidden />
+                  กำลังตรวจว่าใครครองตำแหน่งนี้อยู่…
+                </FieldDescription>
+              )}
               {occupant.data && (
                 <FieldDescription>
                   จะแทนที่ {occupant.data.displayName} ซึ่งจะกลายเป็น Staff ของฝ่ายนี้
@@ -542,7 +569,10 @@ function EditAccountDialog({
           <LoadingButton
             loading={save.isPending}
             disabled={
-              (account.canSetStorage && !validStorage) || (needsDepartment && departmentId === "")
+              (account.canSetStorage && !validStorage) ||
+              (needsDepartment && departmentId === "") ||
+              // Saving waits for who holds the seat, so the takeover warning is seen first.
+              occupant.isFetching
             }
             onClick={() => save.mutate()}
           >

@@ -12,13 +12,13 @@ import { detail, setup } from "./match-test-fixtures";
 
 afterEach(cleanup);
 
-function renderForm() {
+function renderForm(loadSetup: () => Promise<ReturnType<typeof setup>> = async () => setup()) {
   const create = mock(async (input: MatchInput) => ({
     match: detail({ id: "m-final", divisionId: input.divisionId }),
   }));
   const apis = fakeApis({
     competitionMatches: loudFake<CompetitionMatchesApi>("competitionMatches", {
-      setup: async () => setup(),
+      setup: loadSetup,
       create: create as unknown as CompetitionMatchesApi["create"],
     }),
   });
@@ -62,5 +62,25 @@ describe("MatchForm knockout sides", () => {
       { teamId: null, label: null, source: { matchId: "m-semi-1", result: "winner" } },
       { teamId: null, label: null, source: { matchId: "m-semi-2", result: "winner" } },
     ]);
+  });
+});
+
+describe("MatchForm while its setup loads", () => {
+  test("team selects say they are loading and saving waits for the setup", async () => {
+    let finish = () => {};
+    renderForm(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(setup());
+        }),
+    );
+    const team = screen.getByRole("combobox", { name: "ทีมฝั่ง 1" });
+    expect(team.textContent).toContain("กำลังโหลด…");
+    const save = screen.getByRole("button", { name: "บันทึก" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    finish();
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(screen.getByRole("combobox", { name: "ทีมฝั่ง 1" }).textContent).not.toContain("กำลังโหลด…");
   });
 });

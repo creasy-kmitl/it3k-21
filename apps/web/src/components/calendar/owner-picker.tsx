@@ -13,6 +13,8 @@ import { useState } from "react";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useApis } from "@/lib/api-context";
 import type { CalendarPerson } from "@/lib/calendar";
+import { Spinner } from "@it3k/ui/components/spinner";
+import { isRefreshing } from "@/lib/query-state";
 
 /** The API returns at most this many people per search. */
 const PAGE_SIZE = 20;
@@ -44,6 +46,8 @@ export function OwnerPicker({
     placeholderData: keepPreviousData,
   });
   const items: Owner[] = people.data?.items ?? [];
+  // The names on screen are for the last search until the new one is back.
+  const searching = query.trim() !== search || isRefreshing(people);
 
   return (
     <Combobox<Owner>
@@ -71,7 +75,22 @@ export function OwnerPicker({
         className="w-full"
       />
       <ComboboxContent>
-        <ComboboxEmpty>{people.isFetching ? "กำลังค้นหา" : "ไม่พบรายชื่อ"}</ComboboxEmpty>
+        {searching && items.length > 0 && (
+          <p
+            role="status"
+            className="flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground"
+          >
+            <Spinner className="size-3.5" aria-hidden />
+            กำลังค้นหา…
+          </p>
+        )}
+        <ComboboxEmpty>
+          {people.isFetching || searching
+            ? "กำลังค้นหา…"
+            : people.isError
+              ? "ค้นหาไม่สำเร็จ"
+              : "ไม่พบรายชื่อ"}
+        </ComboboxEmpty>
         <ComboboxList>
           {(owner: Owner) => (
             <ComboboxItem

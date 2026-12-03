@@ -442,6 +442,8 @@ function useLinkDiscord() {
   const { registrations: api } = useApis();
   return useMutation({
     mutationFn: () => api.linkDiscord(`${window.location.origin}/sports`),
+    // Success means the browser is already on its way to Discord, so callers
+    // keep the button spinning (isSuccess) until the page goes.
     onError: (error) => toastError(error, "เชื่อม Discord ไม่สำเร็จ"),
   });
 }
@@ -481,7 +483,11 @@ function DiscordBar({ discord }: { discord: MyRegistrations["discord"] }) {
             ยกเลิกการเชื่อม
           </LoadingButton>
         ) : (
-          <LoadingButton size="sm" loading={link.isPending} onClick={() => link.mutate()}>
+          <LoadingButton
+            size="sm"
+            loading={link.isPending || link.isSuccess}
+            onClick={() => link.mutate()}
+          >
             เชื่อม Discord
           </LoadingButton>
         ))}
@@ -554,7 +560,7 @@ function RegistrationDialog({
   });
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !save.isPending && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <form
           className="flex flex-col gap-6"
@@ -582,7 +588,7 @@ function RegistrationDialog({
                 <LoadingButton
                   type="button"
                   size="sm"
-                  loading={link.isPending}
+                  loading={link.isPending || link.isSuccess}
                   onClick={() => link.mutate()}
                 >
                   เชื่อม Discord
@@ -663,7 +669,7 @@ function RegistrationDialog({
             />
           </FieldGroup>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" disabled={save.isPending} onClick={onClose}>
               ยกเลิก
             </Button>
             <LoadingButton type="submit" loading={save.isPending} disabled={needsDiscord}>
@@ -695,14 +701,14 @@ function WithdrawDialog({
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["registrations"] }),
   });
   return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
+    <AlertDialog open onOpenChange={(open) => !open && !withdraw.isPending && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>ถอนการสมัคร {registration.division.name}?</AlertDialogTitle>
           <AlertDialogDescription>สมัครใหม่ได้ภายหลังถ้ายังเปิดรับสมัคร</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
+          <AlertDialogCancel disabled={withdraw.isPending}>ยกเลิก</AlertDialogCancel>
           <LoadingButton
             variant="destructive"
             loading={withdraw.isPending}

@@ -117,6 +117,7 @@ export function FormDialog({
   onSubmit,
   submitLabel = "บันทึก",
   submitIcon = Save,
+  submitDisabled = false,
   children,
 }: {
   title: string;
@@ -125,20 +126,23 @@ export function FormDialog({
   description?: string;
   submitLabel?: string;
   submitIcon?: LucideIcon;
+  /** Holds the submit back, e.g. until data the form needs has loaded. */
+  submitDisabled?: boolean;
   pending: boolean;
   onClose: () => void;
   onSubmit: () => void;
   children: ReactNode;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    // Stays open while saving, so the outcome is not lost behind a closed dialog.
+    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <form
           className="flex flex-col gap-6"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            onSubmit();
+            if (!submitDisabled) onSubmit();
           }}
         >
           <DialogHeader>
@@ -150,10 +154,15 @@ export function FormDialog({
           </DialogHeader>
           <FieldGroup>{children}</FieldGroup>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>
               ยกเลิก
             </Button>
-            <LoadingButton type="submit" icon={submitIcon} loading={pending}>
+            <LoadingButton
+              type="submit"
+              icon={submitIcon}
+              loading={pending}
+              disabled={submitDisabled}
+            >
               {submitLabel}
             </LoadingButton>
           </DialogFooter>
