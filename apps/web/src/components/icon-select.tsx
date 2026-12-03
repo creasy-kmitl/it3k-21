@@ -21,8 +21,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@it3k/ui/components/select";
+import { Spinner } from "@it3k/ui/components/spinner";
 import { cn } from "@it3k/ui/lib/utils";
-import { Search } from "lucide-react";
+import { Search, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 export type IconSelectItem<T extends string> = {
@@ -102,7 +103,8 @@ function GroupHeading({ group }: { group: Group<string> }) {
  * search box once there are more than {@link SEARCH_THRESHOLD} of them. Typing
  * a group's name finds every choice under it. A null value is the "all" or
  * "none" choice. Icons must be decorative (`aria-hidden`, or `alt=""` on
- * images) so each option is named by its label.
+ * images) so each option is named by its label. While its choices are still
+ * `loading` it is disabled and says so; `loadError` says they failed to load.
  */
 export function IconSelect<T extends string>({
   id,
@@ -121,6 +123,8 @@ export function IconSelect<T extends string>({
   onBlur,
   className,
   disabled,
+  loading,
+  loadError,
 }: {
   id?: string;
   /** Names the select for screen readers. */
@@ -143,11 +147,25 @@ export function IconSelect<T extends string>({
   onBlur?: () => void;
   className?: string;
   disabled?: boolean;
+  /** The choices come from a request that has not finished yet. */
+  loading?: boolean;
+  /** The request for the choices failed. */
+  loadError?: boolean;
 }) {
   const groups = groupItems(items);
   const selected = items.find((item) => item.value === value) ?? null;
+  const status = loading ? (
+    <Shown icon={<Spinner className="size-4" aria-hidden />}>
+      <span className="text-muted-foreground">กำลังโหลด…</span>
+    </Shown>
+  ) : loadError ? (
+    <Shown icon={<TriangleAlert className="size-4 text-destructive" aria-hidden />}>
+      <span className="text-muted-foreground">โหลดตัวเลือกไม่สำเร็จ</span>
+    </Shown>
+  ) : null;
   const trigger = (item: IconSelectItem<T> | null) =>
-    item?.content && !item.triggerLabel ? (
+    status ??
+    (item?.content && !item.triggerLabel ? (
       <span className="flex min-w-0 items-center">{item.content}</span>
     ) : item ? (
       <Shown icon={item.icon ?? icon}>{item.triggerLabel ?? item.label}</Shown>
@@ -155,7 +173,8 @@ export function IconSelect<T extends string>({
       <Shown icon={icon}>
         <span className="text-muted-foreground">{placeholder ?? ""}</span>
       </Shown>
-    );
+    ));
+  const busy = loading || undefined;
 
   if (searchable) {
     return (
@@ -166,7 +185,7 @@ export function IconSelect<T extends string>({
         itemToStringLabel={(item) => item.triggerLabel ?? item.label}
         isItemEqualToValue={(a, b) => a.value === b.value}
         filter={(item, query) => matchesQuery(item, query)}
-        disabled={disabled}
+        disabled={disabled || loading}
       >
         <ComboboxSelectTrigger
           id={id}
@@ -174,6 +193,7 @@ export function IconSelect<T extends string>({
           aria-invalid={invalid || undefined}
           aria-required={required || undefined}
           aria-describedby={describedBy}
+          aria-busy={busy}
           onBlur={onBlur}
           className={cn("w-full", className)}
         >
@@ -224,7 +244,7 @@ export function IconSelect<T extends string>({
       items={items.map((item) => ({ value: item.value, label: item.triggerLabel ?? item.label }))}
       value={value}
       onValueChange={(next: T | null) => onChange(next ?? null)}
-      disabled={disabled}
+      disabled={disabled || loading}
     >
       <SelectTrigger
         id={id}
@@ -232,6 +252,7 @@ export function IconSelect<T extends string>({
         aria-invalid={invalid || undefined}
         aria-required={required || undefined}
         aria-describedby={describedBy}
+        aria-busy={busy}
         onBlur={onBlur}
         className={cn("w-full", className)}
       >
