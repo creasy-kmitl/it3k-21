@@ -113,8 +113,11 @@ describe("/staff/athletes", () => {
     const dialog = await openDetails(view);
     const link = dialog.getByRole("link", { name: /ดูบัตรนักศึกษา/ }) as HTMLAnchorElement;
     expect(link.href).toEndWith("/api/files/f-card/content");
-    const image = dialog.getByRole("img", { name: /บัตรนักศึกษาของ/ }) as HTMLImageElement;
+    expect(dialog.getByRole("status", { name: /กำลังโหลด บัตรนักศึกษาของ/ })).toBeTruthy();
+    const image = dialog.getByAltText(/บัตรนักศึกษาของ/) as HTMLImageElement;
     expect(image.src).toEndWith("/api/files/f-card/content");
+    fireEvent.load(image);
+    expect(dialog.getByRole("img", { name: /บัตรนักศึกษาของ/ })).toBe(image);
     const csv = await athletesCsv([withCard]).text();
     expect(csv).toContain("/api/files/f-card/content");
     expect(csv).not.toContain("/api/files/public/");

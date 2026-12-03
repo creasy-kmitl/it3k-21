@@ -10,11 +10,23 @@ import { FileAccessBadge, FileAccessControl, PrivateFileLink, PrivateImage } fro
 
 afterEach(cleanup);
 
+test("a private image spins until it loads, then shows", () => {
+  render(<PrivateImage fileId="f-1" alt="บัตร" className="size-10" />);
+  expect(screen.getByRole("status", { name: "กำลังโหลด บัตร" })).toBeTruthy();
+  const img = screen.getByAltText("บัตร") as HTMLImageElement;
+  expect(img.src).toEndWith("/api/files/f-1/content");
+  expect(img.hidden).toBe(true);
+  fireEvent.load(img);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(img.hidden).toBe(false);
+});
+
 test("a private image loads from the signed-in route and says so when it cannot", () => {
   render(<PrivateImage fileId="f-1" alt="บัตร" className="size-10" />);
   const img = screen.getByAltText("บัตร") as HTMLImageElement;
   expect(img.src).toEndWith("/api/files/f-1/content");
   fireEvent.error(img);
+  expect(screen.queryByRole("status")).toBeNull();
   expect(screen.getByRole("img", { name: "บัตร (เปิดรูปนี้ไม่ได้)" })).toBeTruthy();
   expect(screen.getByText("เปิดรูปนี้ไม่ได้")).toBeTruthy();
 });
