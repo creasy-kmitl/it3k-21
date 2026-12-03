@@ -17,6 +17,8 @@ import { PublicShell } from "@/components/public/public-shell";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
 import { type MatchFilters, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
 
 const id = z.string().trim().min(1).max(100).optional().catch(undefined);
 
@@ -132,49 +134,51 @@ export function MatchesView({
         onChange={onChange}
         bracket={view === "bracket"}
       />
-      {list.isPending ? (
-        <div role="status" className="flex flex-col gap-3">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-6 w-40" />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Skeleton className="h-36" />
-            <Skeleton className="h-36" />
+      <BusyRegion busy={isRefreshing(list)} className="flex flex-col gap-6">
+        {list.isPending ? (
+          <div role="status" className="flex flex-col gap-3">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-6 w-40" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Skeleton className="h-36" />
+              <Skeleton className="h-36" />
+            </div>
           </div>
-        </div>
-      ) : list.isError ? (
-        <ErrorState
-          error={list.error}
-          onRetry={() => list.refetch()}
-          title="โหลดรายการแข่งขันไม่สำเร็จ"
-        />
-      ) : view === "bracket" ? (
-        <PublicBrackets items={list.data.items} />
-      ) : list.data.items.length === 0 ? (
-        <EmptyState icon={SearchX} title="ไม่พบแมตช์" description="ลองเปลี่ยนคำค้นหรือตัวกรอง" />
-      ) : (
-        <div className="flex flex-col gap-6" aria-busy={list.isFetching}>
-          {groupByDay(list.data.items).map((day) => (
-            <section
-              key={day.key}
-              aria-labelledby={`day-${day.key}`}
-              className="flex flex-col gap-3"
-            >
-              <h2
-                id={`day-${day.key}`}
-                className="sticky top-14 z-10 -mx-4 bg-background/95 px-4 py-1 text-sm font-semibold text-muted-foreground backdrop-blur"
+        ) : list.isError && !list.data ? (
+          <ErrorState
+            error={list.error}
+            onRetry={() => list.refetch()}
+            title="โหลดรายการแข่งขันไม่สำเร็จ"
+          />
+        ) : view === "bracket" ? (
+          <PublicBrackets items={list.data.items} />
+        ) : list.data.items.length === 0 ? (
+          <EmptyState icon={SearchX} title="ไม่พบแมตช์" description="ลองเปลี่ยนคำค้นหรือตัวกรอง" />
+        ) : (
+          <div className="flex flex-col gap-6">
+            {groupByDay(list.data.items).map((day) => (
+              <section
+                key={day.key}
+                aria-labelledby={`day-${day.key}`}
+                className="flex flex-col gap-3"
               >
-                {day.label}
-                <span className="ml-2 font-normal">{day.items.length} แมตช์</span>
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {day.items.map((match) => (
-                  <MatchCard key={match.id} match={match} />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+                <h2
+                  id={`day-${day.key}`}
+                  className="sticky top-14 z-10 -mx-4 bg-background/95 px-4 py-1 text-sm font-semibold text-muted-foreground backdrop-blur"
+                >
+                  {day.label}
+                  <span className="ml-2 font-normal">{day.items.length} แมตช์</span>
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {day.items.map((match) => (
+                    <MatchCard key={match.id} match={match} />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </BusyRegion>
     </>
   );
 }

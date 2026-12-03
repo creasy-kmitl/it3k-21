@@ -519,7 +519,10 @@ describe("many links at once", () => {
 
 describe("exports", () => {
   async function exportMenu(view: Awaited<ReturnType<typeof setup>>["view"], item: RegExp) {
-    fireEvent.click(await view.findByRole("button", { name: "ส่งออก" }));
+    const trigger = await view.findByRole("button", { name: "ส่งออก" });
+    // Exports wait while a new filter's links load, so they never use the old ones.
+    await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(trigger);
     fireEvent.click(await view.findByRole("menuitem", { name: item }));
   }
 

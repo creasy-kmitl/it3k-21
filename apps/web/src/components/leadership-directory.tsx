@@ -37,6 +37,8 @@ import LeadershipList from "./leadership-list";
 import { PageHeader } from "./page-header";
 import { ErrorState } from "@/components/error-state";
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
 
 type Group = { departmentId: string; departmentName: string; seats: LeadershipSummary[] };
 
@@ -122,6 +124,7 @@ export default function LeadershipDirectory({
   // The previous page stays up while the next loads (so typing a search does
   // not flash); a page change still shows the skeleton so it reads as loading.
   const loading = roster.isPending || (roster.isPlaceholderData && roster.data.page !== page);
+  const refreshing = isRefreshing(roster) && !loading;
 
   const departmentList = departments.data;
   const actions = useCallback(
@@ -173,54 +176,56 @@ export default function LeadershipDirectory({
 
       {panel}
 
-      {loading ? (
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ) : roster.isError ? (
-        <ErrorState
-          error={roster.error}
-          onRetry={roster.refetch}
-          title={
-            roster.error instanceof ApiError && roster.error.status === 403
-              ? "คุณไม่มีสิทธิ์เข้าถึงรายชื่อนี้"
-              : "โหลดรายชื่อไม่สำเร็จ"
-          }
-        />
-      ) : roster.data.items.length === 0 ? (
-        <EmptyRoster
-          query={q}
-          department={departmentId ? departmentById.get(departmentId) : undefined}
-          onClearSearch={() => setSearch("")}
-          onAllDepartments={() => setDepartmentId(undefined)}
-        />
-      ) : (
-        <div className="flex flex-col gap-6" aria-busy={roster.isFetching}>
-          {groupByDepartment(roster.data.items).map((group) => (
-            <section
-              key={group.departmentId}
-              aria-labelledby={`dept-${group.departmentId}`}
-              className="flex flex-col gap-2"
-            >
-              <h2
-                id={`dept-${group.departmentId}`}
-                className="flex items-center gap-2 text-lg font-semibold"
+      <BusyRegion busy={refreshing}>
+        {loading ? (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : roster.isError ? (
+          <ErrorState
+            error={roster.error}
+            onRetry={roster.refetch}
+            title={
+              roster.error instanceof ApiError && roster.error.status === 403
+                ? "คุณไม่มีสิทธิ์เข้าถึงรายชื่อนี้"
+                : "โหลดรายชื่อไม่สำเร็จ"
+            }
+          />
+        ) : roster.data.items.length === 0 ? (
+          <EmptyRoster
+            query={q}
+            department={departmentId ? departmentById.get(departmentId) : undefined}
+            onClearSearch={() => setSearch("")}
+            onAllDepartments={() => setDepartmentId(undefined)}
+          />
+        ) : (
+          <div className="flex flex-col gap-6">
+            {groupByDepartment(roster.data.items).map((group) => (
+              <section
+                key={group.departmentId}
+                aria-labelledby={`dept-${group.departmentId}`}
+                className="flex flex-col gap-2"
               >
-                <DepartmentIcon department={departmentById.get(group.departmentId)} />
-                {group.departmentName}
-              </h2>
-              <LeadershipList
-                departmentName={group.departmentName}
-                seats={group.seats}
-                renderActions={actions}
-              />
-            </section>
-          ))}
-        </div>
-      )}
+                <h2
+                  id={`dept-${group.departmentId}`}
+                  className="flex items-center gap-2 text-lg font-semibold"
+                >
+                  <DepartmentIcon department={departmentById.get(group.departmentId)} />
+                  {group.departmentName}
+                </h2>
+                <LeadershipList
+                  departmentName={group.departmentName}
+                  seats={group.seats}
+                  renderActions={actions}
+                />
+              </section>
+            ))}
+          </div>
+        )}
+      </BusyRegion>
 
       {roster.data && (page > 1 || roster.data.hasMore) && (
         <nav className="flex items-center justify-between" aria-label="เลื่อนหน้า">

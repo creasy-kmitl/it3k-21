@@ -10,6 +10,8 @@ import { DAY_MS, dateKey, formatBangkok, formatRange } from "@/lib/bangkok-time"
 import type { CalendarItem } from "@/lib/calendar";
 import { STATUS_LABELS } from "@/lib/calendar-labels";
 import { ErrorState } from "@/components/error-state";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
 
 const LOOK_AHEAD_MS = 7 * DAY_MS;
 const LIMIT = 5;
@@ -51,43 +53,45 @@ export function Upcoming({ now, departmentId }: { now: number; departmentId: str
         <CalendarClock aria-hidden className="size-4 text-primary" />
         {title}
       </h2>
-      {items.isPending ? (
-        <div className="flex flex-col gap-2" role="status" aria-label="กำลังโหลด">
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-        </div>
-      ) : items.isError && !items.data ? (
-        <ErrorState
-          error={items.error}
-          onRetry={items.refetch}
-          title="โหลดกำหนดการไม่สำเร็จ"
-          size="sm"
-        />
-      ) : next.length === 0 ? (
-        <p className="text-sm text-muted-foreground">ยังไม่มีรายการ</p>
-      ) : (
-        <ul className="flex flex-col">
-          {next.map((item) => (
-            <li key={item.id}>
-              <Link
-                to="/staff/calendar"
-                search={{ view: "day", date: dateKey(item.startAt), item: item.id }}
-                className="flex w-full items-start gap-2 rounded-lg p-1 text-left hover:bg-muted/60"
-              >
-                <DepartmentIcon department={item.department} />
-                <span className="flex min-w-0 flex-col">
-                  <span className="font-medium">{item.title}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatBangkok(item.startAt, "day")} {formatRange(item.startAt, item.endAt)}
-                    {item.status === "draft" && ` · ${STATUS_LABELS.draft}`}
-                    {item.venue && ` · ${item.venue}`}
+      <BusyRegion busy={isRefreshing(items)}>
+        {items.isPending ? (
+          <div className="flex flex-col gap-2" role="status" aria-label="กำลังโหลด">
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+          </div>
+        ) : items.isError && !items.data ? (
+          <ErrorState
+            error={items.error}
+            onRetry={items.refetch}
+            title="โหลดกำหนดการไม่สำเร็จ"
+            size="sm"
+          />
+        ) : next.length === 0 ? (
+          <p className="text-sm text-muted-foreground">ยังไม่มีรายการ</p>
+        ) : (
+          <ul className="flex flex-col">
+            {next.map((item) => (
+              <li key={item.id}>
+                <Link
+                  to="/staff/calendar"
+                  search={{ view: "day", date: dateKey(item.startAt), item: item.id }}
+                  className="flex w-full items-start gap-2 rounded-lg p-1 text-left hover:bg-muted/60"
+                >
+                  <DepartmentIcon department={item.department} />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">{item.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {formatBangkok(item.startAt, "day")} {formatRange(item.startAt, item.endAt)}
+                      {item.status === "draft" && ` · ${STATUS_LABELS.draft}`}
+                      {item.venue && ` · ${item.venue}`}
+                    </span>
                   </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </BusyRegion>
     </section>
   );
 }

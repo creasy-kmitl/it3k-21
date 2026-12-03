@@ -93,6 +93,8 @@ import { optional, replacesHistory } from "@/lib/list-search";
 import { downloadBlob } from "@/lib/qr-export";
 import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
 
 const searchSchema = z.object({
   q: optional(z.string().max(64)),
@@ -256,6 +258,8 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
     placeholderData: keepPreviousData,
   });
   const loading = list.isPending || (list.isPlaceholderData && list.data.page !== page);
+  // A new filter keeps the old rows on screen, faded, until the new ones arrive.
+  const refreshing = isRefreshing(list) && !loading;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["athletes"] });
 
   /** Puts approved registrations back the way they were; offered on the success toast. */
@@ -512,94 +516,96 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
         )}
       </div>
 
-      {loading ? (
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </div>
-      ) : list.isError ? (
-        <ErrorState error={list.error} onRetry={list.refetch} title="โหลดรายชื่อไม่สำเร็จ" />
-      ) : items.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <SearchX aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>ไม่พบการสมัคร</EmptyTitle>
-            <EmptyDescription>
-              {filtered ? "ไม่มีการสมัครที่ตรงกับตัวกรองนี้" : "ยังไม่มีใครสมัครเป็นนักกีฬา"}
-            </EmptyDescription>
-          </EmptyHeader>
-          {filtered && (
-            <EmptyContent>
-              <Button variant="outline" onClick={clearFilters}>
-                <FilterX data-icon="inline-start" aria-hidden />
-                ล้างตัวกรอง
-              </Button>
-            </EmptyContent>
-          )}
-        </Empty>
-      ) : (
-        <div className="flex flex-col rounded-2xl border">
-          {selectable && (
-            <div className="flex items-center gap-3 border-b px-4 py-2 text-sm text-muted-foreground">
-              <Checkbox
-                aria-label="เลือกทั้งหน้า"
-                checked={allChosen}
-                indeterminate={chosen.length > 0 && !allChosen}
-                onCheckedChange={(on) =>
-                  setSelected(new Set(on ? items.map((item) => item.id) : []))
-                }
-              />
-              <span aria-live="polite">
-                {chosen.length > 0 ? `เลือกแล้ว ${chosen.length} คน` : "เลือกทั้งหน้า"}
-              </span>
-            </div>
-          )}
-          <ul className="flex flex-col divide-y" aria-busy={list.isFetching}>
-            {items.map((item) => (
-              <li key={item.id} className="flex items-center gap-3 pl-4 hover:bg-muted/50">
-                {selectable && (
-                  <Checkbox
-                    aria-label={`เลือก ${who(item)}`}
-                    checked={selected.has(item.id)}
-                    onCheckedChange={(on) => toggle(item.id, on)}
-                  />
-                )}
-                <button
-                  type="button"
-                  aria-label={`ดูข้อมูล ${who(item)}`}
-                  className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 text-left outline-none focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-                  onClick={() => setActing({ kind: "view", id: item.id })}
-                >
-                  <AthleteAvatar athlete={item.athlete} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="truncate font-medium">
-                      {fullName(item.athlete)}
-                      {item.athlete.nickname && (
-                        <span className="text-muted-foreground"> ({item.athlete.nickname})</span>
-                      )}
+      <BusyRegion busy={refreshing}>
+        {loading ? (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : list.isError ? (
+          <ErrorState error={list.error} onRetry={list.refetch} title="โหลดรายชื่อไม่สำเร็จ" />
+        ) : items.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <SearchX aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>ไม่พบการสมัคร</EmptyTitle>
+              <EmptyDescription>
+                {filtered ? "ไม่มีการสมัครที่ตรงกับตัวกรองนี้" : "ยังไม่มีใครสมัครเป็นนักกีฬา"}
+              </EmptyDescription>
+            </EmptyHeader>
+            {filtered && (
+              <EmptyContent>
+                <Button variant="outline" onClick={clearFilters}>
+                  <FilterX data-icon="inline-start" aria-hidden />
+                  ล้างตัวกรอง
+                </Button>
+              </EmptyContent>
+            )}
+          </Empty>
+        ) : (
+          <div className="flex flex-col rounded-2xl border">
+            {selectable && (
+              <div className="flex items-center gap-3 border-b px-4 py-2 text-sm text-muted-foreground">
+                <Checkbox
+                  aria-label="เลือกทั้งหน้า"
+                  checked={allChosen}
+                  indeterminate={chosen.length > 0 && !allChosen}
+                  onCheckedChange={(on) =>
+                    setSelected(new Set(on ? items.map((item) => item.id) : []))
+                  }
+                />
+                <span aria-live="polite">
+                  {chosen.length > 0 ? `เลือกแล้ว ${chosen.length} คน` : "เลือกทั้งหน้า"}
+                </span>
+              </div>
+            )}
+            <ul className="flex flex-col divide-y">
+              {items.map((item) => (
+                <li key={item.id} className="flex items-center gap-3 pl-4 hover:bg-muted/50">
+                  {selectable && (
+                    <Checkbox
+                      aria-label={`เลือก ${who(item)}`}
+                      checked={selected.has(item.id)}
+                      onCheckedChange={(on) => toggle(item.id, on)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`ดูข้อมูล ${who(item)}`}
+                    className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 text-left outline-none focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                    onClick={() => setActing({ kind: "view", id: item.id })}
+                  >
+                    <AthleteAvatar athlete={item.athlete} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="truncate font-medium">
+                        {fullName(item.athlete)}
+                        {item.athlete.nickname && (
+                          <span className="text-muted-foreground"> ({item.athlete.nickname})</span>
+                        )}
+                      </span>
+                      <span className="truncate text-sm">
+                        {item.sport.name} · {item.division.name}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <StatusBadge status={item.status} />
+                        <InstitutionLabel
+                          institution={item.institution}
+                          className="rounded-md border px-1.5 py-0.5 text-foreground"
+                        />
+                      </span>
                     </span>
-                    <span className="truncate text-sm">
-                      {item.sport.name} · {item.division.name}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <StatusBadge status={item.status} />
-                      <InstitutionLabel
-                        institution={item.institution}
-                        className="rounded-md border px-1.5 py-0.5 text-foreground"
-                      />
-                    </span>
-                  </span>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </BusyRegion>
 
       {data && (page > 1 || data.hasMore) && (
         <nav className="flex items-center justify-between" aria-label="เลื่อนหน้า">

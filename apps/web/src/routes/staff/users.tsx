@@ -38,6 +38,8 @@ import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
 import { authClient, authError } from "@/lib/auth-client";
 import { reloadAt } from "@/lib/view-as";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
 
 export const Route = createFileRoute("/staff/users")({
   validateSearch: (search) => listSearchSchema.parse(search),
@@ -137,6 +139,7 @@ export function UsersPage({
   // As in the leadership directory: keep results up while searching, but show
   // the skeleton when moving to another page.
   const loading = accounts.isPending || (accounts.isPlaceholderData && accounts.data.page !== page);
+  const refreshing = isRefreshing(accounts) && !loading;
 
   const departmentItems: IconSelectItem<string>[] = [
     { value: null, label: "ทุกฝ่าย" },
@@ -182,56 +185,58 @@ export function UsersPage({
         </div>
       </div>
 
-      {loading ? (
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ) : accounts.isError ? (
-        <ErrorState error={accounts.error} onRetry={accounts.refetch} title="โหลดรายชื่อไม่สำเร็จ" />
-      ) : accounts.data.items.length === 0 ? (
-        <p className="text-muted-foreground">ไม่พบบัญชี</p>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-2xl border" aria-busy={accounts.isFetching}>
-          {accounts.data.items.map((account) => (
-            <li key={account.id} className="flex items-center gap-3 px-4 py-3">
-              <Avatar>
-                <AvatarImage src={account.image ?? undefined} alt="" />
-                <AvatarFallback>{initials(account.name)}</AvatarFallback>
-              </Avatar>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate font-medium">{account.name}</span>
-                <AccountBadges account={account} />
-                <span className="text-xs text-muted-foreground">
-                  ไฟล์ {fileSize(account.storageUsed)} / {fileSize(account.storageLimit)}
-                </span>
-              </div>
-              {account.canImpersonate && (
+      <BusyRegion busy={refreshing}>
+        {loading ? (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : accounts.isError ? (
+          <ErrorState error={accounts.error} onRetry={accounts.refetch} title="โหลดรายชื่อไม่สำเร็จ" />
+        ) : accounts.data.items.length === 0 ? (
+          <p className="text-muted-foreground">ไม่พบบัญชี</p>
+        ) : (
+          <ul className="flex flex-col divide-y rounded-2xl border">
+            {accounts.data.items.map((account) => (
+              <li key={account.id} className="flex items-center gap-3 px-4 py-3">
+                <Avatar>
+                  <AvatarImage src={account.image ?? undefined} alt="" />
+                  <AvatarFallback>{initials(account.name)}</AvatarFallback>
+                </Avatar>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-medium">{account.name}</span>
+                  <AccountBadges account={account} />
+                  <span className="text-xs text-muted-foreground">
+                    ไฟล์ {fileSize(account.storageUsed)} / {fileSize(account.storageLimit)}
+                  </span>
+                </div>
+                {account.canImpersonate && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`ดูในฐานะ ${account.name}`}
+                    title="ดูในฐานะผู้ใช้นี้"
+                    onClick={() => setActingAs(account)}
+                  >
+                    <UserRoundCogIcon />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`ดูในฐานะ ${account.name}`}
-                  title="ดูในฐานะผู้ใช้นี้"
-                  onClick={() => setActingAs(account)}
+                  aria-label={`แก้ไข ${account.name}`}
+                  disabled={!account.canEdit}
+                  onClick={() => setEditing(account)}
                 >
-                  <UserRoundCogIcon />
+                  <Pencil />
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`แก้ไข ${account.name}`}
-                disabled={!account.canEdit}
-                onClick={() => setEditing(account)}
-              >
-                <Pencil />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </BusyRegion>
 
       {accounts.data && (page > 1 || accounts.data.hasMore) && (
         <nav className="flex items-center justify-between" aria-label="เลื่อนหน้า">

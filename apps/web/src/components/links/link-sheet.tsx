@@ -44,6 +44,8 @@ import { LinkForm } from "./link-form";
 import { CopyButton, LinkStateBadge, displayUrl } from "./link-parts";
 import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
 
 const ACTION_LABELS: Record<ShortLinkChange["action"], { label: string; icon: LucideIcon }> = {
   create: { label: "สร้างลิงก์", icon: Plus },
@@ -256,11 +258,14 @@ function LinkBody({
   link,
   range,
   onRange,
+  rangeLoading,
   knownTags,
 }: {
   link: ShortLinkDetail;
   range: StatsRange;
   onRange: (range: StatsRange) => void;
+  /** Another range's visits are loading; the chart still shows the last one. */
+  rangeLoading: boolean;
   knownTags?: string[];
 }) {
   const { links } = useApis();
@@ -438,7 +443,9 @@ function LinkBody({
         ))}
 
       <Section icon={ChartColumn} title="การเข้าชม">
-        <VisitChart link={link} range={range} onRange={onRange} />
+        <BusyRegion busy={rangeLoading} label="กำลังโหลดการเข้าชม">
+          <VisitChart link={link} range={range} onRange={onRange} />
+        </BusyRegion>
       </Section>
 
       <Section icon={History} title="ประวัติ">
@@ -483,6 +490,7 @@ export function LinkSheet({
           link={detail.data}
           range={range}
           onRange={setRange}
+          rangeLoading={isRefreshing(detail)}
           knownTags={knownTags}
         />
       ) : detail.isError ? (
