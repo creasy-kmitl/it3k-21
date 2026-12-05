@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiFacebook, SiInstagram } from "@icons-pack/react-simple-icons";
 import { buttonVariants } from "@it3k/ui/components/button";
 import { cn } from "@it3k/ui/lib/utils";
-import { MapButton } from "@/components/map/map-button";
+
 
 export const Route = createFileRoute("/")({
   component: HomeComponent,
@@ -59,7 +59,6 @@ function HomeComponent() {
           </a>
         </footer>
       </article>
-      <MapButton />
     </div>
   );
 }
