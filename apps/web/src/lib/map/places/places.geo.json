@@ -1,0 +1,19 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะเทคโนโลยีสารสนเทศ",
+        "category": "building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.78209,
+          13.731159
+        ]
+      }
+    }
+  ]
+}

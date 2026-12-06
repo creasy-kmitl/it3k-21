@@ -1,0 +1,140 @@
+/*
+ * MapLibre ships its own stylesheet and `map-view.tsx` imports it just before
+ * this file, so these rules arrive later and win on equal specificity. The
+ * selectors are doubled anyway, so they keep winning if the import order ever
+ * changes.
+ *
+ * Plain CSS variables instead of `@apply`: this file is a separate Tailwind
+ * compilation unit and does not import the theme, but the tokens are global.
+ */
+.maplibregl-map.maplibregl-map {
+  background: var(--muted);
+  font-family: var(--font-sans);
+}
+
+/*
+ * MapLibre's controls are white rounded squares with a 29px hit target. The
+ * app's UI kit uses popover surfaces, one border token and the shared radius,
+ * so the controls sit on the map like the rest of the interface.
+ */
+.maplibregl-ctrl-group.maplibregl-ctrl-group {
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.06);
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group.maplibregl-ctrl-group button {
+  width: 2.25rem;
+  height: 2.25rem;
+  background: transparent;
+}
+
+.maplibregl-ctrl-group.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border);
+}
+
+.maplibregl-ctrl-group.maplibregl-ctrl-group button:hover {
+  background: var(--accent);
+}
+
+.maplibregl-ctrl-group.maplibregl-ctrl-group button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* While tracking, the control is a pressed toggle: tint it with the primary. */
+.maplibregl-ctrl-group.maplibregl-ctrl-group button[aria-pressed="true"] {
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+}
+
+.maplibregl-ctrl-attrib.maplibregl-ctrl-attrib {
+  background: var(--popover);
+  color: var(--muted-foreground);
+}
+
+/*
+ * Place pins. The SVG paints with `currentColor`, so the colour lives here
+ * rather than in the markup.
+ *
+ * Only the inner span is transformed. MapLibre positions the marker element
+ * with an inline `transform` on every move, so a transition here would make
+ * the pin trail the map while panning.
+ */
+.map-place-marker {
+  color: var(--primary);
+  cursor: pointer;
+  filter: drop-shadow(0 1px 2px oklch(0 0 0 / 0.3));
+  transition: color 120ms ease;
+}
+
+.map-place-marker__pin {
+  display: block;
+  transform-origin: bottom center;
+  transition: transform 120ms ease;
+}
+
+.map-place-marker:hover .map-place-marker__pin {
+  transform: translateY(-1px);
+}
+
+.map-place-marker[data-selected="true"] {
+  color: var(--foreground);
+}
+
+.map-place-marker[data-selected="true"] .map-place-marker__pin {
+  transform: scale(1.12);
+}
+
+.map-place-marker:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+/*
+ * Popups: the default is a white box with a white arrow. The arrow is hidden
+ * rather than themed, because its colour changes per anchor and a mismatched
+ * triangle reads worse than none.
+ */
+.maplibregl-popup-content.maplibregl-popup-content {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 16px oklch(0 0 0 / 0.12);
+  padding: 0.75rem;
+  font-family: var(--font-sans);
+}
+
+.maplibregl-popup-tip {
+  display: none;
+}
+
+.maplibregl-popup-close-button {
+  color: var(--popover-foreground);
+}
+
+.map-place-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.map-place-popup strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.map-place-popup span {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.map-place-popup a {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
