@@ -7,7 +7,7 @@
 
 import { Marker, Popup, type MapLibreMap } from "maplibre-gl";
 
-import { googleMapsUrl, type Place } from "@/lib/map/places";
+import { googleMapsUrl, type Place } from "@/lib/map/places/places";
 
 export type PlaceMarkers = {
   /** Highlights one pin and dims the rest; pass an id that exists, or "" to clear. */

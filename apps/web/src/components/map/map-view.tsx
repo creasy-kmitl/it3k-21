@@ -22,7 +22,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useRef, useState } from "react";
 
 import { CAMPUS_CENTER, MAP_STYLE_URL } from "@/lib/map";
-import type { Place } from "@/lib/map/places";
+import type { Place } from "@/lib/map/places/places";
 import { addCampusZones } from "./campus-layer";
 import { createPlaceMarkers, type PlaceMarkers } from "./place-markers";
 

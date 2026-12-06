@@ -13,7 +13,7 @@ import { Spinner } from "@it3k/ui/components/spinner";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 import { DialogDescription, DialogHeader, DialogTitle } from "@it3k/ui/components/dialog";
-import { PLACES, type Place, type PlaceCategory } from "@/lib/map/places";
+import { PLACES, type Place, type PlaceCategory } from "@/lib/map/places/places";
 
 import type { PlaceSelection } from "./map-view";
 import { PlaceMenu } from "./place-menu";

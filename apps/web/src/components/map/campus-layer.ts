@@ -55,17 +55,17 @@ export function addCampusZones(map: MapLibreMap) {
       // Supplied by the OpenFreeMap style's glyph server, which serves
       // "Noto Sans Regular", "Noto Sans Bold" and "Noto Sans Italic".
       "text-font": ["Noto Sans Bold"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 13, 18, 18, 36],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 13, 18, 18, 52],
       "text-letter-spacing": 0.12,
       // Four letters; never hide one because a basemap label competed for it.
       "text-allow-overlap": true,
       "text-ignore-placement": true,
     },
     paint: {
-      "text-color": "#18181b",
-      "text-opacity": 0.35,
+      "text-color": ["get", "color"],
+      "text-opacity": 0.5,
       "text-halo-color": "#ffffff",
-      "text-halo-width": 1,
+      "text-halo-width": 1.5,
     },
   });
 }

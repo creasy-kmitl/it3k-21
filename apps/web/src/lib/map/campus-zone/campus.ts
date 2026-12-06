@@ -78,7 +78,10 @@ export const CAMPUS_LABELS: CampusLabels = {
   type: "FeatureCollection",
   features: CAMPUS_AREAS.features.map((zone) => ({
     type: "Feature",
-    properties: { label: zone.properties.label },
+    properties: { 
+      label: zone.properties.label,
+      color: zone.properties.color,
+    },
     geometry: { type: "Point", coordinates: centreOf(zone.geometry) },
   })),
 };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { googleMapsUrl, PLACE_CATEGORIES, PLACES } from "./index";
+import { googleMapsUrl, PLACE_CATEGORIES, PLACES } from "./places";
 
 describe("places", () => {
   test("reads at least one place", () => {

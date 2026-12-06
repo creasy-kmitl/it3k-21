@@ -15,4 +15,4 @@ export const CAMPUS_CENTER = { lat: 13.728196, lng: 100.778020, zoom: 15 } as co
  * The last path segment can be swapped for "positron", "liberty" or "dark"
  * without touching the map code.
  */
-export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
+export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";

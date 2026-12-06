@@ -13,18 +13,20 @@ import {
   MapPinIcon,
   ToiletIcon,
   UtensilsIcon,
+  LandPlotIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@it3k/ui/lib/utils";
-import { PLACE_CATEGORIES, type Place, type PlaceCategory } from "@/lib/map/places";
+import { PLACE_CATEGORIES, type Place, type PlaceCategory } from "@/lib/map/places/places";
 
 const CATEGORY_META: Record<PlaceCategory, { label: string; icon: LucideIcon }> = {
-  building: { label: "อาคาร", icon: Building2Icon },
+  building: { label: "อาคารคณะ", icon: Building2Icon },
   "first-aid": { label: "จุดปฐมพยาบาล", icon: HeartPulseIcon },
   toilet: { label: "ห้องน้ำ", icon: ToiletIcon },
   food: { label: "โรงอาหาร", icon: UtensilsIcon },
+  "Sports-stadium": { label: "สนามกีฬา", icon: LandPlotIcon },
 };
 
 export function PlaceMenu({
@@ -59,8 +61,8 @@ export function PlaceMenu({
         className="flex w-full items-center gap-2 px-4 py-3 text-left outline-none hover:bg-accent/50 focus-visible:bg-accent/50"
       >
         <MapPinIcon className="size-4 shrink-0 text-primary" aria-hidden />
-        <span className="text-sm font-medium">สถานที่</span>
-        <span className="text-sm text-muted-foreground">({places.length})</span>
+        <span className="text-sm font-medium">จุดบริการ</span>
+        <span className="text-sm text-muted-foreground">(แตะเพื่อดูตำแหน่ง)</span>
         <ChevronDownIcon
           aria-hidden
           className={cn(

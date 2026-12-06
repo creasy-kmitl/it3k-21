@@ -43,7 +43,7 @@
       "type": "Feature",
       "properties": {
         "label": "B",
-        "color": "#F8FF00"
+        "color": "#FF9E0A"
       },
       "geometry": {
         "type": "Polygon",

@@ -4,14 +4,140 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "คณะเทคโนโลยีสารสนเทศ",
-        "category": "building"
+        "name": "โรงอาหารคณะเทคโนโลยีสารสนเทศ",
+        "category": "food"
       },
       "geometry": {
         "type": "Point",
         "coordinates": [
           100.78209,
           13.731159
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะเทคโนโลยีสารสนเทศ",
+        "category": "building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7813185,
+          13.7309852
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะบริหารธุรกิจ",
+        "category": "building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7818319,
+          13.7298109
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะทันตแพทยศาสตร์",
+        "category": "building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7802248,
+          13.7311233
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะวิทยาศาสตร์",
+        "category": "building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7799547,
+          13.7301496
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะครุศาสตร์อุตสาหกรรมและเทคโนโลยี",
+        "category":"building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7806032,
+          13.7296905
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะศิลปศาสตร์",
+        "category":"building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7811754,
+          13.7296712
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "คณะเทคโนโลยีนวัตกรรมบูรณาการ",
+        "category":"building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7752962,
+          13.7299747
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "อาคารเรียนรวมคณะวิศวกรรมศาสตร์",
+        "category":"building"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7723564,
+          13.7274977
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "สนามกีฬากลาง",
+        "category": "Sports-stadium"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.7722394,
+          13.73019
         ]
       }
     }

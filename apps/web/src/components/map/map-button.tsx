@@ -35,7 +35,7 @@ export function MapButton() {
         // These override the dialog defaults (`grid`, `p-6`, `sm:max-w-md`).
         // `cn` runs them through tailwind-merge, so the replacements win
         // without needing `!`.
-        className="flex h-[85dvh] max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[80vh] sm:max-w-4xl"
+        className="flex h-[100dvh] max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[95vh] sm:max-w-4xl"
       >
         <MapPanel />
       </DialogContent>

@@ -12,7 +12,7 @@
 import raw from "./places.geo.json";
 
 /** The kinds of place the menu can filter by, in menu order. */
-export const PLACE_CATEGORIES = ["building", "first-aid", "toilet", "food"] as const;
+export const PLACE_CATEGORIES = ["building", "first-aid", "toilet", "food", "Sports-stadium"] as const;
 
 export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
 
