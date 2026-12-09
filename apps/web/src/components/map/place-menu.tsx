@@ -35,12 +35,15 @@ export function PlaceMenu({
   onToggleCategory,
   selectedId,
   onSelect,
+  className,
 }: {
   places: readonly Place[];
   activeCategories: ReadonlySet<PlaceCategory>;
   onToggleCategory: (category: PlaceCategory) => void;
   selectedId: string | null;
   onSelect: (place: Place) => void;
+  /** Layout of the floating container: card, sheet, or the old dialog footer. */
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -52,13 +55,13 @@ export function PlaceMenu({
   const visible = places.filter((place) => activeCategories.has(place.category));
 
   return (
-    <section className="shrink-0 border-t">
+    <section className={cn("flex min-h-0 flex-col overflow-hidden bg-background", className)}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls="place-menu-list"
         onClick={() => setOpen((current) => !current)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left outline-none hover:bg-accent/50 focus-visible:bg-accent/50"
+        className="flex w-full shrink-0 items-center gap-2 px-4 py-3 text-left outline-none hover:bg-accent/50 focus-visible:bg-accent/50"
       >
         <MapPinIcon className="size-4 shrink-0 text-primary" aria-hidden />
         <span className="text-sm font-medium">จุดบริการ</span>
@@ -74,7 +77,7 @@ export function PlaceMenu({
 
       {open && (
         <>
-          <div className="flex flex-wrap gap-1.5 border-t px-3 py-2">
+          <div className="flex shrink-0 flex-wrap gap-1.5 border-t px-3 py-2">
             {PLACE_CATEGORIES.map((category) => {
               const { label, icon: Icon } = CATEGORY_META[category];
               const active = activeCategories.has(category);
@@ -103,7 +106,10 @@ export function PlaceMenu({
             })}
           </div>
 
-          <div id="place-menu-list" className="max-h-40 overflow-y-auto border-t">
+          <div
+            id="place-menu-list"
+            className="min-h-0 max-h-[40dvh] overflow-y-auto border-t md:max-h-72"
+          >
             {activeCategories.size === 0 ? (
               <p className="px-4 py-3 text-sm text-muted-foreground">เลือกหมวดเพื่อแสดงหมุด</p>
             ) : visible.length === 0 ? (

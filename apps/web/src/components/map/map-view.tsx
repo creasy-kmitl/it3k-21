@@ -1,7 +1,7 @@
 /**
  * The MapLibre map itself.
  *
- * Client-only: it touches `window` and starts a worker, so `map-panel.tsx`
+ * Client-only: it touches `window` and starts a worker, so `map-screen.tsx`
  * loads it lazily instead of importing it at the top of the app bundle.
  *
  * MapLibre takes `[longitude, latitude]` — the reverse of Leaflet's
@@ -13,6 +13,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
 
 import {
+  AttributionControl,
   GeolocateControl,
   MapLibreMap,
   NavigationControl,
@@ -30,7 +31,7 @@ import { createPlaceMarkers, type PlaceMarkers } from "./place-markers";
 // file by itself, so the URL is handed over once, before the first map exists.
 setWorkerUrl(workerUrl);
 
-/** Which place the panel asked for, and which request it was. */
+/** Which place the screen asked for, and which request it was. */
 export type PlaceSelection = { place: Place; nonce: number };
 
 type MapViewProps = {
@@ -62,17 +63,21 @@ export function MapView({ places, selection, onSelect }: MapViewProps) {
       style: MAP_STYLE_URL,
       center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
       zoom: CAMPUS_CENTER.zoom,
-      attributionControl: {
-        compact: true,
-        // The zones are hand-traced from OpenStreetMap, which is ODbL data.
-        customAttribution: "ขอบเขตโซน: © OpenStreetMap contributors",
-      },
+      // Added manually below: the default bottom-right corner is covered by
+      // the place menu when the map fills the screen.
+      attributionControl: false,
       locale: {
         "GeolocateControl.FindMyLocation": "ค้นหาตำแหน่งของฉัน",
         "GeolocateControl.LocationNotAvailable": "ตำแหน่งไม่พร้อมใช้งาน",
       },
     });
     mapRef.current = map;
+
+    // MapLibre only listens to window resizes. The page can settle its flex
+    // layout after this effect runs, and the container can change without the
+    // window doing so; keep the canvas matched to the container.
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(container.current);
 
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
 
@@ -100,6 +105,16 @@ export function MapView({ places, selection, onSelect }: MapViewProps) {
     });
     map.addControl(geolocate, "top-right");
 
+    // The zones are hand-traced from OpenStreetMap, which is ODbL data. Keep
+    // the credits with the other controls, where the menu cannot cover them.
+    map.addControl(
+      new AttributionControl({
+        compact: true,
+        customAttribution: "ขอบเขตโซน: © OpenStreetMap contributors",
+      }),
+      "top-right",
+    );
+
     // `trigger()` returns false until the control's async capability check has
     // finished (and it warns that it ran "before added to a map"). The docs
     // suggest `map.once("load")`, but a cached style can finish before that
@@ -124,6 +139,7 @@ export function MapView({ places, selection, onSelect }: MapViewProps) {
     // geolocation watch with it, and cancels any pending start.
     return () => {
       cancelled = true;
+      resizeObserver.disconnect();
       geolocateRef.current = null;
       mapRef.current = null;
       map.remove();
