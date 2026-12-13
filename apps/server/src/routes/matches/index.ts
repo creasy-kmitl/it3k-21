@@ -2,21 +2,19 @@ import type { Database } from "@it3k/db";
 import { user } from "@it3k/db/schema/auth";
 import {
   ANNOUNCE_MODES,
-  BREAKS_MAX,
-  BREAK_MAX,
   DIVISION_MAX,
-  DURATION_MAX,
   MATCH_STATUSES,
-  type MatchBreak,
   RANKING_MAX,
   ROUND_MAX,
   SCORE_MAX,
   SCORING_MODES,
   SETS_TO_WIN_OPTIONS,
   SPORT_MAX,
+  STANDING_MAX,
+  type StandingRow,
   UNIVERSITIES,
-  computeStandings,
   match,
+  standing,
   setsProblem,
   setsWon,
 } from "@it3k/db/schema/match";
@@ -37,22 +35,6 @@ const sport = z.string().trim().min(1).max(SPORT_MAX);
 const university = z.enum(UNIVERSITIES);
 const score = z.number().int().min(0).max(SCORE_MAX).nullable();
 const SAME_TEAMS = "A match needs two different universities";
-const durationMinutes = z.number().int().min(1).max(DURATION_MAX);
-const matchBreak = z.strictObject({
-  atMinute: z.number().int().min(1).max(DURATION_MAX),
-  minutes: z.number().int().min(1).max(BREAK_MAX),
-});
-const breaks = z.array(matchBreak).max(BREAKS_MAX);
-const BAD_BREAKS = "Breaks must fall inside the match, in order, at different minutes";
-
-/** Every break starts during play, and each one comes after the one before. */
-function breaksFit(list: MatchBreak[], duration: number) {
-  return list.every((pause, index) => {
-    const previous = list[index - 1];
-    return pause.atMinute < duration && (!previous || pause.atMinute > previous.atMinute);
-  });
-}
-
 const ranking = z.array(university).max(RANKING_MAX);
 const setsToWin = z.number().refine((value) => (SETS_TO_WIN_OPTIONS as readonly number[]).includes(value));
 const matchSet = z.strictObject({
@@ -61,7 +43,7 @@ const matchSet = z.strictObject({
   done: z.boolean(),
 });
 const BAD_LIVE = "A match between two sides needs two different universities";
-const BAD_AFTER = "A match announced after it ends has no sides, scores, length or breaks";
+const BAD_AFTER = "A match announced after it ends has no sides or scores";
 const BAD_SCORING = "This match is not reported that way";
 
 const createInput = z
@@ -74,8 +56,6 @@ const createInput = z
     setsToWin: setsToWin.optional(),
     teamA: university.optional(),
     teamB: university.optional(),
-    durationMinutes: durationMinutes.optional(),
-    breaks: breaks.optional(),
     status: z.enum(MATCH_STATUSES).optional(),
     startsAt: epochMs,
   })
@@ -83,27 +63,17 @@ const createInput = z
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
     if (input.announce === "after") {
       // Many teams: only a ranking, so nothing of a pair match may come with it.
-      const extras =
-        input.teamA ||
-        input.teamB ||
-        input.durationMinutes !== undefined ||
-        input.breaks ||
-        input.setsToWin !== undefined;
+      const extras = input.teamA || input.teamB || input.setsToWin !== undefined;
       if (extras || input.scoring !== "points") fail(BAD_AFTER);
       return;
     }
     if (!input.teamA || !input.teamB) return fail(BAD_LIVE);
     if (input.teamA === input.teamB) return fail(SAME_TEAMS);
-    const timed = input.durationMinutes !== undefined || input.breaks !== undefined;
-    if (input.scoring === "points") {
-      if (input.setsToWin !== undefined) return fail(BAD_SCORING);
-      if (input.durationMinutes === undefined) return fail("A scored match needs its length");
-      if (!breaksFit(input.breaks ?? [], input.durationMinutes)) fail(BAD_BREAKS);
-      return;
+    if (input.scoring === "sets") {
+      if (input.setsToWin === undefined) fail("Sets need a series length");
+    } else if (input.setsToWin !== undefined) {
+      fail(BAD_SCORING);
     }
-    if (timed) return fail(BAD_SCORING);
-    if (input.scoring === "sets" && input.setsToWin === undefined) fail("Sets need a series length");
-    if (input.scoring === "after" && input.setsToWin !== undefined) fail(BAD_SCORING);
   });
 
 const updateInput = z
@@ -119,8 +89,6 @@ const updateInput = z
     scoreB: score.optional(),
     status: z.enum(MATCH_STATUSES).optional(),
     startsAt: epochMs.nullable().optional(),
-    durationMinutes: durationMinutes.optional(),
-    breaks: breaks.optional(),
     /** Each set's points, for a series of sets; the scores then follow from them. */
     sets: z.array(matchSet).max(Math.max(...SETS_TO_WIN_OPTIONS) * 2 - 1).optional(),
     /** The side that won a pair match reported after it ends. */
@@ -133,25 +101,34 @@ const updateInput = z
   .refine((input) => Object.keys(input).some((key) => key !== "version"), "Nothing to update");
 
 /**
- * The pause columns after a request. Stopping records when; carrying on, or
- * leaving the live state, adds the stop to the total that pushes the finish back.
+ * The pause column after a request. Stopping records when; carrying on, or
+ * leaving the live state, clears it.
  */
 function pauseChange(
-  current: { pausedAt: Date | null; pausedMs: number },
+  current: { pausedAt: Date | null },
   paused: boolean | undefined,
   status: (typeof MATCH_STATUSES)[number],
   now: Date,
 ) {
   const stillPaused = status === "live" && (paused ?? current.pausedAt !== null);
   if (stillPaused) return current.pausedAt ? {} : { pausedAt: now };
-  if (!current.pausedAt) return {};
-  return {
-    pausedAt: null,
-    pausedMs: current.pausedMs + Math.max(0, now.getTime() - current.pausedAt.getTime()),
-  };
+  return current.pausedAt ? { pausedAt: null } : {};
 }
 
 const NOT_LIVE = "Only a live match can be stopped";
+
+const tally = z.number().int().min(0).max(STANDING_MAX);
+const standingsInput = z.strictObject({
+  rows: z
+    .array(
+      z.strictObject({ university, first: tally, second: tally, third: tally }),
+    )
+    .max(UNIVERSITIES.length)
+    .refine(
+      (rows) => new Set(rows.map((row) => row.university)).size === rows.length,
+      "Each university may appear once",
+    ),
+});
 
 const deleteQuery = z.strictObject({ version: z.coerce.number().int().min(1) });
 
@@ -180,12 +157,9 @@ function toPublicMatch(row: typeof match.$inferSelect) {
     teamB: row.teamB,
     scoreA: row.scoreA,
     scoreB: row.scoreB,
-    durationMinutes: row.durationMinutes,
-    breaks: row.breaks ?? [],
     status: row.status,
     startsAt: row.startsAt ? row.startsAt.getTime() : null,
     pausedAt: row.pausedAt ? row.pausedAt.getTime() : null,
-    pausedMs: row.pausedMs,
     updatedAt: row.updatedAt.getTime(),
   };
 }
@@ -240,7 +214,6 @@ export const createMatchRoutes = (deps: RouteDeps) =>
         scoreA: scored ? 0 : null,
         scoreB: scored ? 0 : null,
         sets: input.scoring === "sets" && scored ? [{ a: 0, b: 0, done: false }] : null,
-        breaks: input.breaks ?? [],
         startsAt: new Date(startsAt),
         updatedById: c.var.user.id,
       });
@@ -258,7 +231,7 @@ export const createMatchRoutes = (deps: RouteDeps) =>
       if (current.version !== version) return c.json({ message: STALE_MESSAGE }, 409);
       const many = current.announce === "after";
       const points = !many && current.scoring === "points";
-      const scoredFields = [fields.scoreA, fields.scoreB, fields.breaks, fields.durationMinutes];
+      const scoredFields = [fields.scoreA, fields.scoreB];
       if (many) {
         const notRanked = [fields.teamA, fields.teamB, fields.sets, fields.winner, ...scoredFields];
         if (paused !== undefined || notRanked.some((value) => value !== undefined)) {
@@ -287,11 +260,6 @@ export const createMatchRoutes = (deps: RouteDeps) =>
       if (fields.sets) {
         const bad = setsProblem(fields.sets, toWin);
         if (bad) return c.json({ message: bad }, 400);
-      }
-      // A new length or new breaks must still fit with whichever one is not being changed.
-      const duration = fields.durationMinutes ?? current.durationMinutes;
-      if (duration !== null && !breaksFit(fields.breaks ?? current.breaks ?? [], duration)) {
-        return c.json({ message: BAD_BREAKS }, 400);
       }
       const now = new Date();
       const decided = wins !== null && (wins.a === toWin || wins.b === toWin);
@@ -324,6 +292,21 @@ export const createMatchRoutes = (deps: RouteDeps) =>
       return c.json(saved, 200);
     })
 
+    .put("/standings", validate("json", standingsInput), async (c) => {
+      const db = c.var.db;
+      const [first, ...rest] = c.req.valid("json").rows.map((row) =>
+        db
+          .insert(standing)
+          .values({ ...row, updatedById: c.var.user.id })
+          .onConflictDoUpdate({
+            target: standing.university,
+            set: { ...row, updatedById: c.var.user.id, updatedAt: new Date() },
+          }),
+      );
+      if (first) await db.batch([first, ...rest]);
+      return c.json({ standings: await readStandings(db) }, 200);
+    })
+
     .delete("/:id", validate("param", idParam), validate("query", deleteQuery), async (c) => {
       const { id: matchId } = c.req.valid("param");
       const { version } = c.req.valid("query");
@@ -341,6 +324,21 @@ export const createMatchRoutes = (deps: RouteDeps) =>
 
 export type MatchRoutes = ReturnType<typeof createMatchRoutes>;
 
+/** Every university has a row, even before staff have entered its tally; best first. */
+async function readStandings(db: Database): Promise<StandingRow[]> {
+  const saved = await db.select().from(standing);
+  return UNIVERSITIES.map((university): StandingRow => {
+    const row = saved.find((item) => item.university === university);
+    return { university, first: row?.first ?? 0, second: row?.second ?? 0, third: row?.third ?? 0 };
+  }).sort(
+    (a, b) =>
+      b.first - a.first ||
+      b.second - a.second ||
+      b.third - a.third ||
+      UNIVERSITIES.indexOf(a.university) - UNIVERSITIES.indexOf(b.university),
+  );
+}
+
 /** The public scoreboard: no sign-in, read only. */
 export const createPublicScoreRoutes = (deps: Pick<RouteDeps, "getDb">) =>
   new Hono().get("/", async (c) => {
@@ -350,7 +348,7 @@ export const createPublicScoreRoutes = (deps: Pick<RouteDeps, "getDb">) =>
       .from(match)
       .orderBy(...matchOrder);
     const matches = rows.map(toPublicMatch);
-    return c.json({ matches, standings: computeStandings(matches) }, 200);
+    return c.json({ matches, standings: await readStandings(deps.getDb()) }, 200);
   });
 
 export type PublicScoreRoutes = ReturnType<typeof createPublicScoreRoutes>;

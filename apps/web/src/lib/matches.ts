@@ -20,6 +20,8 @@ export type MatchInput = InferRequestType<Client["index"]["$post"]>["json"];
 export type MatchUpdate = InferRequestType<Client[":id"]["$patch"]>["json"];
 export type Scoreboard = InferResponseType<PublicClient["index"]["$get"], 200>;
 export type PublicMatch = Scoreboard["matches"][number];
+export type Standings = Scoreboard["standings"];
+export type StandingsInput = InferRequestType<Client["standings"]["$put"]>["json"]["rows"];
 
 export function createMatchesApi(baseUrl: string, fetchImpl?: ClientRequestOptions["fetch"]) {
   const client = hc<MatchRoutes>(`${baseUrl}/api/matches`, {
@@ -42,6 +44,13 @@ export function createMatchesApi(baseUrl: string, fetchImpl?: ClientRequestOptio
 
     async update(id: string, json: MatchUpdate) {
       const res = await client[":id"].$patch({ param: { id }, json });
+      if (!res.ok) throw await toApiError(res);
+      return res.json();
+    },
+
+    /** Writes the overall table's tallies; every university in `rows` is replaced whole. */
+    async saveStandings(rows: StandingsInput) {
+      const res = await client.standings.$put({ json: { rows } });
       if (!res.ok) throw await toApiError(res);
       return res.json();
     },
@@ -77,15 +86,15 @@ export type PublicScoresApi = ReturnType<typeof createPublicScoresApi>;
 export const publicScoresApi = createPublicScoresApi(ENV.VITE_SERVER_URL);
 
 export const STATUS_LABELS: Record<MatchStatus, string> = {
-  scheduled: "รอแข่งขัน",
+  scheduled: "รอการแข่งขัน",
   live: "กำลังแข่งขัน",
   finished: "สิ้นสุดการแข่งขัน",
 };
 
 export const SCORING_LABELS: Record<ScoringMode, string> = {
   points: "นับคะแนนสะสม",
-  sets: "แบบเซต",
-  after: "รายงานหลังจบการแข่งขัน",
+  sets: "รายงานผลแบบแบ่งเซต",
+  after: "รายงานผลเมื่อจบการแข่งขัน",
 };
 
 export const SETS_TO_WIN_LABELS: Record<number, string> = {
@@ -95,8 +104,8 @@ export const SETS_TO_WIN_LABELS: Record<number, string> = {
 };
 
 export const ANNOUNCE_LABELS: Record<AnnounceMode, string> = {
-  live: "การแข่งขันแบบคู่",
-  after: "การแข่งแบบหลายทีมพร้อมกัน (มากกว่า 2 ทีม)",
+  live: "การแข่งขันแบบคู่ (2 ทีม)",
+  after: "การแข่งขันแบบหลายทีม (มากกว่า 2 ทีม)",
 };
 
 /** The two sides of a match announced live; none for one announced by ranking. */

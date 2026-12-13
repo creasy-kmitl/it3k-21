@@ -8,15 +8,19 @@ import {
   EmptyTitle,
 } from "@it3k/ui/components/empty";
 import { Skeleton } from "@it3k/ui/components/skeleton";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Clock, ExternalLink, Plus, Trophy } from "lucide-react";
+import { ChevronRight, Clock, ExternalLink, ListOrdered, Plus, Trophy } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
+import { SideDrawer } from "@/components/calendar/side-drawer";
 import { PageHeader } from "@/components/page-header";
+import { PUBLIC_SCORES_QUERY_KEY } from "@/components/scores/public-match-page";
 import { MultiBody } from "@/components/scores/ranking-list";
 import { StatusBadge } from "@/components/scores/status-badge";
 import { SetsCardBody } from "@/components/scores/sets-board";
+import { StandingsForm } from "@/components/scores/standings-form";
 import { TeamChip } from "@/components/scores/team-chip";
 import { WinnerMark } from "@/components/scores/winner-mark";
 import { type Segment, SegmentedControl } from "@/components/segmented-control";
@@ -75,11 +79,6 @@ function MatchRow({ match }: { match: Match }) {
             <Trophy aria-hidden className="size-4 shrink-0 text-primary" />
             {/* The list is grouped under the sport, so the card names the division instead. */}
             <span className="truncate">{match.division ?? match.sport}</span>
-            {match.round && (
-              <span className="truncate text-sm font-normal text-muted-foreground">
-                · {match.round}
-              </span>
-            )}
           </span>
           <StatusBadge status={match.status} />
         </div>
@@ -108,7 +107,7 @@ function MatchRow({ match }: { match: Match }) {
           <span className="flex items-center gap-1.5">
             <Clock aria-hidden className="size-3.5" />
             {match.startsAt ? formatBangkok(match.startsAt, "dateTime") : "ยังไม่กำหนดเวลา"}
-            {match.durationMinutes ? ` · ${match.durationMinutes} นาที` : ""}
+            {match.round && ` · ${match.round}`}
           </span>
           <ChevronRight
             aria-hidden
@@ -122,8 +121,26 @@ function MatchRow({ match }: { match: Match }) {
 
 /** Every match, soonest first; staff open one to run its score. */
 export function ScoresPage() {
-  const { matches } = useApis();
+  const { matches, publicScores } = useApis();
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
+  const [editingTable, setEditingTable] = useState(false);
+
+  // The overall table is the same one the public page shows, so it is read from there.
+  const board = useQuery({
+    queryKey: PUBLIC_SCORES_QUERY_KEY,
+    queryFn: () => publicScores.get(),
+    enabled: editingTable,
+  });
+  const saveTable = useMutation({
+    mutationFn: (rows: Parameters<typeof matches.saveStandings>[0]) => matches.saveStandings(rows),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: PUBLIC_SCORES_QUERY_KEY });
+      toast.success("บันทึกตารางคะแนนแล้ว");
+      setEditingTable(false);
+    },
+    onError: (error: Error) => toast.error(`บันทึกตารางคะแนนไม่สำเร็จ: ${error.message}`),
+  });
 
   const list = useQuery({ queryKey: MATCHES_QUERY_KEY, queryFn: () => matches.list() });
   const items = list.data?.items ?? [];
@@ -138,7 +155,7 @@ export function ScoresPage() {
         title="คะแนนการแข่งขัน"
         description={
           <>
-            กดแมตช์เพื่อคุมคะแนนและเวลา ตารางคะแนนรวมคำนวณจากแมตช์ที่จบแล้ว{" "}
+            กดแมตช์เพื่อคุมคะแนนและเวลา ส่วนตารางคะแนนรวมปรับได้ที่ปุ่ม “ปรับตารางคะแนน”{" "}
             <Link
               to="/scores"
               className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
@@ -157,11 +174,36 @@ export function ScoresPage() {
           value={filter}
           onChange={setFilter}
         />
-        <Button render={<Link to="/staff/scores/new" />} nativeButton={false}>
-          <Plus data-icon="inline-start" />
-          เพิ่มแมตช์
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => setEditingTable(true)}>
+            <ListOrdered data-icon="inline-start" />
+            ปรับตารางคะแนน
+          </Button>
+          <Button render={<Link to="/staff/scores/new" />} nativeButton={false}>
+            <Plus data-icon="inline-start" />
+            เพิ่มแมตช์
+          </Button>
+        </div>
       </div>
+
+      <SideDrawer
+        open={editingTable}
+        onOpenChange={setEditingTable}
+        title="ปรับตารางคะแนนรวม"
+      >
+        {board.isPending ? (
+          <Skeleton className="h-48 rounded-2xl" />
+        ) : board.isError ? (
+          <p className="text-destructive">โหลดตารางไม่สำเร็จ: {board.error.message}</p>
+        ) : (
+          <StandingsForm
+            rows={board.data.standings}
+            pending={saveTable.isPending}
+            onSubmit={(rows) => saveTable.mutate(rows)}
+            onCancel={() => setEditingTable(false)}
+          />
+        )}
+      </SideDrawer>
 
       {list.isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

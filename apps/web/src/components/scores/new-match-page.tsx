@@ -10,7 +10,7 @@ import type { MatchInput } from "@/lib/matches";
 
 const QUERY_KEY = ["matches"];
 
-/** A whole page for a new match, with room for the timeline and its breaks. */
+/** A whole page for a new match. */
 export function NewMatchPage() {
   const { matches } = useApis();
   const queryClient = useQueryClient();
@@ -39,7 +39,7 @@ export function NewMatchPage() {
       <PageHeader
         icon={Trophy}
         title="เพิ่มแมตช์"
-        description="กำหนดเวลาแข่ง จำนวนนาที และช่วงพัก แมตช์ใหม่เริ่มที่ 0 : 0"
+        description="เลือกรูปแบบการแข่งขัน วิธีรายงานผล และกำหนดวันเวลาแข่งขัน"
       />
       <div className="rounded-2xl border bg-card p-6">
         <MatchForm

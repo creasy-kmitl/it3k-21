@@ -4,12 +4,8 @@ import {
   SCORING_MODES,
   SETS_TO_WIN_OPTIONS,
   type ScoringMode,
-  BREAKS_MAX,
-  BREAK_MAX,
   DIVISION_MAX,
-  DURATION_MAX,
   MATCH_STATUSES,
-  type MatchBreak,
   type MatchStatus,
   ROUND_MAX,
   SCORE_MAX,
@@ -29,10 +25,8 @@ import {
 } from "@it3k/ui/components/select";
 import { Spinner } from "@it3k/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 
-import { MatchTimeline } from "@/components/scores/match-timeline";
 import { useApis } from "@/lib/api-context";
 import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/bangkok-time";
 import {
@@ -50,6 +44,16 @@ import {
 const OTHER = "__other";
 /** The "no division" choice in the division list. */
 const NO_DIVISION = "__none";
+/** The "no round" choice in the round list. */
+const NO_ROUND = "__none";
+/** The rounds a match can be in, from the first to the last. */
+const ROUNDS = [
+  "รอบคัดเลือก",
+  "รอบ 8 ทีม",
+  "รอบรองชนะเลิศ",
+  "ชิงอันดับที่ 3",
+  "รอบชิงชนะเลิศ",
+] as const;
 
 const universityItems = UNIVERSITIES.map((value) => ({ value, label: universityLabel(value) }));
 const scoringItems = SCORING_MODES.map((value) => ({ value, label: SCORING_LABELS[value] }));
@@ -67,41 +71,6 @@ function parseWhole(text: string, min: number, max: number): number | null | und
   if (!/^\d+$/.test(trimmed)) return undefined;
   const value = Number(trimmed);
   return value >= min && value <= max ? value : undefined;
-}
-
-/** One break row as typed; `key` keeps React's rows straight when one is removed. */
-type BreakRow = { key: string; atMinute: string; minutes: string };
-
-const newBreakRow = (pause?: MatchBreak): BreakRow => ({
-  key: crypto.randomUUID(),
-  atMinute: pause?.atMinute.toString() ?? "",
-  minutes: pause?.minutes.toString() ?? "",
-});
-
-/**
- * Reads the break rows against the match length. Fully blank rows are skipped;
- * a row with only one box filled is an error, as is a break outside the match
- * or two breaks at the same minute. Good breaks come back sorted by minute.
- */
-function readBreaks(rows: BreakRow[], duration: number | null | undefined) {
-  const breaks: MatchBreak[] = [];
-  const errors = new Map<string, string>();
-  for (const row of rows) {
-    if (row.atMinute.trim() === "" && row.minutes.trim() === "") continue;
-    const atMinute = parseWhole(row.atMinute, 1, DURATION_MAX);
-    const minutes = parseWhole(row.minutes, 1, BREAK_MAX);
-    if (atMinute == null || minutes == null) {
-      errors.set(row.key, `กรอกทั้งนาทีที่พัก และพักนานกี่นาที (1–${BREAK_MAX})`);
-    } else if (duration && atMinute >= duration) {
-      errors.set(row.key, `ต้องพักก่อนนาทีที่ ${duration}`);
-    } else if (breaks.some((other) => other.atMinute === atMinute)) {
-      errors.set(row.key, "มีพักที่นาทีนี้แล้ว");
-    } else {
-      breaks.push({ atMinute, minutes });
-    }
-  }
-  breaks.sort((a, b) => a.atMinute - b.atMinute);
-  return { breaks, errors };
 }
 
 /** What the form hands back: scores come along only when editing a match. */
@@ -133,7 +102,17 @@ export function MatchForm({
   // Same for the division: picked from the sport's list, or typed under OTHER.
   const [divisionChoice, setDivisionChoice] = useState(initial?.division ?? "");
   const [customDivision, setCustomDivision] = useState("");
-  const [round, setRound] = useState(initial?.round ?? "");
+  // A round is picked from the list, or typed under "other"; one typed before the list existed reads as "other".
+  const savedRound = initial?.round ?? "";
+  const savedIsListed = (ROUNDS as readonly string[]).includes(savedRound);
+  const [roundChoice, setRoundChoice] = useState(savedIsListed || savedRound === "" ? savedRound : OTHER);
+  const [customRound, setCustomRound] = useState(savedIsListed ? "" : savedRound);
+  const round = (roundChoice === OTHER ? customRound : roundChoice).trim();
+  const roundItems = [
+    { value: NO_ROUND, label: "ไม่ระบุรอบ" },
+    ...ROUNDS.map((name) => ({ value: name, label: name })),
+    { value: OTHER, label: "อื่นๆ" },
+  ];
   // How the result reaches the audience; fixed once the match exists.
   const [announce, setAnnounce] = useState<AnnounceMode | "">(initial?.announce ?? "");
   const after = announce === "after";
@@ -141,7 +120,7 @@ export function MatchForm({
   const [scoring, setScoring] = useState<ScoringMode | "">(initial?.scoring ?? "");
   const [setsToWin, setSetsToWin] = useState(initial?.setsToWin?.toString() ?? "");
   const pair = announce === "live";
-  // Only a score counted point by point has a length, breaks and a timeline.
+  // Only a score counted point by point has scores to edit.
   const points = pair && scoring === "points";
   const [teamA, setTeamA] = useState<University | "">(initial?.teamA ?? "");
   const [teamB, setTeamB] = useState<University | "">(initial?.teamB ?? "");
@@ -150,10 +129,6 @@ export function MatchForm({
   const [status, setStatus] = useState<MatchStatus | "">(initial?.status ?? "");
   const [startsAt, setStartsAt] = useState(
     initial?.startsAt ? toDatetimeLocal(initial.startsAt) : "",
-  );
-  const [duration, setDuration] = useState(initial?.durationMinutes?.toString() ?? "");
-  const [breakRows, setBreakRows] = useState<BreakRow[]>(
-    () => initial?.breaks.map(newBreakRow) ?? [],
   );
   const [submitted, setSubmitted] = useState(false);
 
@@ -186,8 +161,6 @@ export function MatchForm({
   const parsedA = parseWhole(scoreA, 0, SCORE_MAX);
   const parsedB = parseWhole(scoreB, 0, SCORE_MAX);
   const start = startsAt ? fromDatetimeLocal(startsAt) : null;
-  const minutes = parseWhole(duration, 1, DURATION_MAX);
-  const { breaks, errors: breakErrors } = readBreaks(breakRows, minutes);
   const problems = {
     sport: sport === "" ? (isOther ? "กรุณาใส่ชื่อกีฬา" : "กรุณาเลือกกีฬา") : null,
     announce: !editing && announce === "" ? "กรุณาเลือกรูปแบบการแข่งขัน" : null,
@@ -207,14 +180,8 @@ export function MatchForm({
         ? `คะแนนต้องเป็นจำนวนเต็ม 0–${SCORE_MAX} หรือเว้นว่าง`
         : null,
     startsAt: start === null ? "กรุณาเลือกเวลาแข่ง" : null,
-    duration:
-      points && minutes == null ? `กรุณาใส่เวลาแข่ง 1–${DURATION_MAX} นาที` : null,
-    breaks: points && breakErrors.size > 0 ? "แก้ช่วงพักที่ขึ้นสีแดงก่อน" : null,
   };
   const valid = Object.values(problems).every((problem) => problem === null);
-
-  const updateBreakRow = (key: string, change: Partial<BreakRow>) =>
-    setBreakRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -223,7 +190,7 @@ export function MatchForm({
     const common = {
       sport,
       division: division || null,
-      round: round.trim() || null,
+      round: round || null,
       status,
       startsAt: start,
     };
@@ -244,18 +211,16 @@ export function MatchForm({
       onSubmit(editing ? sides : { ...sides, announce, scoring });
       return;
     }
-    if (minutes == null || parsedA === undefined || parsedB === undefined) return;
+    if (parsedA === undefined || parsedB === undefined) return;
     onSubmit({
       sport,
       division: division || null,
-      round: round.trim() || null,
+      round: round || null,
       ...(editing ? {} : { announce, scoring }),
       teamA,
       teamB,
       status,
       startsAt: start,
-      durationMinutes: minutes,
-      breaks,
       ...(editing ? { scoreA: parsedA, scoreB: parsedB } : {}),
     });
   }
@@ -263,10 +228,6 @@ export function MatchForm({
   return (
     <form onSubmit={submit} noValidate>
       <FieldGroup>
-        {points && minutes != null && (
-          <MatchTimeline durationMinutes={minutes} breaks={breaks} startsAt={start} />
-        )}
-
         <Field data-invalid={submitted && problems.sport ? true : undefined}>
           <FieldLabel htmlFor={`${id}-sport`}>กีฬา</FieldLabel>
           <Select
@@ -302,7 +263,7 @@ export function MatchForm({
         </Field>
 
         <Field>
-          <FieldLabel htmlFor={`${id}-division`}>ประเภท (ไม่บังคับ)</FieldLabel>
+          <FieldLabel htmlFor={`${id}-division`}>ประเภท</FieldLabel>
           {isOther ? (
             <Input
               id={`${id}-division`}
@@ -351,14 +312,34 @@ export function MatchForm({
         </Field>
 
         <Field>
-          <FieldLabel htmlFor={`${id}-round`}>รอบ (ไม่บังคับ)</FieldLabel>
-          <Input
-            id={`${id}-round`}
-            placeholder="เช่น รอบแรก, รอบชิง"
-            maxLength={ROUND_MAX}
-            value={round}
-            onChange={(event) => setRound(event.target.value)}
-          />
+          <FieldLabel htmlFor={`${id}-round`}>รอบการแข่งขัน</FieldLabel>
+          <Select
+            items={roundItems}
+            value={roundChoice || null}
+            onValueChange={(next: string | null) =>
+              next && setRoundChoice(next === NO_ROUND ? "" : next)
+            }
+          >
+            <SelectTrigger id={`${id}-round`} className="w-full">
+              <SelectValue placeholder="เลือกรอบ" />
+            </SelectTrigger>
+            <SelectContent>
+              {roundItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {roundChoice === OTHER && (
+            <Input
+              aria-label="ชื่อรอบ"
+              placeholder="ชื่อรอบ"
+              maxLength={ROUND_MAX}
+              value={customRound}
+              onChange={(event) => setCustomRound(event.target.value)}
+            />
+          )}
         </Field>
 
         {!editing && (
@@ -386,7 +367,7 @@ export function MatchForm({
 
         {!editing && pair && (
           <Field data-invalid={submitted && problems.scoring ? true : undefined}>
-            <FieldLabel htmlFor={`${id}-scoring`}>วิธีรายงานผลการแข่งขัน</FieldLabel>
+            <FieldLabel htmlFor={`${id}-scoring`}>รูปแบบการรายงานผล</FieldLabel>
             <Select
               items={scoringItems}
               value={scoring || null}
@@ -481,7 +462,7 @@ export function MatchForm({
         )}
 
         <Field data-invalid={submitted && problems.status ? true : undefined}>
-          <FieldLabel htmlFor={`${id}-status`}>สถานะ</FieldLabel>
+          <FieldLabel htmlFor={`${id}-status`}>	สถานะการแข่งขัน</FieldLabel>
           <Select
             items={statusItems}
             value={status || null}
@@ -501,104 +482,18 @@ export function MatchForm({
           {submitted && problems.status && <FieldError>{problems.status}</FieldError>}
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field data-invalid={submitted && problems.startsAt ? true : undefined}>
-            <FieldLabel htmlFor={`${id}-starts`}>เวลาแข่ง</FieldLabel>
-            <Input
-              id={`${id}-starts`}
-              type="datetime-local"
-              value={startsAt}
-              onChange={(event) => setStartsAt(event.target.value)}
-              aria-invalid={submitted && problems.startsAt ? true : undefined}
-            />
-            {submitted && problems.startsAt && <FieldError>{problems.startsAt}</FieldError>}
-          </Field>
+        <Field data-invalid={submitted && problems.startsAt ? true : undefined}>
+          <FieldLabel htmlFor={`${id}-starts`}>วันและเวลาแข่งขัน</FieldLabel>
+          <Input
+            id={`${id}-starts`}
+            type="datetime-local"
+            value={startsAt}
+            onChange={(event) => setStartsAt(event.target.value)}
+            aria-invalid={submitted && problems.startsAt ? true : undefined}
+          />
+          {submitted && problems.startsAt && <FieldError>{problems.startsAt}</FieldError>}
+        </Field>
 
-          {points && (
-          <Field data-invalid={submitted && problems.duration ? true : undefined}>
-            <FieldLabel htmlFor={`${id}-duration`}>แข่งกี่นาที (ไม่รวมพัก)</FieldLabel>
-            <Input
-              id={`${id}-duration`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={DURATION_MAX}
-              placeholder="เช่น 90"
-              value={duration}
-              onChange={(event) => setDuration(event.target.value)}
-              aria-invalid={submitted && problems.duration ? true : undefined}
-            />
-            {submitted && problems.duration && <FieldError>{problems.duration}</FieldError>}
-          </Field>
-          )}
-        </div>
-
-        {points && (
-        <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
-          <legend className="mb-3 text-sm font-medium">ช่วงพัก (ไม่บังคับ)</legend>
-          {breakRows.map((row, index) => {
-            const error = breakErrors.get(row.key);
-            const number = index + 1;
-            return (
-              <Field key={row.key} data-invalid={error ? true : undefined}>
-                <div className="flex items-end gap-2">
-                  <div className="flex flex-1 flex-col gap-1.5">
-                    <FieldLabel htmlFor={`${id}-break-${row.key}-at`}>พักครั้งที่ {number} นาทีที่</FieldLabel>
-                    <Input
-                      id={`${id}-break-${row.key}-at`}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      placeholder="เช่น 45"
-                      value={row.atMinute}
-                      onChange={(event) => updateBreakRow(row.key, { atMinute: event.target.value })}
-                      aria-invalid={error ? true : undefined}
-                    />
-                  </div>
-                  <div className="flex flex-1 flex-col gap-1.5">
-                    <FieldLabel htmlFor={`${id}-break-${row.key}-minutes`}>
-                      พักครั้งที่ {number} นานกี่นาที
-                    </FieldLabel>
-                    <Input
-                      id={`${id}-break-${row.key}-minutes`}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={BREAK_MAX}
-                      placeholder="เช่น 15"
-                      value={row.minutes}
-                      onChange={(event) => updateBreakRow(row.key, { minutes: event.target.value })}
-                      aria-invalid={error ? true : undefined}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`ลบพักครั้งที่ ${number}`}
-                    onClick={() => setBreakRows((rows) => rows.filter((other) => other.key !== row.key))}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-                {error && <FieldError>{error}</FieldError>}
-              </Field>
-            );
-          })}
-          {breakRows.length < BREAKS_MAX && (
-            <Button
-              type="button"
-              variant="outline"
-              className="self-start"
-              onClick={() => setBreakRows((rows) => [...rows, newBreakRow()])}
-            >
-              <Plus data-icon="inline-start" />
-              เพิ่มช่วงพัก
-            </Button>
-          )}
-        </fieldset>
-        )}
-          
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onCancel}>
             ยกเลิก

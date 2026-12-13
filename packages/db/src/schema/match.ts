@@ -4,7 +4,6 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import {
   ANNOUNCE_MODES,
   MATCH_STATUSES,
-  type MatchBreak,
   type MatchSet,
   SCORING_MODES,
   UNIVERSITIES,
@@ -48,14 +47,8 @@ export const match = sqliteTable(
     scoreB: integer("score_b"),
     status: text("status", { enum: MATCH_STATUSES }).default("scheduled").notNull(),
     startsAt: integer("starts_at", { mode: "timestamp_ms" }),
-    /** Minutes of play, breaks not included. */
-    durationMinutes: integer("duration_minutes"),
-    /** Pauses in play, e.g. [{ atMinute: 60, minutes: 15 }]. */
-    breaks: text("breaks", { mode: "json" }).$type<MatchBreak[]>(),
     /** Set while play is stopped for an emergency; the match is still live. */
     pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
-    /** Milliseconds of emergency stops already over, which push the finish back. */
-    pausedMs: integer("paused_ms").default(0).notNull(),
     version: integer("version").default(1).notNull(),
     updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -71,3 +64,20 @@ export const match = sqliteTable(
     index("match_starts_at_idx").on(table.startsAt),
   ],
 );
+
+/**
+ * The overall table: how many 1st, 2nd and 3rd places each university has.
+ * Staff keep the numbers by hand, so there is one row per university and it
+ * is written whole.
+ */
+export const standing = sqliteTable("standing", {
+  university: text("university", { enum: UNIVERSITIES }).primaryKey(),
+  first: integer("first").default(0).notNull(),
+  second: integer("second").default(0).notNull(),
+  third: integer("third").default(0).notNull(),
+  updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+});

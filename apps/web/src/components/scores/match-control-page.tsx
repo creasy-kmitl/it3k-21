@@ -30,12 +30,11 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { SideDrawer } from "@/components/calendar/side-drawer";
 import { MatchForm } from "@/components/scores/match-form";
-import { MatchTimeline, breakAt, timelineSegments } from "@/components/scores/match-timeline";
 import { MATCHES_QUERY_KEY } from "@/components/scores/scores-page";
 import { SetsBoard } from "@/components/scores/sets-board";
 import { TeamChip } from "@/components/scores/team-chip";
@@ -65,19 +64,8 @@ const STATUS_SEGMENTS: Segment<MatchStatus>[] = MATCH_STATUSES.map((value) => ({
   label: STATUS_LABELS[value],
 }));
 
-const MINUTE_MS = 60 * 1000;
 /** How often the page checks for scores other staff saved. */
 const REFRESH_MS = 15_000;
-
-/** Re-renders every so often, so the timeline's "now" keeps moving while the page is open. */
-function useNow(everyMs = 10_000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs]);
-  return now;
-}
 
 function ScoreControl({
   team,
@@ -343,36 +331,14 @@ function WinnerControl({
   );
 }
 
-/** Minutes of emergency stops so far, the one running now included. */
-function stoppedMinutes(match: Match, now: number) {
-  const running = match.pausedAt ? Math.max(0, now - match.pausedAt) : 0;
-  return (match.pausedMs + running) / MINUTE_MS;
-}
-
-/**
- * How far into the planned schedule the match is, for the timeline's shading.
- * Stops do not count: while stopped, the shading holds still.
- */
-function elapsedFor(match: Match, status: MatchStatus, now: number) {
-  if (!match.startsAt || match.durationMinutes == null || status === "scheduled") return undefined;
-  if (status === "finished") {
-    return timelineSegments(match.durationMinutes, match.breaks).reduce(
-      (sum, segment) => sum + segment.minutes,
-      0,
-    );
-  }
-  return (now - match.startsAt) / MINUTE_MS - stoppedMinutes(match, now);
-}
-
 /**
  * One match, run from the sideline: big scores with + and −, how much each
- * press adds, the button that starts or ends the match, and its timeline.
+ * press adds, and the button that starts or ends the match.
  */
 export function MatchControlPage({ matchId }: { matchId: string }) {
   const { matches } = useApis();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const now = useNow();
   const [step, setStep] = useState(1);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -443,15 +409,11 @@ export function MatchControlPage({ matchId }: { matchId: string }) {
     );
   }
 
-  // Goes live by itself at its start time, even before the next reload.
   const status = match.status;
   const live = status === "live";
   const stopped = live && match.pausedAt !== null;
-  const elapsed = elapsedFor(match, status, now);
-  const onBreak = live && !stopped && elapsed !== undefined ? breakAt(match.breaks, elapsed) : null;
-  // No play, no points: not before kick-off, not in a planned break, not in an emergency stop.
-  const canScore = live && !stopped && !onBreak;
-  const delay = stoppedMinutes(match, now);
+  // No play, no points: not before the match is started, and not in an emergency stop.
+  const canScore = live && !stopped;
   const sides = sidesOf(match);
   // Which screen the match gets: a running score, a series of sets, a winner, or a ranking.
   const mode = sides ? match.scoring : "multi";
@@ -519,23 +481,7 @@ export function MatchControlPage({ matchId }: { matchId: string }) {
               Stop
             </p>
             <p className="m-0 text-sm text-muted-foreground">
-              หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} · เวลาจบเลื่อนออกไปตามเวลาที่หยุด
-            </p>
-          </div>
-        )}
-
-        {onBreak && (
-          <div
-            role="status"
-            className="flex flex-col items-center gap-1 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center"
-          >
-            <p className="m-0 text-2xl font-bold text-amber-700 sm:text-3xl dark:text-amber-400">
-              พักครั้งที่ {onBreak.number}
-            </p>
-            <p className="m-0 text-sm text-muted-foreground">
-              {match.startsAt
-                ? `แข่งต่อเวลา ${formatBangkok(match.startsAt + (onBreak.to + delay) * MINUTE_MS, "time")}`
-                : "ระหว่างพักบวกคะแนนไม่ได้"}
+              หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")}
             </p>
           </div>
         )}
@@ -709,21 +655,6 @@ export function MatchControlPage({ matchId }: { matchId: string }) {
 
           </>
         )}
-
-        {match.durationMinutes != null ? (
-          <MatchTimeline
-            size="lg"
-            durationMinutes={match.durationMinutes}
-            breaks={match.breaks}
-            startsAt={match.startsAt}
-            elapsedMinutes={elapsed}
-            delayMinutes={delay}
-          />
-        ) : mode === "points" ? (
-          <p className="m-0 text-center text-sm text-muted-foreground">
-            แมตช์นี้ยังไม่มีเวลาแข่ง กด “แก้ไขรายละเอียด” เพื่อเพิ่ม
-          </p>
-        ) : null}
       </section>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">

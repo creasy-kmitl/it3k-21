@@ -6,6 +6,8 @@ import { universityLabel } from "@/lib/matches";
 const TEAM_LOGO: Record<University, string> = {
   kmutt: "/institutions/kmutt.png",
   kmutnb: "/institutions/kmutnb.png",
+  // Both KMUTNB campuses share one seal.
+  "kmutnb-prachinburi": "/institutions/kmutnb.png",
   kmitl: "/institutions/kmitl.png",
 };
 

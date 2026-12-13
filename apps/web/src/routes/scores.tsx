@@ -1,4 +1,3 @@
-import type { Standing } from "@it3k/db/match-rules";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import {
   Table,
@@ -16,7 +15,7 @@ import { MatchCard } from "@/components/scores/match-card";
 import { PUBLIC_SCORES_QUERY_KEY, REFRESH_MS } from "@/components/scores/public-match-page";
 import { type Segment, SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
-import { type PublicMatch, universityLabel } from "@/lib/matches";
+import { type PublicMatch, type Standings, universityLabel } from "@/lib/matches";
 
 type Tab = "matches" | "standings";
 
@@ -31,26 +30,24 @@ export const Route = createFileRoute("/scores")({
   component: ScoreboardPage,
 });
 
-function StandingsTable({ rows, caption }: { rows: Standing[]; caption: string }) {
+function StandingsTable({ rows, caption }: { rows: Standings; caption: string }) {
   return (
     <Table aria-label={caption}>
       <TableHeader>
         <TableRow>
           <TableHead>สถาบัน</TableHead>
-          <TableHead className="text-right">แข่ง</TableHead>
-          <TableHead className="text-right">ชนะ</TableHead>
-          <TableHead className="text-right">เสมอ</TableHead>
-          <TableHead className="text-right">แพ้</TableHead>
+          <TableHead className="text-right">อันดับ 1</TableHead>
+          <TableHead className="text-right">อันดับ 2</TableHead>
+          <TableHead className="text-right">อันดับ 3</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
           <TableRow key={row.university}>
             <TableCell className="font-medium">{universityLabel(row.university)}</TableCell>
-            <TableCell className="text-right tabular-nums">{row.played}</TableCell>
-            <TableCell className="text-right tabular-nums">{row.won}</TableCell>
-            <TableCell className="text-right tabular-nums">{row.drawn}</TableCell>
-            <TableCell className="text-right tabular-nums">{row.lost}</TableCell>
+            <TableCell className="text-right tabular-nums">{row.first}</TableCell>
+            <TableCell className="text-right tabular-nums">{row.second}</TableCell>
+            <TableCell className="text-right tabular-nums">{row.third}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -88,8 +85,7 @@ export function ScoreboardPage() {
       ) : tab === "standings" ? (
         <section className="flex flex-col gap-2">
           <h2 className="text-xl font-semibold">ตารางคะแนนรวม</h2>
-          <StandingsTable rows={board.data.standings.overall} caption="ตารางคะแนนรวม" />
-          <p className="text-xs text-muted-foreground">นับเฉพาะแมตช์ที่จบแล้ว</p>
+          <StandingsTable rows={board.data.standings} caption="ตารางคะแนนรวม" />
         </section>
       ) : [...sports].length === 0 ? (
         <p className="text-muted-foreground">ยังไม่มีแมตช์</p>

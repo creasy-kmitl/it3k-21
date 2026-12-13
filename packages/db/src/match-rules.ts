@@ -1,12 +1,13 @@
 // Competition scores: the universities, match states and how finished matches
 // add up to the standings. Kept free of Drizzle so the browser bundle can import it.
 
-export const UNIVERSITIES = ["kmutt", "kmutnb", "kmitl"] as const;
+export const UNIVERSITIES = ["kmutt", "kmutnb", "kmutnb-prachinburi", "kmitl"] as const;
 export type University = (typeof UNIVERSITIES)[number];
 
 export const UNIVERSITY_LABELS: Record<University, string> = {
   kmutt: "มจธ.",
   kmutnb: "มจพ.",
+  "kmutnb-prachinburi": "มจพ. ปราจีนบุรี",
   kmitl: "สจล.",
 };
 
@@ -81,103 +82,14 @@ export const SPORT_MAX = 60;
 export const DIVISION_MAX = 100;
 export const ROUND_MAX = 60;
 export const SCORE_MAX = 9999;
-export const DURATION_MAX = 600;
-export const BREAK_MAX = 120;
-/** Most breaks one match may have. */
-export const BREAKS_MAX = 20;
 
-/** A pause in play: it starts `atMinute` minutes into play and lasts `minutes`. */
-export type MatchBreak = { atMinute: number; minutes: number };
+/** Most a university's tally of one place can reach. */
+export const STANDING_MAX = 999;
 
-/** Standings points per result. */
-export const POINTS = { win: 3, draw: 1, loss: 0 } as const;
-
-export type MatchResult = {
-  sport: string;
-  teamA: University | null;
-  teamB: University | null;
-  scoreA: number | null;
-  scoreB: number | null;
-  status: MatchStatus;
-  /** How the match is reported; matches reported after only count once they name a winner. */
-  scoring?: ScoringMode;
-  winner?: University | null;
-};
-
-export type Standing = {
+/** A university's tally of 1st, 2nd and 3rd places across the competition, kept by staff. */
+export type StandingRow = {
   university: University;
-  played: number;
-  won: number;
-  drawn: number;
-  lost: number;
-  points: number;
+  first: number;
+  second: number;
+  third: number;
 };
-
-function emptyStandings(): Record<University, Standing> {
-  return Object.fromEntries(
-    UNIVERSITIES.map((university) => [
-      university,
-      { university, played: 0, won: 0, drawn: 0, lost: 0, points: 0 },
-    ]),
-  ) as Record<University, Standing>;
-}
-
-function addResult(standing: Standing, own: number, other: number) {
-  standing.played += 1;
-  if (own > other) {
-    standing.won += 1;
-    standing.points += POINTS.win;
-  } else if (own === other) {
-    standing.drawn += 1;
-    standing.points += POINTS.draw;
-  } else {
-    standing.lost += 1;
-    standing.points += POINTS.loss;
-  }
-}
-
-function sorted(table: Record<University, Standing>) {
-  return Object.values(table).sort(
-    (a, b) =>
-      b.points - a.points ||
-      b.won - a.won ||
-      UNIVERSITIES.indexOf(a.university) - UNIVERSITIES.indexOf(b.university),
-  );
-}
-
-/**
- * Overall and per-sport standings. Only finished matches with both scores
- * count, so a live score never moves the table.
- */
-export function computeStandings(matches: MatchResult[]) {
-  const overall = emptyStandings();
-  const bySport = new Map<string, Record<University, Standing>>();
-  for (const match of matches) {
-    if (match.status !== "finished") continue;
-    // A match announced by ranking has no two sides, so it adds no points.
-    if (match.teamA === null || match.teamB === null) continue;
-    // Reported after it ends, a pair match is a win for the side named, or nothing.
-    const reported = match.scoring === "after";
-    if (reported && !match.winner) continue;
-    if (!reported && (match.scoreA === null || match.scoreB === null)) continue;
-    const scoreA = reported ? (match.winner === match.teamA ? 1 : 0) : (match.scoreA ?? 0);
-    const scoreB = reported ? (match.winner === match.teamB ? 1 : 0) : (match.scoreB ?? 0);
-    let sport = bySport.get(match.sport);
-    if (!sport) {
-      sport = emptyStandings();
-      bySport.set(match.sport, sport);
-    }
-    for (const table of [overall, sport]) {
-      addResult(table[match.teamA], scoreA, scoreB);
-      addResult(table[match.teamB], scoreB, scoreA);
-    }
-  }
-  return {
-    overall: sorted(overall),
-    bySport: [...bySport]
-      .sort(([a], [b]) => a.localeCompare(b, "th"))
-      .map(([sport, table]) => ({ sport, standings: sorted(table) })),
-  };
-}
-
-export type Standings = ReturnType<typeof computeStandings>;

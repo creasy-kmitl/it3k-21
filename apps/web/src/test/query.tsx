@@ -288,6 +288,7 @@ export function fakeMatchesApi(overrides: Partial<MatchesApi> = {}): MatchesApi 
     create: unexpected("matches.create"),
     update: unexpected("matches.update"),
     remove: unexpected("matches.remove"),
+    saveStandings: unexpected("matches.saveStandings"),
     ...overrides,
   };
 }
@@ -314,10 +315,7 @@ export function match(overrides: Partial<Match> = {}): Match {
     scoreB: null,
     status: "scheduled",
     startsAt: null,
-    durationMinutes: 90,
-    breaks: [],
     pausedAt: null,
-    pausedMs: 0,
     updatedAt: CALENDAR_NOW,
     version: 1,
     updatedBy: { id: "u-art", name: "Art Staff" },
