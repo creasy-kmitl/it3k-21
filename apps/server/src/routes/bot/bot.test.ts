@@ -16,7 +16,7 @@ import { createTestContext, readJson } from "../../testing";
 import { createBotRoutes } from ".";
 
 const TOKEN = newBotToken();
-const WEB = "https://it3k-staging.creasy.club";
+const WEB = "https://staging.it3kings.com";
 
 /** Routes with TOKEN issued, as an admin would on the dashboard. */
 async function setup() {

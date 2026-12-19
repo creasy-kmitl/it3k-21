@@ -5,7 +5,7 @@ import { calendarItem } from "@/test/query";
 import { eventFor, googleCalendarUrl, icsFile, icsFileName, outlookUrl } from "./add-to-calendar";
 
 const START = Date.UTC(2026, 9, 10, 11); // 18:00 Bangkok time
-const ORIGIN = "https://it3k.creasy.club";
+const ORIGIN = "https://it3kings.com";
 
 const item = (overrides = {}) =>
   calendarItem({

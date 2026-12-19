@@ -18,7 +18,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { BRAND, theme } from "../theme";
 
 export type EmailContext = {
-  /** Origin of the web app, e.g. https://it3k.creasy.club */
+  /** Origin of the web app, e.g. https://it3kings.com */
   webOrigin: string;
   /** Origin of the API worker, where uploaded images are served. */
   apiOrigin: string;

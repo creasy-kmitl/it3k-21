@@ -183,7 +183,7 @@ Never edit a migration after it has been generated. Your local `alchemy dev` has
 
 Only CI deploys shared stages (`.github/workflows/deploy.yml`):
 
-Production endpoints: [web](https://it3k.creasy.club) and [API](https://it3k-api.creasy.club).
+Production endpoints: [web](https://it3kings.com) and [API](https://api.it3kings.com).
 
 | Trigger           | Stage     | Notes                                                                |
 | ----------------- | --------- | -------------------------------------------------------------------- |
@@ -192,7 +192,7 @@ Production endpoints: [web](https://it3k.creasy.club) and [API](https://it3k-api
 | Pull request `#n` | `pr-<n>`  | Destroyed when the PR closes, and a bot comment links to the preview |
 
 - CI has separate check and deploy jobs. The check job runs `lint`, `lint:biome` and `check-types`; the deploy job runs `alchemy deploy`. They are not currently linked by a `needs` dependency.
-- Custom hostnames are assigned only in CI. A deploy from your laptop (`bun run deploy`) creates a personal stage on `workers.dev`.
+- Custom hostnames live on `it3kings.com` and are assigned only in CI. prod and staging also redirect (301) their old `creasy.club` hostnames, which short links, printed QR codes and sent emails still use. A deploy from your laptop (`bun run deploy`) creates a personal stage on `workers.dev`.
 - **Google sign-in on previews.** Google accepts only redirect URIs registered exactly, so `pr-*` stages sign in through staging using Better Auth's `oAuthProxy`. prod, staging and localhost each have their own registered URI, so the proxy does nothing for their own sign-ins. Local development can omit `OAUTH_PROXY_SECRET` to disable the plugin entirely.
 - **State guard.** CI refuses to deploy `staging` or `prod` if that stage has no Alchemy state, because a fresh deploy would create a second D1 database next to the real one. To rebuild a stage on purpose, set the repository variable `ALLOW_FRESH_STAGE` to the stage name for one run, then delete it.
 - **Preview cleanup.** `sweep-previews.yml` runs daily and can also be started by hand. It destroys preview stages whose PR has closed but that were not cleaned up.
