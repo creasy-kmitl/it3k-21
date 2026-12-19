@@ -162,7 +162,7 @@ function suggestFromStandings(
   standings: StandingsDivision | undefined,
   validTeamIds: ReadonlySet<string>,
 ): PlacementSuggestion | null {
-  if (!standings || standings.groups.length !== 1) return null;
+  if (standings?.groups.length !== 1) return null;
   const group = standings.groups[0];
   if (!group || !group.rows.some((row) => row.played > 0)) return null;
 
