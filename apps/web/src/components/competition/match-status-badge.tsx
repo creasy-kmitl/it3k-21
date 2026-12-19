@@ -20,8 +20,24 @@ export const MATCH_STATUS_DOT: Record<MatchStatus, string> = {
   cancelled: "bg-muted-foreground",
 };
 
-/** A match's status as a badge; a live match gets a pulsing dot. */
-export function MatchStatusBadge({ status }: { status: MatchStatus }) {
+/** A match's status as a badge; a live match gets a pulsing dot unless paused. */
+export function MatchStatusBadge({
+  status,
+  pausedAt,
+}: {
+  status: MatchStatus;
+  pausedAt?: number | null;
+}) {
+  if (status === "live" && pausedAt != null) {
+    return (
+      <Badge
+        variant="outline"
+        className="border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+      >
+        หยุดชั่วคราว
+      </Badge>
+    );
+  }
   return (
     <Badge variant={VARIANTS[status]}>
       {status === "live" && (

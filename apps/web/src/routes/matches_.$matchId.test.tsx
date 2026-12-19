@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 
-import { matchPage } from "@/components/public/test-fixtures";
+import { MORNING, matchPage } from "@/components/public/test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
 import { ApiError } from "@/lib/leadership";
 import type { PublicCompetitionApi } from "@/lib/public-competition";
@@ -76,7 +76,6 @@ describe("match page", () => {
     expect((await screen.findAllByText("ไม่พบแมตช์นี้")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /ลองใหม่/ })).toBeNull();
   });
-
   test("shows a manage match button for staff with matches.manage", async () => {
     await setup(
       { match: async () => matchPage() },
@@ -109,5 +108,12 @@ describe("match page", () => {
     );
     expect(await screen.findByRole("heading", { name: "ฟุตบอล" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "จัดการแมตช์" })).toBeNull();
+  });
+
+  test("shows paused badge and notice banner with Bangkok time when a live match is paused", async () => {
+    await setup({ match: async () => matchPage({ pausedAt: MORNING + 15 * 60 * 1000 }) });
+    expect(await screen.findByText("หยุดชั่วคราว")).toBeTruthy();
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toContain("หยุดการแข่งขันชั่วคราวตั้งแต่ 10:15");
   });
 });

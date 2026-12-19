@@ -43,6 +43,7 @@ export function listItem(overrides: Partial<MatchListItem> = {}): MatchListItem 
     roundNo: 1,
     matchNo: 1,
     startAt: DEC_1_0900,
+    pausedAt: null,
     venueId: "v-1",
     venueName: "สนามกลาง",
     court: "1",

@@ -11,7 +11,7 @@ import {
 import { act, cleanup, render, screen } from "@testing-library/react";
 
 import { TV_PAGE_SIZE, tvPages } from "@/components/public/live-tv";
-import { publicMatch } from "@/components/public/test-fixtures";
+import { MORNING, publicMatch } from "@/components/public/test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
 import type { LiveBoard, PublicCompetitionApi } from "@/lib/public-competition";
 import { defined, fakeApis, loudFake } from "@/test/query";
@@ -64,6 +64,28 @@ describe("live page", () => {
     expect(await screen.findByText("ฟุตบอลชาย")).toBeTruthy();
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.queryByText("โหมดจอทีวี")).toBeNull();
+  });
+
+  test("paused live matches show หยุดชั่วคราว without a pulsing dot on web and TV", async () => {
+    const paused = publicMatch({
+      id: "m-paused",
+      status: "live",
+      pausedAt: MORNING,
+      live: { period: 1, phase: "regular", decided: false, clock: null },
+      division: { id: "d-1", code: "football", name: "ฟุตบอลชาย" },
+    });
+
+    const webView = await setup(
+      { now: Date.now(), live: [paused], upcoming: [], recent: [] },
+      false,
+    );
+    expect(await screen.findByText("หยุดชั่วคราว")).toBeTruthy();
+    expect(webView.container.querySelector(".animate-pulse")).toBeNull();
+    cleanup();
+
+    const tvView = await setup({ now: Date.now(), live: [paused], upcoming: [], recent: [] }, true);
+    expect(await screen.findByText("หยุดชั่วคราว")).toBeTruthy();
+    expect(tvView.container.querySelector(".animate-pulse")).toBeNull();
   });
 
   test("TV pages hold four matches each", () => {

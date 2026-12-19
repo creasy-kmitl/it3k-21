@@ -18,7 +18,8 @@ export function MatchCard({ match, className }: { match: PublicMatch; className?
       params={{ matchId: match.id }}
       className={cn(
         "flex flex-col gap-3 rounded-2xl border bg-card p-4 transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-        match.status === "live" && "border-destructive/40",
+        match.status === "live" &&
+          (match.pausedAt !== null ? "border-amber-500/50" : "border-destructive/40"),
         className,
       )}
     >
@@ -28,7 +29,7 @@ export function MatchCard({ match, className }: { match: PublicMatch; className?
           <span className="truncate text-xs text-muted-foreground">{roundLabel(match)}</span>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <MatchStatusBadge status={match.status} />
+          <MatchStatusBadge status={match.status} pausedAt={match.pausedAt} />
           {period && <span className="text-xs text-muted-foreground">{period}</span>}
         </div>
       </div>

@@ -16,6 +16,7 @@ export type ScoreboardSide = Scoreboard["sides"][number];
 export type ScoreboardPlayer = ScoreboardSide["players"][number];
 export type FinishMatchBody = InferRequestType<Match["finish"]["$post"]>["json"];
 export type MatchResultBody = InferRequestType<Match["result"]["$post"]>["json"];
+export type PauseMatchBody = InferRequestType<Match["pause"]["$post"]>["json"];
 
 export function createCompetitionScoresApi(
   baseUrl: string,
@@ -48,6 +49,11 @@ export function createCompetitionScoresApi(
     },
     async start(matchId: string) {
       const res = await client[":matchId"].start.$post({ param: { matchId }, json: {} });
+      if (!res.ok) throw await toApiError(res);
+      return res.json();
+    },
+    async pause(matchId: string, json: PauseMatchBody) {
+      const res = await client[":matchId"].pause.$post({ param: { matchId }, json });
       if (!res.ok) throw await toApiError(res);
       return res.json();
     },

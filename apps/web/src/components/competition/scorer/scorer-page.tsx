@@ -7,14 +7,25 @@ import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Checkbox } from "@it3k/ui/components/checkbox";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, CloudOff, CloudUpload, Flag, Play, ShieldAlert, Undo2 } from "lucide-react";
+import {
+  ArrowLeft,
+  CloudOff,
+  CloudUpload,
+  Flag,
+  OctagonAlert,
+  Play,
+  ShieldAlert,
+  Undo2,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
 import { LoadingButton } from "@/components/loading-button";
 import { useApis } from "@/lib/api-context";
+import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchResultBody, Scoreboard } from "@/lib/competition-scores";
 
 import { MatchStatusBadge } from "../match-status-badge";
@@ -23,7 +34,7 @@ import { MatchClock } from "./match-clock";
 import { RaceControls } from "./race-controls";
 import { FinishDialog, ResultDialog } from "./result-dialogs";
 import { SideControls } from "./side-controls";
-import { type Scorer, useScorer } from "./use-scorer";
+import { type Scorer, scoreboardKey, useScorer } from "./use-scorer";
 import { useWakeLock } from "./use-wake-lock";
 
 export function ScorerPage({ matchId }: { matchId: string }) {
@@ -83,6 +94,7 @@ function BackButton({ matchId }: { matchId: string }) {
 
 function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
   const { competitionScores: api } = useApis();
+  const queryClient = useQueryClient();
   const state = scorer.state as NonNullable<Scorer["state"]>;
   const { match, scoring, sides } = data;
   const pickId = useId();
@@ -90,13 +102,20 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
   const [forceShootout, setForceShootout] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [busy, setBusy] = useState<"start" | "finish" | "result" | null>(null);
+  const [busy, setBusy] = useState<"start" | "pause" | "finish" | "result" | null>(null);
   const finished = match.status === "finished" || match.status === "cancelled";
-  const disabled = finished;
+  const paused = match.status === "live" && match.pausedAt !== null;
+  const disabled = finished || paused;
   const hasPlayers = sides.some((side) => side.players.length > 0);
   const send = (payload: ScoreEventPayload) => scorer.send(payload);
+  const currentVersion = () =>
+    queryClient.getQueryData<Scoreboard>(scoreboardKey(match.id))?.match.version ??
+    data.match.version;
 
-  const run = async (kind: "start" | "finish" | "result", call: () => Promise<Scoreboard>) => {
+  const run = async (
+    kind: "start" | "pause" | "finish" | "result",
+    call: () => Promise<Scoreboard>,
+  ) => {
     setBusy(kind);
     try {
       scorer.replace(await call());
@@ -111,10 +130,16 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
   const undo = (participantId?: string) => {
     if (!scorer.undo(participantId)) toast.info("ไม่มีรายการให้ยกเลิก");
   };
+  const togglePause = async (nextPaused: boolean) => {
+    if (nextPaused) await scorer.flush();
+    await run("pause", () =>
+      api.pause(match.id, { paused: nextPaused, version: currentVersion() }),
+    );
+  };
   const finish = async (force: boolean) => {
     await scorer.flush();
     const ok = await run("finish", () =>
-      api.finish(match.id, { force, version: data.match.version }),
+      api.finish(match.id, { force, version: currentVersion() }),
     );
     if (ok) setFinishing(false);
   };
@@ -124,7 +149,7 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
   ) => {
     await scorer.flush();
     const ok = await run("result", () =>
-      api.result(match.id, { outcome, ranks, version: data.match.version }),
+      api.result(match.id, { outcome, ranks, version: currentVersion() }),
     );
     if (ok) setRecording(false);
   };
@@ -144,8 +169,23 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
           </p>
         </div>
         <SyncBadge status={scorer.status} />
-        <MatchStatusBadge status={match.status} />
+        <MatchStatusBadge status={match.status} pausedAt={match.pausedAt} />
       </header>
+
+      {paused && match.pausedAt !== null && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-destructive"
+        >
+          <OctagonAlert className="size-5 shrink-0" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-semibold">Stop · หยุดฉุกเฉิน</p>
+            <p className="text-sm">
+              หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} น.
+            </p>
+          </div>
+        </div>
+      )}
 
       <PeriodBar
         scorer={scorer}
@@ -202,6 +242,27 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
             เริ่มแข่ง
           </LoadingButton>
         )}
+        {match.status === "live" &&
+          (paused ? (
+            <LoadingButton
+              icon={Play}
+              size="lg"
+              loading={busy === "pause"}
+              onClick={() => void togglePause(false)}
+            >
+              แข่งต่อ
+            </LoadingButton>
+          ) : (
+            <LoadingButton
+              variant="destructive"
+              icon={OctagonAlert}
+              size="lg"
+              loading={busy === "pause"}
+              onClick={() => void togglePause(true)}
+            >
+              หยุดฉุกเฉิน
+            </LoadingButton>
+          ))}
         <Button variant="outline" size="lg" disabled={disabled} onClick={() => undo()}>
           <Undo2 data-icon="inline-start" />
           ยกเลิกรายการล่าสุด
