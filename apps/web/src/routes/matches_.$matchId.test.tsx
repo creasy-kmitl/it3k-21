@@ -6,6 +6,7 @@ import { matchPage } from "@/components/public/test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
 import { ApiError } from "@/lib/leadership";
 import type { PublicCompetitionApi } from "@/lib/public-competition";
+import type { Me, SportPermission, UsersApi } from "@/lib/users";
 import { fakeApis, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
@@ -13,10 +14,28 @@ import { MatchView } from "./matches_.$matchId";
 
 afterEach(cleanup);
 
-function setup(api: Partial<PublicCompetitionApi>) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function setup(
+  api: Partial<PublicCompetitionApi>,
+  options?: {
+    session?: null | { user: { role: string } };
+    permissions?: SportPermission[];
+    onMe?: () => void;
+  },
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  client.setQueryData(["session", "viewed"], options?.session ?? null);
   const apis = fakeApis({
     publicCompetition: loudFake<PublicCompetitionApi>("publicCompetition", api),
+    users: loudFake<UsersApi>("users", {
+      me: async () => {
+        options?.onMe?.();
+        return {
+          sportAccess: { permissions: options?.permissions ?? [], scope: { kind: "all" } },
+        } as unknown as Me;
+      },
+    }),
   });
   return renderAtRoot(() => (
     <QueryClientProvider client={client}>
@@ -56,5 +75,39 @@ describe("match page", () => {
     });
     expect((await screen.findAllByText("ไม่พบแมตช์นี้")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /ลองใหม่/ })).toBeNull();
+  });
+
+  test("shows a manage match button for staff with matches.manage", async () => {
+    await setup(
+      { match: async () => matchPage() },
+      { session: { user: { role: "staff" } }, permissions: ["competition.read", "matches.manage"] },
+    );
+    const manageButton = await screen.findByRole("button", { name: "จัดการแมตช์" });
+    expect(manageButton.getAttribute("href")).toBe("/staff/matches/m-1");
+  });
+
+  test("hides the manage match button when signed out or lacking matches.manage", async () => {
+    let meCalls = 0;
+    await setup(
+      { match: async () => matchPage() },
+      {
+        session: null,
+        onMe: () => {
+          meCalls += 1;
+        },
+      },
+    );
+    expect(await screen.findByRole("heading", { name: "ฟุตบอล" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "จัดการแมตช์" })).toBeNull();
+    expect(meCalls).toBe(0);
+
+    cleanup();
+
+    await setup(
+      { match: async () => matchPage() },
+      { session: { user: { role: "staff" } }, permissions: ["competition.read", "matches.score"] },
+    );
+    expect(await screen.findByRole("heading", { name: "ฟุตบอล" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "จัดการแมตช์" })).toBeNull();
   });
 });
