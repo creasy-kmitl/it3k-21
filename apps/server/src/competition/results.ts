@@ -70,6 +70,7 @@ export function resultStatements(db: Database, change: ResultChange) {
       ...(change.outcome !== undefined ? { outcome: change.outcome } : {}),
       ...(change.scoreSeq != null ? { scoreSeq: change.scoreSeq } : {}),
       ...(change.startedAt !== undefined ? { startedAt: change.startedAt } : {}),
+      ...(change.status === "finished" || change.status === "cancelled" ? { pausedAt: null } : {}),
       ...(change.finishedAt !== undefined ? { finishedAt: change.finishedAt } : {}),
       version: sql`${competitionMatch.version} + 1`,
     })

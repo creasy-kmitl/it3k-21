@@ -43,6 +43,7 @@ const matchColumns = {
   roundNo: competitionMatch.roundNo,
   matchNo: competitionMatch.matchNo,
   startAt: competitionMatch.startAt,
+  pausedAt: competitionMatch.pausedAt,
   venueId: competitionMatch.venueId,
   venueName: venue.name,
   court: competitionMatch.court,
@@ -165,6 +166,7 @@ export async function listMatches(db: Database, query: ListQuery) {
   return rows.map((row) => ({
     ...row,
     startAt: row.startAt?.getTime() ?? null,
+    pausedAt: row.pausedAt?.getTime() ?? null,
     participants: sides.get(row.id) ?? [],
   }));
 }
@@ -212,6 +214,7 @@ export async function matchDetail(db: Database, id: string) {
   return {
     ...row,
     startAt: row.startAt?.getTime() ?? null,
+    pausedAt: row.pausedAt?.getTime() ?? null,
     division: divisionMeta,
     scoring: resolveScoringConfig(
       { scoringConfig: row.scoringConfig },
@@ -221,6 +224,7 @@ export async function matchDetail(db: Database, id: string) {
     subMatches: subMatches.map((sub) => ({
       ...sub,
       startAt: sub.startAt?.getTime() ?? null,
+      pausedAt: sub.pausedAt?.getTime() ?? null,
       participants: sides.get(sub.id) ?? [],
     })),
     referees,

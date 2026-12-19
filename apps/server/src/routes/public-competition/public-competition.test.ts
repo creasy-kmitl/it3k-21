@@ -281,8 +281,29 @@ describe("live board", () => {
       decided: false,
       clock: null,
     });
+    expect(body.live[0]?.pausedAt).toBeNull();
     expect(body.upcoming.map((m) => m.id)).toEqual([late.id, soon.id]);
     expect(body.recent.map((m) => m.id)).toEqual([done.id]);
+  });
+
+  test("exposes pausedAt on live, matches list, and match detail payloads", async () => {
+    const football = await divisionId("football");
+    const [a, b] = [await team(football.id, "kmitl"), await team(football.id, "kmutt")];
+    const pausedMs = MORNING + HOUR / 2;
+    const paused = await match(football.id, [a, b], {
+      status: "live",
+      startAt: new Date(MORNING),
+      pausedAt: new Date(pausedMs),
+    });
+
+    const liveRes = await get<{ live: Match[] }>("/live");
+    expect(liveRes.body.live[0]?.pausedAt).toBe(pausedMs);
+
+    const listRes = await get<{ items: Match[] }>("/matches");
+    expect(listRes.body.items[0]?.pausedAt).toBe(pausedMs);
+
+    const detailRes = await get<Match>(`/matches/${paused.id}`);
+    expect(detailRes.body.pausedAt).toBe(pausedMs);
   });
 });
 
