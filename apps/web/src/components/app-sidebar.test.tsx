@@ -44,6 +44,7 @@ describe("staff menu", () => {
       "/staff/athletes",
       "/staff/teams",
       "/staff/matches",
+      "/staff/standings",
     ]);
   });
 
@@ -57,10 +58,11 @@ describe("staff menu", () => {
     expect(menu("กิจกรรม", [])).toEqual([]);
   });
 
-  test("score keepers of the sports department get teams and matches", () => {
+  test("score keepers of the sports department get teams, matches and standings", () => {
     const menu = sportsMenu(["competition.read", "matches.score"]);
     expect(menu).toContain("/staff/teams");
     expect(menu).toContain("/staff/matches");
+    expect(menu).toContain("/staff/standings");
     expect(menu).not.toContain("/staff/athletes");
   });
 
@@ -69,6 +71,7 @@ describe("staff menu", () => {
       "/staff/sports",
       "/staff/teams",
       "/staff/matches",
+      "/staff/standings",
     ]);
   });
 
@@ -77,6 +80,7 @@ describe("staff menu", () => {
     expect(menu).toContain("/staff/athletes");
     expect(menu).not.toContain("/staff/teams");
     expect(menu).not.toContain("/staff/matches");
+    expect(menu).not.toContain("/staff/standings");
   });
 
   test("only those who may manage bot tokens see the page", () => {

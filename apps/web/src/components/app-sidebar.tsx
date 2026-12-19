@@ -10,6 +10,7 @@ import {
 } from "@it3k/ui/components/sidebar";
 import { Link } from "@tanstack/react-router";
 import {
+  AwardIcon,
   BookOpenIcon,
   BotIcon,
   Building2Icon,
@@ -90,6 +91,7 @@ export function staffNavGroups(me: NavAccess | undefined): NavMainGroup[] {
           ? ([
               { title: "ทีมแข่ง", to: "/staff/teams", icon: <Users2Icon /> },
               { title: "แมตช์", to: "/staff/matches", icon: <SwordsIcon /> },
+              { title: "อันดับและเหรียญ", to: "/staff/standings", icon: <AwardIcon /> },
             ] as const)
           : []),
       ],
