@@ -1,15 +1,23 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, screen } from "@testing-library/react";
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
+import { act, cleanup, render, screen } from "@testing-library/react";
 
 import { TV_PAGE_SIZE, tvPages } from "@/components/public/live-tv";
 import { publicMatch } from "@/components/public/test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
 import type { LiveBoard, PublicCompetitionApi } from "@/lib/public-competition";
-import { fakeApis, loudFake } from "@/test/query";
+import { defined, fakeApis, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
-import { LiveView } from "./live";
+import { LiveView, Route } from "./live";
 
 afterEach(cleanup);
 
@@ -62,5 +70,46 @@ describe("live page", () => {
     const items = Array.from({ length: 9 }, (_, i) => i);
     expect(tvPages(items).map((page) => page.length)).toEqual([TV_PAGE_SIZE, TV_PAGE_SIZE, 1]);
     expect(tvPages([])).toEqual([]);
+  });
+});
+
+describe("/live route redirect", () => {
+  async function loadLiveRoute(initialEntry: string) {
+    const beforeLoad = defined(Route.options.beforeLoad, "beforeLoad");
+    const root = createRootRoute({ component: Outlet });
+    const router = createRouter({
+      routeTree: root.addChildren([
+        createRoute({
+          getParentRoute: () => root,
+          path: "/live",
+          validateSearch: Route.options.validateSearch,
+          beforeLoad: (ctx) => beforeLoad(ctx as never),
+          component: () => <p>live tv route</p>,
+        }),
+        createRoute({
+          getParentRoute: () => root,
+          path: "/matches",
+          component: () => <p>matches route</p>,
+        }),
+      ]),
+      history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    });
+    await act(() => router.load());
+    render(<RouterProvider router={router} />);
+    return router;
+  }
+
+  test("redirects bare /live to /matches", async () => {
+    const router = await loadLiveRoute("/live");
+
+    expect(router.state.location.pathname).toBe("/matches");
+    expect(await screen.findByText("matches route")).toBeTruthy();
+  });
+
+  test("keeps /live?tv=1 on /live", async () => {
+    const router = await loadLiveRoute("/live?tv=1");
+
+    expect(router.state.location.pathname).toBe("/live");
+    expect(await screen.findByText("live tv route")).toBeTruthy();
   });
 });

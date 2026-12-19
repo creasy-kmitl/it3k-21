@@ -1,7 +1,7 @@
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { Radio, Tv } from "lucide-react";
 import { z } from "zod";
 
@@ -25,13 +25,17 @@ const searchSchema = z.object({
 // Public, read signed out.
 export const Route = createFileRoute("/live")({
   validateSearch: (search) => searchSchema.parse(search),
+  beforeLoad: ({ search }) => {
+    if (search.tv !== 1) {
+      throw redirect({ to: "/matches" });
+    }
+  },
   head: () => ({ meta: [{ title: "กำลังแข่ง · IT3Kings" }] }),
   component: RouteComponent,
 });
 
 function RouteComponent() {
-  const { tv } = Route.useSearch();
-  return <LiveView tv={tv === 1} />;
+  return <LiveView tv />;
 }
 
 export function useLiveBoard() {

@@ -16,7 +16,7 @@ import { Route } from "./scores";
 afterEach(cleanup);
 
 describe("/scores route", () => {
-  test("redirects visitors directly to /live", async () => {
+  test("redirects visitors directly to /matches", async () => {
     const beforeLoad = defined(Route.options.beforeLoad, "beforeLoad");
     const root = createRootRoute({ component: Outlet });
     const router = createRouter({
@@ -28,8 +28,8 @@ describe("/scores route", () => {
         }),
         createRoute({
           getParentRoute: () => root,
-          path: "/live",
-          component: () => <p>live scoreboard</p>,
+          path: "/matches",
+          component: () => <p>matches scoreboard</p>,
         }),
       ]),
       history: createMemoryHistory({ initialEntries: ["/scores"] }),
@@ -38,7 +38,7 @@ describe("/scores route", () => {
     await act(() => router.load());
     render(<RouterProvider router={router} />);
 
-    expect(router.state.location.pathname).toBe("/live");
-    expect(await screen.findByText("live scoreboard")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/matches");
+    expect(await screen.findByText("matches scoreboard")).toBeTruthy();
   });
 });
