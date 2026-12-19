@@ -6,7 +6,7 @@ import type { Context } from "hono";
 import type { CurrentUserEnv } from "../middleware/current-user";
 
 /** Kept in sync with `EMAIL_FROM` in packages/infra/alchemy.run.ts (the binding's allow list). */
-export const EMAIL_FROM = { email: "noreply@mail.creasy.club", name: "IT3Kings" } as const;
+export const EMAIL_FROM = { email: "noreply@mail.it3kings.com", name: "IT3Kings" } as const;
 
 /** Puts emails on the queue; the server's `queue()` handler sends them. */
 export type Mailer = { enqueue(jobs: EmailJob[]): Promise<void> };

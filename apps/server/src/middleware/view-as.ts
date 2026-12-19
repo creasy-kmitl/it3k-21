@@ -10,7 +10,7 @@ import { z } from "zod";
 /**
  * Sent as `__Host-it3k_view_as`. The `__Host-` prefix makes browsers refuse
  * the cookie unless it is Secure, Path=/ and set without a Domain, so a page on
- * another `creasy.club` subdomain cannot plant one for the API host.
+ * another `it3kings.com` subdomain cannot plant one for the API host.
  */
 const COOKIE = "it3k_view_as";
 const MAX_AGE = 8 * 60 * 60;

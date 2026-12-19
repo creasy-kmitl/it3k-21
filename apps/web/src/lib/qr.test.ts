@@ -39,7 +39,7 @@ const LOGO =
     '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#c10007"/></svg>',
   );
 
-const URL_TEXT = "https://it3k.creasy.club/staff/calendar?utm_source=poster";
+const URL_TEXT = "https://it3kings.com/staff/calendar?utm_source=poster";
 const THAI_TEXT = "ลงทะเบียนนักกีฬา IT3K ครั้งที่ 21 — จุดรับบัตร ตึก ECC";
 
 describe("encodeQr", () => {
@@ -188,7 +188,7 @@ describe("assessQr", () => {
 
 describe("qrFileName", () => {
   test("names URLs after host and path", () => {
-    expect(qrFileName("https://it3k.creasy.club/", "png")).toBe("it3k-qr-it3k-creasy-club.png");
+    expect(qrFileName("https://it3kings.com/", "png")).toBe("it3k-qr-it3kings-com.png");
     expect(qrFileName("https://example.com/a/b?c=1", "svg")).toBe("it3k-qr-example-com-a-b.svg");
   });
 
