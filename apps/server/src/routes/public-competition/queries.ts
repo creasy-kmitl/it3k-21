@@ -8,6 +8,7 @@ import type { Database } from "@it3k/db";
 import type {
   ClockState,
   MatchPhase,
+  MatchStatus,
   ParticipantDetail,
   TimelineEntry,
 } from "@it3k/db/competition-rules";
@@ -83,6 +84,7 @@ const matchColumns = {
   status: competitionMatch.status,
   outcome: competitionMatch.outcome,
   friendly: competitionMatch.friendly,
+  hideLiveScore: competitionMatch.hideLiveScore,
   matchScoring: competitionMatch.scoringConfig,
   liveState: competitionMatch.liveState,
   coverImageUrl: competitionMatch.coverImageUrl,
@@ -181,8 +183,35 @@ function publicLive(liveState: Record<string, unknown> | null) {
   };
 }
 
+/** Public endpoints hide live scores, ranks, live state and timeline until a match finishes. */
+export function isScoreHidden(match: { hideLiveScore: boolean; status: MatchStatus }): boolean {
+  return match.hideLiveScore && match.status !== "finished";
+}
+
+function redactSide(side: PublicSide): PublicSide {
+  return {
+    ...side,
+    score: null,
+    detail: null,
+    resultValue: null,
+    rank: null,
+    outcome: null,
+  };
+}
+
+/** Strips every score, rank, outcome and live field from a public match payload. */
+export function redactPublicMatch(match: PublicMatch): PublicMatch {
+  return {
+    ...match,
+    outcome: null,
+    live: null,
+    sides: match.sides.map(redactSide),
+  };
+}
+
 function publicMatch(row: MatchRow, sides: PublicSide[]) {
   const division = { id: row.divisionId, code: row.divisionCode, name: row.divisionName };
+  const hidden = isScoreHidden(row);
   return {
     id: row.id,
     parentMatchId: row.parentMatchId,
@@ -200,8 +229,9 @@ function publicMatch(row: MatchRow, sides: PublicSide[]) {
     venue: row.venueId ? { id: row.venueId, name: row.venueName ?? "" } : null,
     court: row.court,
     status: row.status,
-    outcome: row.outcome,
+    outcome: hidden ? null : row.outcome,
     friendly: row.friendly,
+    hideLiveScore: row.hideLiveScore,
     coverImageUrl: row.coverImageUrl,
     scoring: resolveScoringConfig(
       { scoringConfig: row.matchScoring },
@@ -211,8 +241,8 @@ function publicMatch(row: MatchRow, sides: PublicSide[]) {
         scoringConfig: row.divisionScoring,
       },
     ),
-    live: publicLive(row.liveState),
-    sides,
+    live: hidden ? null : publicLive(row.liveState),
+    sides: hidden ? sides.map(redactSide) : sides,
   };
 }
 

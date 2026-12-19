@@ -50,6 +50,7 @@ const matchColumns = {
   status: competitionMatch.status,
   outcome: competitionMatch.outcome,
   friendly: competitionMatch.friendly,
+  hideLiveScore: competitionMatch.hideLiveScore,
   scoreSeq: competitionMatch.scoreSeq,
   coverImageUrl: competitionMatch.coverImageUrl,
   notes: competitionMatch.notes,

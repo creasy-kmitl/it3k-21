@@ -34,9 +34,11 @@ import { edgeCache } from "../../middleware/edge-cache";
 import { validate } from "../../middleware/validation";
 import {
   bangkokDayRange,
+  isScoreHidden,
   matchesQuery,
   publicTeam,
   publicTimeline,
+  redactPublicMatch,
   selectFilterOptions,
   selectMatches,
   teamColumns,
@@ -134,6 +136,7 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb">) =>
       const [match] = await selectMatches(db, eq(competitionMatch.id, id), byStart, 1);
       if (!match) return c.json({ message: NOT_FOUND }, 404);
 
+      const hidden = isScoreHidden(match);
       const teamIds = match.sides.flatMap((side) => (side.team ? [side.team.id] : []));
       const [members, lineup, officials, referees, images, rules, subMatches, state] =
         await Promise.all([
@@ -209,10 +212,12 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb">) =>
             [asc(competitionMatch.subOrder)],
             50,
           ),
-          db
-            .select({ liveState: competitionMatch.liveState })
-            .from(competitionMatch)
-            .where(eq(competitionMatch.id, id)),
+          hidden
+            ? []
+            : db
+                .select({ liveState: competitionMatch.liveState })
+                .from(competitionMatch)
+                .where(eq(competitionMatch.id, id)),
         ]);
 
       const roles = new Map(
@@ -255,8 +260,8 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb">) =>
           referees,
           images,
           rules: rule?.markdown ?? null,
-          timeline: publicTimeline(state[0]?.liveState ?? null, athletes),
-          subMatches,
+          timeline: hidden ? [] : publicTimeline(state[0]?.liveState ?? null, athletes),
+          subMatches: hidden ? subMatches.map(redactPublicMatch) : subMatches,
         },
         200,
       );

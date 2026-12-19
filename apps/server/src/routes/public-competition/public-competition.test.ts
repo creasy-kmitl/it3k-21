@@ -411,6 +411,163 @@ describe("match page", () => {
     expect(body).toMatchObject({ rules: "# กติกากีฬา", timeline: [], subMatches: [] });
     expect((await get("/matches/nope")).res.status).toBe(404);
   });
+
+  test("redacts scores, details, ranks, outcomes, live state, timeline and sub-matches while hideLiveScore is active, then reveals them on finish", async () => {
+    const football = await divisionId("football");
+    const [kmitl, kmutt] = [await team(football.id, "kmitl"), await team(football.id, "kmutt")];
+    const ten = await athlete("u-hidden-10", football.id, kmitl, "kmitl", 10, "สมชาย");
+    const { id, sides } = await match(
+      football.id,
+      [kmitl, kmutt],
+      {
+        status: "live",
+        hideLiveScore: true,
+        outcome: "played",
+        startAt: new Date(MORNING),
+        liveState: {
+          period: 2,
+          phase: "regular",
+          decided: false,
+          clock: { running: true, elapsedMs: 90_000, startedAt: MORNING },
+          timeline: [
+            {
+              eventId: "e-hidden",
+              at: MORNING + 10_000,
+              period: 1,
+              participantId: "p-1",
+              text: "+1",
+              registrationId: ten,
+            },
+          ],
+        },
+      },
+      [
+        {
+          score: 3,
+          detail: { parts: [2, 1] },
+          resultValue: 12_340,
+          rank: 1,
+          outcome: "win",
+        },
+        {
+          score: 1,
+          detail: { parts: [1, 0] },
+          resultValue: 13_000,
+          rank: 2,
+          outcome: "loss",
+        },
+      ],
+    );
+    await match(
+      football.id,
+      [kmitl, kmutt],
+      {
+        parentMatchId: id,
+        subOrder: 1,
+        status: "finished",
+        outcome: "played",
+        liveState: { period: 1, phase: "regular", decided: true, clock: null },
+      },
+      [
+        { score: 11, detail: { parts: [11] }, resultValue: 100, rank: 1, outcome: "win" },
+        { score: 7, detail: { parts: [7] }, resultValue: 200, rank: 2, outcome: "loss" },
+      ],
+    );
+
+    const expectRedactedSides = (list: Side[]) => {
+      expect(list.map((s) => s.name)).toEqual(["สจล.", "มจธ."]);
+      for (const side of list) {
+        expect(side.score).toBeNull();
+        expect(side.detail).toBeNull();
+        expect(side.resultValue).toBeNull();
+        expect(side.rank).toBeNull();
+        expect(side.outcome).toBeNull();
+      }
+    };
+
+    // /matches redacts everything while live.
+    const listLive = await get<{ items: Match[] }>("/matches");
+    const listedMatch = defined(listLive.body.items.find((item) => item.id === id));
+    expect(listedMatch.hideLiveScore).toBe(true);
+    expect(listedMatch.outcome).toBeNull();
+    expect(listedMatch.live).toBeNull();
+    expectRedactedSides(listedMatch.sides);
+
+    // /live redacts everything while live.
+    const liveBoard = await get<{ live: Match[] }>("/live");
+    const liveMatch = defined(liveBoard.body.live.find((item) => item.id === id));
+    expect(liveMatch.hideLiveScore).toBe(true);
+    expect(liveMatch.outcome).toBeNull();
+    expect(liveMatch.live).toBeNull();
+    expectRedactedSides(liveMatch.sides);
+
+    // /matches/:id redacts sides, live, timeline, and sub-matches while live.
+    const detailLive = await get<Match & { timeline: Json[]; subMatches: Match[] }>(
+      `/matches/${id}`,
+    );
+    expect(detailLive.body.hideLiveScore).toBe(true);
+    expect(detailLive.body.outcome).toBeNull();
+    expect(detailLive.body.live).toBeNull();
+    expect(detailLive.body.timeline).toEqual([]);
+    expectRedactedSides(detailLive.body.sides);
+    expect(detailLive.body.subMatches).toHaveLength(1);
+    expect(detailLive.body.subMatches[0]?.live).toBeNull();
+    expect(detailLive.body.subMatches[0]?.outcome).toBeNull();
+    expectRedactedSides(defined(detailLive.body.subMatches[0]).sides);
+
+    // Once finished, every endpoint reveals the full score, detail, resultValue, rank, outcome, live and timeline.
+    await t.db
+      .update(competitionMatch)
+      .set({ status: "finished", finishedAt: new Date(MORNING + HOUR) })
+      .where(eq(competitionMatch.id, id));
+
+    const listDone = await get<{ items: Match[] }>("/matches");
+    const doneInList = defined(listDone.body.items.find((item) => item.id === id));
+    expect(doneInList.hideLiveScore).toBe(true);
+    expect(doneInList.outcome).toBe("played");
+    expect(doneInList.live).toEqual({
+      period: 2,
+      phase: "regular",
+      decided: false,
+      clock: { running: true, elapsedMs: 90_000, startedAt: MORNING },
+    });
+    expect(doneInList.sides[0]).toMatchObject({
+      id: defined(sides[0]).id,
+      score: 3,
+      detail: { parts: [2, 1] },
+      resultValue: 12_340,
+      rank: 1,
+      outcome: "win",
+    });
+
+    const boardDone = await get<{ recent: Match[] }>("/live");
+    const doneInRecent = defined(boardDone.body.recent.find((item) => item.id === id));
+    expect(doneInRecent.sides[0]?.score).toBe(3);
+    expect(doneInRecent.sides[1]?.score).toBe(1);
+
+    const detailDone = await get<Match & { timeline: Json[]; subMatches: Match[] }>(
+      `/matches/${id}`,
+    );
+    expect(detailDone.body.outcome).toBe("played");
+    expect(detailDone.body.sides[0]).toMatchObject({
+      score: 3,
+      detail: { parts: [2, 1] },
+      resultValue: 12_340,
+      rank: 1,
+      outcome: "win",
+    });
+    expect(detailDone.body.timeline).toEqual([
+      {
+        id: "e-hidden",
+        at: MORNING + 10_000,
+        period: 1,
+        sideId: "p-1",
+        text: "+1",
+        athlete: { name: "สมชาย", shirtNumber: 10 },
+      },
+    ]);
+    expect(detailDone.body.subMatches[0]?.sides[0]?.score).toBe(11);
+  });
 });
 
 describe("standings", () => {
