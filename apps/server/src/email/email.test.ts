@@ -412,7 +412,7 @@ describe("queue consumer", () => {
     await handleEmailBatch([msg], deps(async (email) => sent.push(email)).deps);
     expect(state.acked).toBe(true);
     expect(sent[0]).toMatchObject({
-      from: { email: "noreply@mail.creasy.club", name: "IT3Kings" },
+      from: { email: "noreply@mail.it3kings.com", name: "IT3Kings" },
       to: { email: "a@example.com", name: "เอ" },
     });
     expect(sent[0]?.html).toContain("http://web.test/tickets/x");

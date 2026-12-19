@@ -648,7 +648,7 @@ export function QrStudio({
                   id="qr-text"
                   value={text}
                   rows={3}
-                  placeholder="https://it3k.creasy.club"
+                  placeholder="https://it3kings.com"
                   onChange={(event) => setText(event.target.value)}
                 />
                 <FieldDescription>ยิ่งข้อความสั้น QR ยิ่งโปร่งและสแกนง่าย</FieldDescription>

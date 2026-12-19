@@ -59,6 +59,6 @@ Bun workspace monorepo. Everything runs on Cloudflare Workers and is provisioned
 ## Environments and deployment
 
 - Branches: `prod` is the default branch and deploys to stage `prod`. Pushes to `main` deploy `staging`, and each PR deploys a `pr-<n>` preview that is destroyed when the PR closes (`sweep-previews.yml` catches leftovers). Push work to `main`; changes reach `prod` only through a PR.
-- Hostnames (`it3k[-<stage>].creasy.club`, `it3k-api[-<stage>].creasy.club`) are assigned only in CI (`GITHUB_ACTIONS`). Local deploys stay on workers.dev.
+- Hostnames (`[<stage>.]it3kings.com`, `api[-<stage>].it3kings.com`) are assigned only in CI (`GITHUB_ACTIONS`). Local deploys stay on workers.dev. prod and staging also 301 their old `it3k….creasy.club` hostnames (`LEGACY_ZONE`) to the new ones.
 - Google OAuth: previews sign in through staging via Better Auth `oAuthProxy`. prod, staging and localhost each own a registered redirect URI, so the proxy does nothing for them. Keep dev, staging and prod on the same code path instead of gating features by stage.
 - CI refuses to deploy `staging` or `prod` if that stage has no Alchemy state, to avoid creating a duplicate D1 database. To rebuild a stage on purpose, set the repo variable `ALLOW_FRESH_STAGE` for one run.

@@ -27,7 +27,7 @@ describe("parseLinkImport", () => {
             title: "บูธ Valorant",
             destination: "https://forms.example.com/valorant",
             tags: ["booth"],
-            fallbackUrl: "https://it3k.creasy.club",
+            fallbackUrl: "https://it3kings.com",
           },
           errors: [],
         },

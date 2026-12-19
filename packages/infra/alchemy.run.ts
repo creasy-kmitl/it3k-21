@@ -8,22 +8,22 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
-import { OWNER, REPOSITORY, ZONE } from "./repo.ts";
+import { LEGACY_ZONE, OWNER, REPOSITORY, ZONE } from "./repo.ts";
 import { disabledAxiomProviders, preserveAxiomResources } from "./stacks/disabled-axiom.ts";
 
 /**
  * Public hostnames, derived from the stage so every environment gets its own
  * pair and no two stages fight over the same record.
  *
- *   prod    -> it3k.creasy.club      / it3k-api.creasy.club
- *   pr-42   -> it3k-pr-42.creasy.club / it3k-api-pr-42.creasy.club
+ *   prod    -> it3kings.com       / api.it3kings.com       / docs.it3kings.com
+ *   pr-42   -> pr-42.it3kings.com / api-pr-42.it3kings.com / docs-pr-42.it3kings.com
  *
  * Read synchronously from `ALCHEMY_STAGE` because `domain` is a plain prop,
  * not an Input. CI sets that variable instead of passing `--stage`.
  *
  * Gated on `GITHUB_ACTIONS` as well, so only CI can ever claim one of these.
  * An unset `ALCHEMY_STAGE` is too weak a guard on its own: a stray export or
- * a sourced `.env` is enough for a laptop to attach `it3k.creasy.club` to its
+ * a sourced `.env` is enough for a laptop to attach `it3kings.com` to its
  * own `live_$USER` worker. That is not hypothetical — it is how prod's
  * hostnames ended up held by `live_suwizx`, and Cloudflare refuses to move a
  * hostname from one Worker to another (`WorkerProvider.ts` raises a hard
@@ -35,17 +35,43 @@ const hostnames = (() => {
   const stage = process.env.ALCHEMY_STAGE;
   if (!stage) return undefined;
   if (stage === "prod") {
-    return { web: `it3k.${ZONE}`, api: `it3k-api.${ZONE}`, docs: `it3k-docs.${ZONE}` };
+    return { web: ZONE, api: `api.${ZONE}`, docs: `docs.${ZONE}` };
   }
   const slug = stage
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
   return {
-    web: `it3k-${slug}.${ZONE}`,
-    api: `it3k-api-${slug}.${ZONE}`,
-    docs: `it3k-docs-${slug}.${ZONE}`,
+    web: `${slug}.${ZONE}`,
+    api: `api-${slug}.${ZONE}`,
+    docs: `docs-${slug}.${ZONE}`,
   };
+})();
+
+/**
+ * Hostnames that 301 to this stage's current ones, path and query kept.
+ *
+ * Only the two long-lived stages ever had addresses worth keeping on
+ * `creasy.club`; a preview's dies with its PR. These stay attached to the same
+ * Workers that served them, so no link breaks while a stage moves over.
+ */
+const redirects = (() => {
+  switch (hostnames && process.env.ALCHEMY_STAGE) {
+    case "prod":
+      return {
+        web: [`it3k.${LEGACY_ZONE}`, `www.${ZONE}`],
+        api: [`it3k-api.${LEGACY_ZONE}`],
+        docs: [`it3k-docs.${LEGACY_ZONE}`],
+      };
+    case "staging":
+      return {
+        web: [`it3k-staging.${LEGACY_ZONE}`],
+        api: [`it3k-api-staging.${LEGACY_ZONE}`],
+        docs: [`it3k-docs-staging.${LEGACY_ZONE}`],
+      };
+    default:
+      return { web: [], api: [], docs: [] };
+  }
 })();
 
 /**
@@ -62,11 +88,11 @@ const hostnames = (() => {
  * plugin a no-op. Local development can omit the proxy secret and disable
  * the plugin entirely. Three URIs to register, once:
  *
- *   https://it3k-api.creasy.club/api/auth/callback/google
- *   https://it3k-api-staging.creasy.club/api/auth/callback/google
+ *   https://api.it3kings.com/api/auth/callback/google
+ *   https://api-staging.it3kings.com/api/auth/callback/google
  *   http://localhost:3000/api/auth/callback/google
  */
-const AUTH_RELAY_URL = `https://it3k-api-staging.${ZONE}`;
+const AUTH_RELAY_URL = `https://api-staging.${ZONE}`;
 const isPreviewStage = process.env.ALCHEMY_STAGE?.startsWith("pr-") ?? false;
 const isAuthRelay = process.env.ALCHEMY_STAGE === "staging";
 
@@ -80,12 +106,12 @@ export const uploads = Cloudflare.R2.Bucket("uploads", {
 });
 
 /**
- * Every stage sends from the same address. `mail.creasy.club` is onboarded to
+ * Every stage sends from the same address. `mail.it3kings.com` is onboarded to
  * Email Sending once for the whole account (`wrangler email sending enable
- * mail.creasy.club`), not per stage, so no stage can tear it down on destroy.
+ * mail.it3kings.com`), not per stage, so no stage can tear it down on destroy.
  * Kept in sync with `EMAIL_FROM` in apps/server/src/email/mailer.ts.
  */
-export const EMAIL_FROM = "noreply@mail.creasy.club";
+export const EMAIL_FROM = "noreply@mail.it3kings.com";
 
 /**
  * Under `alchemy dev` the binding is simulated: `send()` writes each message
@@ -241,9 +267,7 @@ export const server = Cloudflare.Worker("server", {
     // Only the relay redirects a browser back to a preview, so only the relay
     // trusts those hostnames. Every other stage keeps the narrow list it has
     // today. Better Auth accepts the wildcard here that Google refuses.
-    AUTH_PREVIEW_ORIGINS: isAuthRelay
-      ? `https://it3k-pr-*.${ZONE},https://it3k-api-pr-*.${ZONE}`
-      : "",
+    AUTH_PREVIEW_ORIGINS: isAuthRelay ? `https://pr-*.${ZONE},https://api-pr-*.${ZONE}` : "",
     ...observabilityBindings,
   },
   dev: {
@@ -254,7 +278,7 @@ export const server = Cloudflare.Worker("server", {
   // custom domains" and leaves whatever is attached in place, while `null`
   // explicitly detaches. Without it a stage that once held a hostname keeps
   // it forever — which is how `live_suwizx` is still squatting on prod's.
-  domain: hostnames?.api ?? null,
+  domain: hostnames ? { name: hostnames.api, redirects: redirects.api } : null,
   // A stage with a hostname is served there and only there: its workers.dev
   // URL (and every per-version preview URL) would be a second way in that
   // skips whatever the zone enforces. `url` resolves to the custom domain,
@@ -310,7 +334,7 @@ export default Alchemy.Stack(
       dev: {
         port: 3001,
       },
-      domain: hostnames?.web ?? null,
+      domain: hostnames ? { name: hostnames.web, redirects: redirects.web } : null,
       // See `workersDev` on the server worker.
       workersDev: !hostnames,
     });
@@ -329,7 +353,7 @@ export default Alchemy.Stack(
         // 3002 is where a second `alchemy dev` lands; 3003 is the email preview.
         port: 3004,
       },
-      domain: hostnames?.docs ?? null,
+      domain: hostnames ? { name: hostnames.docs, redirects: redirects.docs } : null,
       // See `workersDev` on the server worker.
       workersDev: !hostnames,
     });
