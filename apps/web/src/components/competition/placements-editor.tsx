@@ -4,7 +4,7 @@ import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, RotateCcw, Save, Users2 } from "lucide-react";
+import { Info, RotateCcw, Save, Sparkles, Users2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -18,9 +18,14 @@ import type { Team } from "@/lib/competition-teams";
 import { toastError } from "@/lib/errors";
 import { PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 
+import {
+  type PlacementDraft,
+  type PlacementRank,
+  suggestPlacements,
+} from "./placement-suggestions";
+
 export const PLACEMENT_RANKS = [1, 2, 3, 4] as const;
-export type PlacementRank = (typeof PLACEMENT_RANKS)[number];
-export type PlacementDraft = Record<string, PlacementRank | null>;
+export type { PlacementDraft, PlacementRank };
 
 type PlaceChoice = 0 | PlacementRank;
 
@@ -165,11 +170,36 @@ function PlacementsForm({
   const queryClient = useQueryClient();
   const initialDraft = toPlacementDraft(initialItems);
   const [draft, setDraft] = useState<PlacementDraft>(() => initialDraft);
+  const [suggestedSource, setSuggestedSource] = useState<string | null>(null);
 
   const teamIds = teams.map((team) => team.id);
   const payload = toPlacementPayload(draft, teamIds);
   const initialPayload = toPlacementPayload(initialDraft, teamIds);
   const unchanged = isSamePayload(payload, initialPayload);
+
+  const suggest = useMutation({
+    mutationFn: async () => {
+      const [matches, standings] = await Promise.all([
+        apis.competitionMatches.list({ divisionId }),
+        apis.publicCompetition.standings(divisionId),
+      ]);
+      return suggestPlacements({
+        matches: matches.items,
+        standings: standings.divisions.find((division) => division.id === divisionId),
+        teamIds,
+      });
+    },
+    onSuccess: (result) => {
+      if (!result) {
+        toast.info("ยังไม่มีผลแมตช์ที่จบพอสำหรับแนะนำอันดับ");
+        return;
+      }
+      setDraft(result.draft);
+      setSuggestedSource(result.sourceLabel);
+      toast.success(`ดึงอันดับแนะนำแล้ว (${result.sourceLabel})`);
+    },
+    onError: (error) => toastError(error, "ดึงอันดับแนะนำไม่สำเร็จ"),
+  });
 
   const save = useMutation({
     mutationFn: () => apis.competitionMatches.savePlacements({ divisionId, places: payload }),
@@ -209,21 +239,43 @@ function PlacementsForm({
         </p>
       )}
 
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="tabular-nums">เลือกอันดับแล้ว {payload.length} ทีม</span>
-        {payload.length > 0 && (
-          <Button
+        <div className="flex flex-wrap items-center gap-1">
+          <LoadingButton
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
+            icon={Sparkles}
+            loading={suggest.isPending}
             disabled={save.isPending}
-            onClick={() => setDraft({})}
+            onClick={() => suggest.mutate()}
           >
-            <RotateCcw aria-hidden />
-            ล้างอันดับทั้งหมด
-          </Button>
-        )}
+            ดึงอันดับแนะนำจากผลแข่ง
+          </LoadingButton>
+          {payload.length > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={save.isPending || suggest.isPending}
+              onClick={() => {
+                setDraft({});
+                setSuggestedSource(null);
+              }}
+            >
+              <RotateCcw aria-hidden />
+              ล้างอันดับทั้งหมด
+            </Button>
+          )}
+        </div>
       </div>
+
+      {suggestedSource && (
+        <p role="status" className="text-xs text-muted-foreground">
+          ดึงอันดับแนะนำ{suggestedSource} ตรวจสอบความถูกต้องแล้วกดบันทึก
+        </p>
+      )}
 
       <ul className="flex flex-col divide-y rounded-2xl border" aria-label="รายชื่อทีมในประเภทนี้">
         {teams.map((team) => {

@@ -2,11 +2,16 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 
+import { listItem as makeMatch, side as makeSide } from "@/components/competition/match-test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
-import type { CompetitionMatchesApi } from "@/lib/competition-matches";
+import type { CompetitionMatchesApi, MatchListItem } from "@/lib/competition-matches";
 import type { CompetitionTeamsApi, Team } from "@/lib/competition-teams";
 import { ApiError } from "@/lib/leadership";
-import { PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
+import {
+  PUBLIC_COMPETITION_KEY,
+  type PublicCompetitionApi,
+  type StandingsDivision,
+} from "@/lib/public-competition";
 import { fakeApis, loudFake, renderWithQuery } from "@/test/query";
 
 import {
@@ -48,12 +53,16 @@ function setup(
   options: {
     teams?: Team[];
     initialPlaces?: { teamId: string; place: number }[];
+    matches?: MatchListItem[];
+    standings?: StandingsDivision[];
     savePlacements?: CompetitionMatchesApi["savePlacements"];
     props?: Partial<PlacementsEditorProps>;
   } = {},
 ) {
   const listTeams = mock(async () => ({ items: options.teams ?? TEAMS, canManage: true }));
   const getPlacements = mock(async () => ({ items: options.initialPlaces ?? [] }));
+  const listMatches = mock(async () => ({ items: options.matches ?? [], canManage: true }));
+  const getStandings = mock(async () => ({ divisions: options.standings ?? [] }));
   const savePlacements = mock(
     options.savePlacements ?? (async ({ places }) => ({ items: places })),
   );
@@ -67,8 +76,12 @@ function setup(
           list: listTeams as unknown as CompetitionTeamsApi["list"],
         }),
         competitionMatches: loudFake<CompetitionMatchesApi>("competitionMatches", {
+          list: listMatches as unknown as CompetitionMatchesApi["list"],
           placements: getPlacements,
           savePlacements,
+        }),
+        publicCompetition: loudFake<PublicCompetitionApi>("publicCompetition", {
+          standings: getStandings as unknown as PublicCompetitionApi["standings"],
         }),
       })}
     >
@@ -82,7 +95,16 @@ function setup(
     </ApiProvider>,
   );
 
-  return { view, listTeams, getPlacements, savePlacements, onSaved, onCancel };
+  return {
+    view,
+    listTeams,
+    getPlacements,
+    listMatches,
+    getStandings,
+    savePlacements,
+    onSaved,
+    onCancel,
+  };
 }
 
 describe("PlacementsEditor", () => {
@@ -221,5 +243,55 @@ describe("PlacementsEditor", () => {
     const empty = setup({ teams: [] });
     expect(await empty.view.findByText("ยังไม่มีทีมแข่งในประเภทนี้")).toBeTruthy();
     expect(empty.view.queryByRole("button", { name: "บันทึกอันดับ" })).toBeNull();
+  });
+
+  test("prefills placements from finished results on demand without auto-saving", async () => {
+    const successToast = spyOn(toast, "success").mockImplementation(() => "");
+    restores.push(() => successToast.mockRestore());
+
+    const finalMatch = makeMatch({
+      id: "m-final",
+      divisionId: "d-football",
+      stageName: "ชิงชนะเลิศ",
+      status: "finished",
+      outcome: "played",
+      participants: [
+        makeSide({ id: "s1", slot: 1, teamId: "t-kmitl", score: 2, outcome: "win", rank: 1 }),
+        makeSide({ id: "s2", slot: 2, teamId: "t-kmutt", score: 1, outcome: "loss", rank: 2 }),
+      ],
+    });
+    const { view, listMatches, getStandings, savePlacements } = setup({ matches: [finalMatch] });
+
+    const suggestBtn = await view.findByRole("button", { name: "ดึงอันดับแนะนำจากผลแข่ง" });
+    expect(listMatches).not.toHaveBeenCalled();
+    expect(getStandings).not.toHaveBeenCalled();
+
+    fireEvent.click(suggestBtn);
+
+    expect(await view.findByText(/ดึงอันดับแนะนำจากนัดชิงชนะเลิศ/)).toBeTruthy();
+    expect(listMatches).toHaveBeenCalledWith({ divisionId: "d-football" });
+    expect(getStandings).toHaveBeenCalledWith("d-football");
+    expect(savePlacements).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole("button", { name: "บันทึกอันดับ" }));
+    await waitFor(() => expect(savePlacements).toHaveBeenCalledTimes(1));
+    expect(savePlacements.mock.calls[0]?.[0]).toEqual({
+      divisionId: "d-football",
+      places: [
+        { teamId: "t-kmitl", place: 1 },
+        { teamId: "t-kmutt", place: 2 },
+      ],
+    });
+  });
+
+  test("informs staff when no finished results can suggest placements", async () => {
+    const infoToast = spyOn(toast, "info").mockImplementation(() => "");
+    restores.push(() => infoToast.mockRestore());
+
+    const { view } = setup({ matches: [], standings: [] });
+    fireEvent.click(await view.findByRole("button", { name: "ดึงอันดับแนะนำจากผลแข่ง" }));
+
+    await waitFor(() => expect(infoToast).toHaveBeenCalledTimes(1));
+    expect(infoToast.mock.calls[0]?.[0]).toBe("ยังไม่มีผลแมตช์ที่จบพอสำหรับแนะนำอันดับ");
   });
 });
