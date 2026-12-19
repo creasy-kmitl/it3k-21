@@ -93,6 +93,25 @@ describe("live page", () => {
     expect(tvPages(items).map((page) => page.length)).toEqual([TV_PAGE_SIZE, TV_PAGE_SIZE, 1]);
     expect(tvPages([])).toEqual([]);
   });
+
+  test("hidden-score live matches show the post-match notice on web and TV", async () => {
+    const hiddenLive = publicMatch({
+      id: "m-hidden",
+      status: "live",
+      hideLiveScore: true,
+      live: null,
+      division: { id: "d-1", code: "football", name: "ฟุตบอลชาย" },
+    });
+
+    await setup({ now: Date.now(), live: [hiddenLive], upcoming: [], recent: [] }, false);
+    expect(await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeTruthy();
+    expect(screen.getByText("สจล. พบ มจธ.")).toBeTruthy();
+    cleanup();
+
+    await setup({ now: Date.now(), live: [hiddenLive], upcoming: [], recent: [] }, true);
+    expect(await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeTruthy();
+    expect(screen.getByText("สจล. พบ มจธ.")).toBeTruthy();
+  });
 });
 
 describe("/live route redirect", () => {

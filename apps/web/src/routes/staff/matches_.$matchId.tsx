@@ -163,6 +163,7 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
           venueId: current.venueId,
           court: current.court,
           friendly: current.friendly,
+          hideLiveScore: current.hideLiveScore,
           scoringConfig,
           notes: null,
           participants,
@@ -211,6 +212,7 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
             <p className="text-sm text-muted-foreground">
               {match.sportName} · {match.divisionName}
               {match.friendly && " · กระชับมิตร"}
+              {match.hideLiveScore && " · ประกาศผลหลังจบ"}
             </p>
             <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
               <Swords className="size-5 shrink-0 text-primary" aria-hidden />

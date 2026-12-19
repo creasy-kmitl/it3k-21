@@ -12,14 +12,25 @@ import { detail, setup } from "./match-test-fixtures";
 
 afterEach(cleanup);
 
-function renderForm(loadSetup: () => Promise<ReturnType<typeof setup>> = async () => setup()) {
+function renderForm(
+  loadSetup: () => Promise<ReturnType<typeof setup>> = async () => setup(),
+  initial: ReturnType<typeof detail> | null = null,
+) {
   const create = mock(async (input: MatchInput) => ({
     match: detail({ id: "m-final", divisionId: input.divisionId }),
+  }));
+  const update = mock(async (_id: string, input: MatchInput & { version: number }) => ({
+    match: detail({
+      id: initial?.id ?? "m-1",
+      divisionId: input.divisionId,
+      hideLiveScore: input.hideLiveScore,
+    }),
   }));
   const apis = fakeApis({
     competitionMatches: loudFake<CompetitionMatchesApi>("competitionMatches", {
       setup: loadSetup,
       create: create as unknown as CompetitionMatchesApi["create"],
+      update: update as unknown as CompetitionMatchesApi["update"],
     }),
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -37,7 +48,7 @@ function renderForm(loadSetup: () => Promise<ReturnType<typeof setup>> = async (
             },
           ]}
           venues={[]}
-          initial={null}
+          initial={initial}
           divisionId="d-football"
           onClose={() => {}}
           onSaved={() => {}}
@@ -45,7 +56,7 @@ function renderForm(loadSetup: () => Promise<ReturnType<typeof setup>> = async (
       </ApiProvider>
     </QueryClientProvider>,
   );
-  return { create };
+  return { create, update };
 }
 
 describe("MatchForm knockout sides", () => {
@@ -122,5 +133,44 @@ describe("MatchForm while its setup loads", () => {
     finish();
     await waitFor(() => expect(save.disabled).toBe(false));
     expect(screen.getByRole("combobox", { name: "ทีมฝั่ง 1" }).textContent).not.toContain("กำลังโหลด…");
+  });
+});
+
+describe("MatchForm hideLiveScore option", () => {
+  test("toggles hideLiveScore when creating a match and preserves it in edit mode", async () => {
+    const { create } = renderForm();
+    const save = screen.getByRole("button", { name: "บันทึก" }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+
+    const toggle = screen.getByRole("checkbox", {
+      name: "ซ่อนคะแนนระหว่างแข่ง (ประกาศผลหลังจบ)",
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "ชื่อชั่วคราวฝั่ง 1" }), {
+      target: { value: "ทีม A" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "ชื่อชั่วคราวฝั่ง 2" }), {
+      target: { value: "ทีม B" },
+    });
+    fireEvent.click(save);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0].hideLiveScore).toBe(true);
+
+    cleanup();
+
+    const { update } = renderForm(undefined, detail({ hideLiveScore: true }));
+    const editSave = screen.getByRole("button", { name: "บันทึก" }) as HTMLButtonElement;
+    await waitFor(() => expect(editSave.disabled).toBe(false));
+    const editToggle = screen.getByRole("checkbox", {
+      name: "ซ่อนคะแนนระหว่างแข่ง (ประกาศผลหลังจบ)",
+    });
+    expect(editToggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(editToggle);
+    fireEvent.click(editSave);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0]?.[1].hideLiveScore).toBe(false);
   });
 });

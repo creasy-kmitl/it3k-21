@@ -1,17 +1,25 @@
 import { cn } from "@it3k/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { MapPin } from "lucide-react";
+import { EyeOff, MapPin } from "lucide-react";
 
 import { MatchStatusBadge } from "@/components/competition/match-status-badge";
 import { ScoreDisplay } from "@/components/competition/score-display";
 import type { PublicMatch } from "@/lib/public-competition";
 
-import { periodLabel, placeLabel, roundLabel, scoreSides, timeLabel } from "./match-format";
+import {
+  periodLabel,
+  placeLabel,
+  roundLabel,
+  scoreSides,
+  sidesLabel,
+  timeLabel,
+} from "./match-format";
 
 /** One match in a list: when, what, where, and the score so far. Opens the match page. */
 export function MatchCard({ match, className }: { match: PublicMatch; className?: string }) {
   const place = placeLabel(match);
-  const period = match.status === "live" ? periodLabel(match) : null;
+  const hidden = match.hideLiveScore && match.status !== "finished";
+  const period = !hidden && match.status === "live" ? periodLabel(match) : null;
   return (
     <Link
       to="/matches/$matchId"
@@ -33,7 +41,21 @@ export function MatchCard({ match, className }: { match: PublicMatch; className?
           {period && <span className="text-xs text-muted-foreground">{period}</span>}
         </div>
       </div>
-      <ScoreDisplay sides={scoreSides(match.sides)} scoring={match.scoring} status={match.status} />
+      {hidden ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">{sidesLabel(match.sides)}</p>
+          <p className="flex items-center gap-1.5 rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+            <EyeOff className="size-3.5 shrink-0" aria-hidden />
+            ประกาศผลการแข่งขันหลังจบการแข่งขัน
+          </p>
+        </div>
+      ) : (
+        <ScoreDisplay
+          sides={scoreSides(match.sides)}
+          scoring={match.scoring}
+          status={match.status}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="font-medium tabular-nums text-foreground">{timeLabel(match.startAt)}</span>
         {place && (

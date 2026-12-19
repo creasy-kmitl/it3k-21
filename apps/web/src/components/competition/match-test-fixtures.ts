@@ -50,6 +50,7 @@ export function listItem(overrides: Partial<MatchListItem> = {}): MatchListItem 
     status: "scheduled",
     outcome: null,
     friendly: false,
+    hideLiveScore: false,
     scoreSeq: 0,
     coverImageUrl: null,
     notes: null,

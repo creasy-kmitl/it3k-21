@@ -21,6 +21,7 @@ import {
   CalendarClock,
   CornerDownRight,
   Crown,
+  EyeOff,
   GitMerge,
   Hash,
   PenLine,
@@ -158,6 +159,7 @@ export function MatchForm({
   const [venueId, setVenueId] = useState<string | null>(initial?.venueId ?? null);
   const [court, setCourt] = useState(initial?.court ?? "");
   const [friendly, setFriendly] = useState<boolean | null>(initial?.friendly ?? null);
+  const [hideLiveScore, setHideLiveScore] = useState(initial?.hideLiveScore ?? false);
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [scoringOverride, setScoringOverride] = useState<boolean>(
     initial?.scoringConfig != null || Boolean(parentMatch),
@@ -254,6 +256,7 @@ export function MatchForm({
       venueId,
       court: court.trim() === "" ? null : court,
       friendly: shownFriendly,
+      hideLiveScore,
       scoringConfig: scoringOverride ? effectiveScoring : null,
       notes: notes.trim() === "" ? null : notes,
       participants: sides.map((side) => ({
@@ -564,6 +567,16 @@ export function MatchForm({
         {issues.scoringConfig && <p className="text-sm text-destructive">{issues.scoringConfig}</p>}
       </div>
 
+      <Field orientation="horizontal">
+        <Checkbox
+          id="match-hide-live-score"
+          checked={hideLiveScore}
+          onCheckedChange={(checked) => setHideLiveScore(checked)}
+        />
+        <FormLabel htmlFor="match-hide-live-score" icon={EyeOff} className="font-normal">
+          ซ่อนคะแนนระหว่างแข่ง (ประกาศผลหลังจบ)
+        </FormLabel>
+      </Field>
       <TextAreaField
         id="match-notes"
         label="หมายเหตุ"

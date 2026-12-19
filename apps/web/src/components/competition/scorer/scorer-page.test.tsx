@@ -57,6 +57,7 @@ function boardFor(
       matchNo: 3,
       court: "สนาม 1",
       friendly: false,
+      hideLiveScore: false,
       parentMatchId: null,
       startAt: null,
       startedAt: 1,
@@ -367,6 +368,22 @@ describe("ScorerPage", () => {
     expect(screen.getByRole("alert").textContent).toContain("อันดับซ้ำในเกมที่ 1: อันดับ 1");
   });
 
+  test("shows private-score notice while hideLiveScore is active and hides it once finished", async () => {
+    const { server } = await setup(boardFor(preset("basketball-5x5-male"), { hideLiveScore: true }));
+    expect(screen.getByText("โหมดประกาศผลหลังจบ (ผู้ชมยังไม่เห็นคะแนน)")).toBeTruthy();
+
+    const home = screen.getByRole("region", { name: "สจล." });
+    fireEvent.click(within(home).getByRole("button", { name: "+2" }));
+    expect(scoreOf("สจล.")).toBe("2");
+    await waitFor(() => expect(server.board.events).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "ผลพิเศษ" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "จบแมตช์" }));
+    fireEvent.click(await screen.findByRole("button", { name: "จบตามคะแนนตอนนี้" }));
+    await waitFor(() =>
+      expect(screen.queryByText("โหมดประกาศผลหลังจบ (ผู้ชมยังไม่เห็นคะแนน)")).toBeNull(),
+    );
+  });
   test("an account without scoring rights sees why", async () => {
     const { api } = fakeServer({ ...boardFor(preset("football")), canScore: false });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
