@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { useApis } from "@/lib/api-context";
 import type { Scoreboard } from "@/lib/competition-scores";
+import { LIVE_HEARTBEAT_MS, useLiveSocket } from "@/lib/live-socket";
 import { type QueueStatus, ScoreQueue } from "@/lib/offline-queue";
 
 type Queued = {
@@ -63,14 +64,39 @@ export function useScorer(matchId: string) {
   const { competitionScores: api } = useApis();
   const queryClient = useQueryClient();
   const key = scoreboardKey(matchId);
+  const cached = queryClient.getQueryData<Scoreboard>(key);
+  const queueRef = useRef<ScoreQueue<Scoreboard> | null>(null);
+  const versionRef = useRef(0);
+  versionRef.current = cached?.match.version ?? 0;
+
+  const { connected } = useLiveSocket({
+    target: { room: "match", matchId },
+    enabled: cached?.match.status === "live",
+    onMessage: (message) => {
+      if (message.type !== "match" || message.matchId !== matchId) return;
+      if (message.match !== null && message.version <= versionRef.current) return;
+      if (queueRef.current?.status().sending) return;
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+    onReconnect: () => {
+      if (queueRef.current?.status().sending) return;
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+
   const board = useQuery({
     queryKey: key,
     queryFn: () => api.get(matchId),
     // Another scorer may be keeping the same match.
-    refetchInterval: (query) => (query.state.data?.match.status === "live" ? 10_000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.match.status === "live"
+        ? connected
+          ? LIVE_HEARTBEAT_MS
+          : 10_000
+        : false,
   });
+  versionRef.current = board.data?.match.version ?? versionRef.current;
   const [queued, setQueued] = useState<Queued>(EMPTY_QUEUE);
-  const queueRef = useRef<ScoreQueue<Scoreboard> | null>(null);
 
   useEffect(() => {
     const queue: ScoreQueue<Scoreboard> = new ScoreQueue<Scoreboard>(

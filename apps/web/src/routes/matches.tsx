@@ -23,7 +23,7 @@ import {
 } from "@/lib/public-competition";
 import { isRefreshing } from "@/lib/query-state";
 
-import { LIVE_POLL_MS } from "./live";
+import { useLiveBoard } from "./live";
 
 const id = z.string().trim().min(1).max(100).optional().catch(undefined);
 
@@ -109,12 +109,7 @@ export function MatchesView({
   const { publicCompetition: api } = useApis();
   const showLive = !hasActiveFilters(filters);
 
-  const liveBoard = useQuery({
-    queryKey: [...PUBLIC_COMPETITION_KEY, "live"],
-    queryFn: () => api.live(),
-    enabled: showLive,
-    refetchInterval: LIVE_POLL_MS,
-  });
+  const liveBoard = useLiveBoard({ enabled: showLive });
   const options = useQuery({
     queryKey: [...PUBLIC_COMPETITION_KEY, "filters"],
     queryFn: () => api.filters(),
