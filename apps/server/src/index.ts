@@ -44,8 +44,11 @@ import { createEmailRoutes } from "./routes/emails";
 import { createInvitationRoutes } from "./routes/invitations";
 import { createQueueMailer, type MailDeps } from "./email/mailer";
 import { handleEmailBatch, type JobMessage } from "./email/consumer";
+import { createLiveBroadcaster, type LiveHubDeps } from "./competition/live-broadcast";
 import type { EmailJob } from "@it3k/email/jobs";
 import { createLogger } from "evlog";
+
+export { LiveScoreHub } from "./competition/live-hub";
 
 initLogger({
   // Stages share a dataset per tier, so the stage name is what separates
@@ -103,6 +106,7 @@ const deps: RouteDeps = {
 };
 
 const mailDeps: MailDeps = { mailer: createQueueMailer(env.EMAIL_QUEUE) };
+const liveDeps: LiveHubDeps = { live: createLiveBroadcaster(env.LIVE_HUB) };
 /** Where links in emails point, and where uploaded images in them are served from. */
 const emailContext = { webOrigin: env.CORS_ORIGIN, apiOrigin: new URL(env.BETTER_AUTH_URL).origin };
 
@@ -151,13 +155,13 @@ app.route("/api/tickets", createTicketRoutes({ ...deps, ...mailDeps }));
 app.route("/api/emails", createEmailRoutes({ ...deps, ...mailDeps, emailContext }));
 app.route("/api/competition/divisions", createCompetitionDivisionRoutes(deps));
 app.route("/api/competition/teams", createCompetitionTeamRoutes(deps));
-app.route("/api/competition/matches", createCompetitionMatchRoutes(deps));
-app.route("/api/competition/scores", createCompetitionScoreRoutes(deps));
+app.route("/api/competition/matches", createCompetitionMatchRoutes({ ...deps, ...liveDeps }));
+app.route("/api/competition/scores", createCompetitionScoreRoutes({ ...deps, ...liveDeps }));
 app.route("/api/competition/checkins", createCompetitionCheckinRoutes(deps));
 // Public: link previews (Open Graph) for event pages, fetched signed out.
 app.route("/api/public/events", createPublicEventRoutes(deps));
 // Public: matches, the live board, standings and medals.
-app.route("/api/public/competition", createPublicCompetitionRoutes(deps));
+app.route("/api/public/competition", createPublicCompetitionRoutes({ ...deps, ...liveDeps }));
 
 // The Discord bots, signed in with a token an admin issued (/api/bot-tokens) instead of a session.
 app.route(

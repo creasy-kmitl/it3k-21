@@ -910,3 +910,98 @@ describe("group standings auto-advance and sport rules", () => {
     ]);
   });
 });
+
+describe("live broadcasts", () => {
+  test("events, void, pause, and finish trigger publishMatch with the updated version", async () => {
+    const published: { matchId: string; version: number }[] = [];
+    app = createCompetitionScoreRoutes({
+      ...t.deps,
+      live: {
+        async publishLive() {},
+        async publishMatch(_db, matchId, version) {
+          published.push({ matchId, version });
+        },
+      },
+    });
+
+    const { match, sides } = await seedMatch(t, "basketball-5x5-male");
+    const home = defined(sides[0]).id;
+    const tap = goal(home, 2);
+
+    const scored = board(
+      (await send("tech", "POST", `/${match.id}/events`, { events: [tap] })).body,
+    );
+    const voided = board(
+      (await send("tech", "POST", `/${match.id}/events/${tap.id}/void`, {})).body,
+    );
+    const paused = board(
+      (
+        await send("tech", "POST", `/${match.id}/pause`, {
+          paused: true,
+          version: voided.match.version,
+        })
+      ).body,
+    );
+    const finished = board(
+      (
+        await send("tech", "POST", `/${match.id}/finish`, {
+          force: true,
+          version: paused.match.version,
+        })
+      ).body,
+    );
+
+    expect(published).toEqual([
+      { matchId: match.id, version: scored.match.version },
+      { matchId: match.id, version: voided.match.version },
+      { matchId: match.id, version: paused.match.version },
+      { matchId: match.id, version: finished.match.version },
+    ]);
+  });
+
+  test("sub-match result publishes both the sub-match and its updated parent series", async () => {
+    const published: { matchId: string; version: number }[] = [];
+    app = createCompetitionScoreRoutes({
+      ...t.deps,
+      live: {
+        async publishLive() {},
+        async publishMatch(_db, matchId, version) {
+          published.push({ matchId, version });
+        },
+      },
+    });
+
+    const { match: parent, sides, divisionId } = await seedMatch(t, "table-tennis-doubles-male");
+    await t.db
+      .update(competitionMatch)
+      .set({
+        scoringConfig: { engine: "series", gamesToWin: 3, gameLabel: "คู่", fromSubMatches: true },
+      })
+      .where(eq(competitionMatch.id, parent.id));
+    const [sub] = await t.db
+      .insert(competitionMatch)
+      .values({ divisionId, stageName: "รอบชิง", parentMatchId: parent.id, subOrder: 1 })
+      .returning();
+    const subSides = await t.db
+      .insert(competitionMatchParticipant)
+      .values(
+        sides.map((side) => ({ matchId: defined(sub).id, teamId: side.teamId, slot: side.slot })),
+      )
+      .returning();
+    const [subHome, subAway] = subSides.map((s) => s.id);
+
+    const res = await send("tech", "POST", `/${defined(sub).id}/result`, {
+      outcome: "played",
+      ranks: [
+        { participantId: subHome, rank: 2, outcome: "loss" },
+        { participantId: subAway, rank: 1, outcome: "win" },
+      ],
+      version: defined(sub).version,
+    });
+    expect(res.res.status).toBe(200);
+    expect(published).toEqual([
+      { matchId: defined(sub).id, version: defined(sub).version + 1 },
+      { matchId: parent.id, version: parent.version + 1 },
+    ]);
+  });
+});

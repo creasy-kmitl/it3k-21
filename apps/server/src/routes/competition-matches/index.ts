@@ -33,6 +33,7 @@ import { z } from "zod";
 
 import { matchAsRead } from "../../competition/access";
 import { logCompetitionChange } from "../../competition/audit";
+import { type LiveHubDeps, scheduleBroadcast } from "../../competition/live-broadcast";
 import {
   type CurrentUserEnv,
   type RouteDeps,
@@ -239,7 +240,7 @@ async function detailOrThrow(db: Database, id: string) {
   return match;
 }
 
-export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
+export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
   new Hono<CurrentUserEnv>()
     .use(requireJsonPosts)
     .use(requireUser(deps))
@@ -425,7 +426,12 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
         }
         return c.json({ message: staleOr(error) }, 409);
       }
-      return c.json({ match: await detailOrThrow(db, id) }, 201);
+      const created = await detailOrThrow(db, id);
+      if (deps.live) {
+        const live = deps.live;
+        await scheduleBroadcast(c, () => live.publishLive(db));
+      }
+      return c.json({ match: created }, 201);
     })
 
     // Builds a single-elimination bracket, a 4-team double-elimination bracket,
@@ -829,7 +835,12 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
         } catch (error) {
           return c.json({ message: staleOr(error) }, 409);
         }
-        return c.json({ match: await detailOrThrow(db, id) }, 200);
+        const updated = await detailOrThrow(db, id);
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishMatch(db, id, updated.version));
+        }
+        return c.json({ match: updated }, 200);
       },
     )
 
@@ -856,6 +867,10 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
           ]);
         } catch (error) {
           return c.json({ message: staleOr(error) }, 409);
+        }
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishMatch(db, id, 0));
         }
         return c.json({ ok: true }, 200);
       },
@@ -888,7 +903,12 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
         } catch (error) {
           return c.json({ message: staleOr(error) }, 409);
         }
-        return c.json({ match: await detailOrThrow(db, id) }, 200);
+        const updated = await detailOrThrow(db, id);
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishMatch(db, id, updated.version));
+        }
+        return c.json({ match: updated }, 200);
       },
     )
 
@@ -951,7 +971,12 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
         } catch (error) {
           return c.json({ message: staleOr(error) }, 409);
         }
-        return c.json({ match: await detailOrThrow(db, id) }, 200);
+        const updated = await detailOrThrow(db, id);
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishMatch(db, id, updated.version));
+        }
+        return c.json({ match: updated }, 200);
       },
     )
 
@@ -980,7 +1005,12 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
         } catch (error) {
           return c.json({ message: staleOr(error) }, 409);
         }
-        return c.json({ match: await detailOrThrow(db, id) }, 201);
+        const created = await detailOrThrow(db, id);
+      if (deps.live) {
+        const live = deps.live;
+        await scheduleBroadcast(c, () => live.publishLive(db));
+      }
+      return c.json({ match: created }, 201);
       },
     )
 
@@ -1083,7 +1113,12 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
           if (constraintError(error) === "unique") return c.json({ message: COVER_TAKEN }, 409);
           return c.json({ message: staleOr(error) }, 409);
         }
-        return c.json({ match: await detailOrThrow(db, id) }, 201);
+        const created = await detailOrThrow(db, id);
+      if (deps.live) {
+        const live = deps.live;
+        await scheduleBroadcast(c, () => live.publishLive(db));
+      }
+      return c.json({ match: created }, 201);
       },
     )
 

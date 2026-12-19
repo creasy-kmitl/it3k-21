@@ -1301,3 +1301,56 @@ describe("whiteboard bracket slots", () => {
     expect(started.body.message).toBe("แมตช์เริ่มแล้ว เปลี่ยนผู้แข่งหรือลบไม่ได้");
   });
 });
+
+describe("live broadcasts", () => {
+  test("create, update, status change, and delete trigger live broadcasts", async () => {
+    const events: string[] = [];
+    app = createCompetitionMatchRoutes({
+      ...t.deps,
+      live: {
+        async publishLive() {
+          events.push("live");
+        },
+        async publishMatch(_db, matchId, version) {
+          events.push(`match:${matchId}:v${version}`);
+        },
+      },
+    });
+
+    const divisionId = await t.divisionId("football");
+    const [a, b] = await t.db
+      .insert(competitionTeam)
+      .values([
+        { divisionId, institution: "kmitl", seq: 1 },
+        { divisionId, institution: "kmutt", seq: 1 },
+      ])
+      .returning();
+    const sides = [
+      { teamId: defined(a).id, label: null },
+      { teamId: defined(b).id, label: null },
+    ];
+
+    const created = await send("tech", "POST", "/", matchBody(divisionId, sides));
+    expect(created.res.status).toBe(201);
+    const id = (created.body.match as { id: string; version: number }).id;
+
+    const updated = await send(
+      "tech",
+      "PUT",
+      `/${id}`,
+      matchBody(divisionId, sides, { version: 1, stageName: "รอบรอง" }),
+    );
+    expect(updated.res.status).toBe(200);
+
+    const statusChanged = await send("tech", "POST", `/${id}/status`, {
+      status: "checkin",
+      version: 2,
+    });
+    expect(statusChanged.res.status).toBe(200);
+
+    const deleted = await send("tech", "DELETE", `/${id}?version=3`);
+    expect(deleted.res.status).toBe(200);
+
+    expect(events).toEqual(["live", `match:${id}:v2`, `match:${id}:v3`, `match:${id}:v0`]);
+  });
+});

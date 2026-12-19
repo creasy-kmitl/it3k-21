@@ -782,3 +782,54 @@ describe("medals", () => {
     ]);
   });
 });
+
+describe("live websocket", () => {
+  test("validates room and matchId query parameters", async () => {
+    expect((await app.request("/ws", { headers: { Upgrade: "websocket" } })).status).toBe(400);
+    expect((await app.request("/ws?room=nope", { headers: { Upgrade: "websocket" } })).status).toBe(
+      400,
+    );
+    expect(
+      (await app.request("/ws?room=match", { headers: { Upgrade: "websocket" } })).status,
+    ).toBe(400);
+    expect(
+      (await app.request("/ws?room=live&matchId=m-1", { headers: { Upgrade: "websocket" } })).status,
+    ).toBe(400);
+  });
+
+  test("requires Upgrade: websocket and returns 503 when hub is unavailable", async () => {
+    const noUpgrade = await app.request("/ws?room=live");
+    expect(noUpgrade.status).toBe(426);
+
+    const noHub = await app.request("/ws?room=live", { headers: { Upgrade: "websocket" } });
+    expect(noHub.status).toBe(503);
+  });
+
+  test("delegates valid WebSocket upgrades to the requested room", async () => {
+    const connected: { room: string; upgrade: string | null }[] = [];
+    const wsApp = createPublicCompetitionRoutes({
+      ...t.deps,
+      live: {
+        async publishLive() {},
+        async publishMatch() {},
+        async connect(room, request) {
+          connected.push({ room, upgrade: request.headers.get("upgrade") });
+          return new Response("connected", { status: 200 });
+        },
+      },
+    });
+
+    const liveRes = await wsApp.request("/ws?room=live", { headers: { Upgrade: "websocket" } });
+    expect(liveRes.status).toBe(200);
+
+    const matchRes = await wsApp.request("/ws?room=match&matchId=match-42", {
+      headers: { Upgrade: "WebSocket" },
+    });
+    expect(matchRes.status).toBe(200);
+
+    expect(connected).toEqual([
+      { room: "live", upgrade: "websocket" },
+      { room: "match:match-42", upgrade: "WebSocket" },
+    ]);
+  });
+});

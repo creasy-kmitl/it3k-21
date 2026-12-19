@@ -65,4 +65,20 @@ describe("edgeCache", () => {
     await routes.request("http://api.test/count", { method: "POST" });
     expect(store.entries.size).toBe(0);
   });
+
+  test("WebSocket upgrade requests bypass the cache", async () => {
+    const store = memoryStore();
+    const { routes, calls } = app(store);
+    const first = await routes.request("http://api.test/count", {
+      headers: { Upgrade: "websocket" },
+    });
+    const second = await routes.request("http://api.test/count", {
+      headers: { Upgrade: "WebSocket" },
+    });
+    expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBeNull();
+    expect(second.headers.get("cache-control")).toBeNull();
+    expect(calls()).toBe(2);
+    expect(store.entries.size).toBe(0);
+  });
 });
