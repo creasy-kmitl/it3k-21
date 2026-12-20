@@ -85,8 +85,9 @@ const division = (code: string) => {
 const demoUsers = db.select({ id: s.user.id }).from(s.user).where(like(s.user.id, "demo-%")).all();
 const demoIds = demoUsers.map((u) => u.id);
 db.transaction((tx) => {
-  // Matches first: their sides cascade, and sides hold the teams.
+  // Matches first: their sides cascade, and sides hold the teams and groups.
   tx.delete(s.competitionMatch).where(like(s.competitionMatch.id, "demo-%")).run();
+  tx.delete(s.competitionGroup).where(like(s.competitionGroup.id, "demo-%")).run();
   tx.delete(s.competitionTeam).where(like(s.competitionTeam.id, "demo-%")).run();
   tx.delete(s.emailCampaign).where(like(s.emailCampaign.id, "demo-%")).run();
   tx.delete(s.event).where(like(s.event.id, "demo-%")).run(); // cascades types, tickets, check-ins
@@ -815,6 +816,266 @@ db.transaction((tx) => {
         label: "ผู้แพ้ M2",
         sourceMatchId: "demo-match-sf2",
         sourceResult: "loser",
+      },
+    ])
+    .run();
+
+  // Final placements for badminton so /standings and the groups/placements tab show medals.
+  tx.insert(s.competitionPlacement)
+    .values([
+      { teamId: kmitl1, divisionId: badminton, place: 1, updatedBy: techHead.id },
+      { teamId: kmutt1, divisionId: badminton, place: 2, updatedBy: techHead.id },
+      { teamId: kmutnb1, divisionId: badminton, place: 3, updatedBy: techHead.id },
+      { teamId: kmitl2, divisionId: badminton, place: 4, updatedBy: techHead.id },
+    ])
+    .run();
+
+  // Basketball 5x5 male: group stage + standings + group-sourced final (#1 vs #2).
+  const basketball = division("basketball-5x5-male").id;
+  const bballTeams = (
+    [
+      ["demo-team-bball-kmitl", "kmitl"],
+      ["demo-team-bball-kmutt", "kmutt"],
+      ["demo-team-bball-kmutnb-bkk", "kmutnb-bangkok"],
+      ["demo-team-bball-kmutnb-prb", "kmutnb-prachinburi"],
+    ] as const
+  ).map(([id, institution]) => {
+    tx.insert(s.competitionTeam).values({ id, divisionId: basketball, institution, seq: 1 }).run();
+    return id;
+  });
+  const [bbKmitl, bbKmutt, bbKmutnbBkk, bbKmutnbPrb] = bballTeams as [string, string, string, string];
+  tx.insert(s.competitionGroup)
+    .values({
+      id: "demo-group-bball-a",
+      divisionId: basketball,
+      stageName: "รอบแบ่งกลุ่ม",
+      name: "A",
+      sortOrder: 0,
+    })
+    .run();
+  tx.insert(s.competitionGroupTeam)
+    .values(
+      bballTeams.map((teamId, index) => ({
+        groupId: "demo-group-bball-a",
+        teamId,
+        seed: index + 1,
+      })),
+    )
+    .run();
+  const bballMatch = (
+    id: string,
+    matchNo: number,
+    stageName: string,
+    startAt: Date,
+    extra: Partial<typeof s.competitionMatch.$inferInsert> = {},
+  ) =>
+    tx
+      .insert(s.competitionMatch)
+      .values({
+        id,
+        divisionId: basketball,
+        stageName,
+        matchNo,
+        roundNo: 1,
+        startAt,
+        venueId: "demo-venue-gym",
+        court: "สนามบาส 1",
+        createdBy: techHead.id,
+        ...extra,
+      })
+      .run();
+  bballMatch("demo-match-bball-g1", 10, "รอบแบ่งกลุ่ม", at(-1, "13:00"), {
+    groupId: "demo-group-bball-a",
+    status: "finished",
+    outcome: "played",
+    startedAt: at(-1, "13:05"),
+    finishedAt: at(-1, "14:15"),
+  });
+  bballMatch("demo-match-bball-g2", 11, "รอบแบ่งกลุ่ม", at(-1, "15:00"), {
+    groupId: "demo-group-bball-a",
+    status: "finished",
+    outcome: "played",
+    startedAt: at(-1, "15:05"),
+    finishedAt: at(-1, "16:15"),
+  });
+  bballMatch("demo-match-bball-g3", 12, "รอบแบ่งกลุ่ม", at(0, "10:00"), {
+    groupId: "demo-group-bball-a",
+    status: "finished",
+    outcome: "played",
+    startedAt: at(0, "10:05"),
+    finishedAt: at(0, "11:10"),
+  });
+  bballMatch("demo-match-bball-final", 13, "ชิงชนะเลิศ", at(2, "16:00"), { roundNo: 2 });
+  tx.insert(s.competitionMatchParticipant)
+    .values([
+      { matchId: "demo-match-bball-g1", slot: 1, teamId: bbKmitl, score: 68, outcome: "win", rank: 1 },
+      { matchId: "demo-match-bball-g1", slot: 2, teamId: bbKmutt, score: 59, outcome: "loss", rank: 2 },
+      { matchId: "demo-match-bball-g2", slot: 1, teamId: bbKmutnbBkk, score: 62, outcome: "win", rank: 1 },
+      { matchId: "demo-match-bball-g2", slot: 2, teamId: bbKmutnbPrb, score: 51, outcome: "loss", rank: 2 },
+      { matchId: "demo-match-bball-g3", slot: 1, teamId: bbKmitl, score: 74, outcome: "win", rank: 1 },
+      { matchId: "demo-match-bball-g3", slot: 2, teamId: bbKmutnbBkk, score: 66, outcome: "loss", rank: 2 },
+      {
+        matchId: "demo-match-bball-final",
+        slot: 1,
+        label: "อันดับ 1 สาย A",
+        sourceGroupId: "demo-group-bball-a",
+        sourceRank: 1,
+      },
+      {
+        matchId: "demo-match-bball-final",
+        slot: 2,
+        label: "อันดับ 2 สาย A",
+        sourceGroupId: "demo-group-bball-a",
+        sourceRank: 2,
+      },
+    ])
+    .run();
+
+  // Table tennis team match (series from sub-matches) to showcase the 5-rubber button.
+  const ttTeam = division("table-tennis-team-male").id;
+  tx.insert(s.competitionTeam)
+    .values([
+      { id: "demo-team-tt-kmitl", divisionId: ttTeam, institution: "kmitl", seq: 1 },
+      { id: "demo-team-tt-kmutt", divisionId: ttTeam, institution: "kmutt", seq: 1 },
+    ])
+    .run();
+  tx.insert(s.competitionMatch)
+    .values({
+      id: "demo-match-tt-team",
+      divisionId: ttTeam,
+      stageName: "รอบชิงชนะเลิศ",
+      matchNo: 20,
+      roundNo: 1,
+      startAt: at(1, "13:00"),
+      venueId: "demo-venue-gym",
+      court: "โต๊ะ 1",
+      createdBy: techHead.id,
+    })
+    .run();
+  tx.insert(s.competitionMatchParticipant)
+    .values([
+      { matchId: "demo-match-tt-team", slot: 1, teamId: "demo-team-tt-kmitl" },
+      { matchId: "demo-match-tt-team", slot: 2, teamId: "demo-team-tt-kmutt" },
+    ])
+    .run();
+
+  // TFT match (placement race scoring) to showcase duplicate placement warnings & best rank.
+  const tft = division("esports-tft").id;
+  const tftTeams = (
+    [
+      ["demo-team-tft-kmitl", "kmitl"],
+      ["demo-team-tft-kmutt", "kmutt"],
+      ["demo-team-tft-kmutnb-bkk", "kmutnb-bangkok"],
+      ["demo-team-tft-kmutnb-prb", "kmutnb-prachinburi"],
+    ] as const
+  ).map(([id, institution]) => {
+    tx.insert(s.competitionTeam).values({ id, divisionId: tft, institution, seq: 1 }).run();
+    return id;
+  });
+  tx.insert(s.competitionMatch)
+    .values({
+      id: "demo-match-tft",
+      divisionId: tft,
+      stageName: "รอบคัดเลือก",
+      matchNo: 30,
+      roundNo: 1,
+      startAt: at(0, "14:00"),
+      venueId: "demo-venue-it",
+      status: "live",
+      startedAt: at(0, "14:05"),
+      createdBy: techHead.id,
+    })
+    .run();
+  tx.insert(s.competitionMatchParticipant)
+    .values(
+      tftTeams.map((teamId, index) => ({
+        matchId: "demo-match-tft",
+        slot: index + 1,
+        teamId,
+      })),
+    )
+    .run();
+
+  // ROV Double Elimination 4-team bracket (Page playoff) for bracket example docs.
+  const rov = division("esports-rov").id;
+  const rovTeams = (
+    [
+      ["demo-team-rov-kmitl", "kmitl"],
+      ["demo-team-rov-kmutt", "kmutt"],
+      ["demo-team-rov-kmutnb-bkk", "kmutnb-bangkok"],
+      ["demo-team-rov-kmutnb-prb", "kmutnb-prachinburi"],
+    ] as const
+  ).map(([id, institution]) => {
+    tx.insert(s.competitionTeam).values({ id, divisionId: rov, institution, seq: 1 }).run();
+    return id;
+  });
+  const [rov1, rov2, rov3, rov4] = rovTeams as [string, string, string, string];
+  const rovMatch = (
+    id: string,
+    matchNo: number,
+    roundNo: number,
+    stageName: string,
+    startAt: Date,
+    extra: Partial<typeof s.competitionMatch.$inferInsert> = {},
+  ) =>
+    tx
+      .insert(s.competitionMatch)
+      .values({
+        id,
+        divisionId: rov,
+        stageName,
+        matchNo,
+        roundNo,
+        startAt,
+        venueId: "demo-venue-it",
+        createdBy: techHead.id,
+        ...extra,
+      })
+      .run();
+  rovMatch("demo-match-rov-lf", 41, 1, "Lower Final", at(1, "13:00"));
+  rovMatch("demo-match-rov-uf", 42, 1, "Upper Final", at(1, "14:00"), {
+    status: "finished",
+    outcome: "played",
+    startedAt: at(1, "14:05"),
+    finishedAt: at(1, "15:00"),
+  });
+  rovMatch("demo-match-rov-po", 43, 2, "Playoff to Grand Final", at(1, "16:00"));
+  rovMatch("demo-match-rov-gf", 44, 3, "Grand Final", at(2, "18:00"));
+  tx.insert(s.competitionMatchParticipant)
+    .values([
+      { matchId: "demo-match-rov-lf", slot: 1, teamId: rov3, label: "ทีมคะแนนรวมอันดับที่ 3" },
+      { matchId: "demo-match-rov-lf", slot: 2, teamId: rov4, label: "ทีมคะแนนรวมอันดับที่ 4" },
+      { matchId: "demo-match-rov-uf", slot: 1, teamId: rov1, score: 2, outcome: "win", rank: 1 },
+      { matchId: "demo-match-rov-uf", slot: 2, teamId: rov2, score: 1, outcome: "loss", rank: 2 },
+      {
+        matchId: "demo-match-rov-po",
+        slot: 1,
+        label: "ผู้ชนะ M41",
+        sourceMatchId: "demo-match-rov-lf",
+        sourceResult: "winner",
+      },
+      {
+        matchId: "demo-match-rov-po",
+        slot: 2,
+        teamId: rov2,
+        label: "ผู้แพ้ M42",
+        sourceMatchId: "demo-match-rov-uf",
+        sourceResult: "loser",
+      },
+      {
+        matchId: "demo-match-rov-gf",
+        slot: 1,
+        teamId: rov1,
+        label: "ผู้ชนะ M42",
+        sourceMatchId: "demo-match-rov-uf",
+        sourceResult: "winner",
+      },
+      {
+        matchId: "demo-match-rov-gf",
+        slot: 2,
+        label: "ผู้ชนะ M43",
+        sourceMatchId: "demo-match-rov-po",
+        sourceResult: "winner",
       },
     ])
     .run();

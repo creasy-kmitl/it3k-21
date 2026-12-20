@@ -145,8 +145,79 @@ export const SHOTS: Shot[] = [
 
   // Competition (Tech/Live leaders run the whole sport system)
   { file: "tech-head/matches-bracket", as: "techHead", path: "/staff/matches" },
-  { file: "tech-head/bracket-builder", as: "techHead", path: "/staff/matches", act: click(/^เพิ่มสายการแข่ง$/) },
+  { file: "tech-head/bracket-builder", as: "techHead", path: "/staff/matches", act: async (page) => {
+    await click(/^เพิ่มสายการแข่ง$/)(page);
+    await page.locator("#bracket-division").click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /แบดมินตัน เดี่ยวหญิง/ }).first().click();
+    await page.waitForTimeout(400);
+  } },
+  { file: "tech-head/bracket-builder-double4", as: "techHead", path: "/staff/matches", act: async (page) => {
+    await click(/^เพิ่มสายการแข่ง$/)(page);
+    await page.locator("#bracket-division").click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /5x5/ }).first().click();
+    await page.waitForTimeout(400);
+    await page.getByText("สายบน-ล่าง 4 ทีม", { exact: true }).click();
+    await page.waitForTimeout(500);
+    await page.locator("#bracket-group").click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /สาย A/ }).first().click();
+    await page.waitForTimeout(500);
+  } },
+  { file: "tech-head/bracket-double4", as: "techHead", path: "/staff/matches", act: async (page) => {
+    await page.getByLabel("ประเภท").first().click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /^ROV$/ }).first().click();
+    await page.waitForTimeout(700);
+  } },
+  { file: "tech-head/bracket-builder-rr", as: "techHead", path: "/staff/matches", act: async (page) => {
+    await click(/^เพิ่มสายการแข่ง$/)(page);
+    await page.locator("#bracket-division").click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /5x5/ }).first().click();
+    await page.waitForTimeout(400);
+    await page.getByText("พบกันหมด + รอบชิง", { exact: true }).click();
+    await page.waitForTimeout(500);
+    await page.locator("#bracket-group").click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /สาย A/ }).first().click();
+    await page.waitForTimeout(500);
+  } },
+  { file: "tech-head/matches-groups", as: "techHead", path: "/staff/matches", act: async (page) => {
+    await page.getByText("กลุ่มและอันดับ", { exact: true }).first().click();
+    await page.waitForTimeout(500);
+    await page.getByLabel("เลือกประเภทเพื่อจัดการสายและอันดับ").first().click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /5x5/ }).first().click();
+    await page.waitForTimeout(800);
+  } },
+  { file: "tech-head/group-create", as: "techHead", path: "/staff/matches", act: async (page) => {
+    await page.getByText("กลุ่มและอันดับ", { exact: true }).first().click();
+    await page.waitForTimeout(500);
+    await page.getByLabel("เลือกประเภทเพื่อจัดการสายและอันดับ").first().click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /5x5/ }).first().click();
+    await page.waitForTimeout(800);
+    await click(/^แก้ไขสาย A$/)(page);
+  } },
+  { file: "tech-head/match-create", as: "techHead", path: "/staff/matches", act: async (page) => {
+    await click(/^สร้างแมตช์$/)(page);
+    await page.locator("#match-division").click();
+    await page.waitForTimeout(300);
+    await page.getByRole("option", { name: /5x5/ }).first().click();
+    await page.waitForTimeout(500);
+    const label = page.getByText(/กำหนดการนับคะแนนเฉพาะแมตช์นี้/).first();
+    await label.scrollIntoViewIfNeeded();
+    await label.click();
+    await page.waitForTimeout(500);
+  } },
+  { file: "tech-head/match-submatches", as: "techHead", path: "/staff/matches/demo-match-tt-team", act: async (page) => {
+    await page.getByRole("region", { name: "แมตช์ย่อย" }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(600);
+  } },
   { file: "public/matches-bracket", path: "/matches?view=bracket" },
+  { file: "public/standings", path: "/standings", fullPage: true },
   // Sport ids are random per database, so open the first sport's rules from its card.
   { file: "tech-head/sport-rules", as: "techHead", path: "/staff/sports", act: async (page) => {
     // Base UI renders the link with role="button".
@@ -159,6 +230,17 @@ export const SHOTS: Shot[] = [
     await click(/^ตั้งค่าการแข่งขัน แบดมินตัน/)(page);
     await page.waitForURL(/\/staff\/competition\//);
     await page.waitForTimeout(800);
+  } },
+  { file: "tech-head/competition-settings-walkin", as: "techHead", path: "/staff/teams", act: async (page) => {
+    await click(/^ตั้งค่าการแข่งขัน ชักเย่อ/)(page);
+    await page.waitForURL(/\/staff\/competition\//);
+    await page.getByText("อนุญาต walk-in หน้าสนาม").waitFor();
+    await page.evaluate(() => {
+      const target = document.getElementById("checkin-walkin");
+      if (target) target.scrollIntoView({ block: "end" });
+      window.scrollTo(0, document.body.scrollHeight);
+    });
+    await page.waitForTimeout(500);
   } },
   { file: "tech-head/match-detail", as: "techHead", path: "/staff/matches/demo-match-sf2" },
   { file: "tech-head/match-checkin", as: "techHead", path: "/staff/matches/demo-match-sf2", act: async (page) => {
@@ -173,6 +255,12 @@ export const SHOTS: Shot[] = [
   { file: "sports-staff/sidebar", as: "sportsStaff", path: "/staff/dashboard", sidebar: true },
   { file: "sports-head/sidebar", as: "sportsHead", path: "/staff/dashboard", sidebar: true },
   { file: "sports-staff/scoring", as: "sportsStaff", path: "/score/demo-match-sf2", mobile: true, desktop: false },
+  { file: "sports-staff/scoring-tft", as: "sportsStaff", path: "/score/demo-match-tft", mobile: true, desktop: false, act: async (page) => {
+    await page.getByRole("button", { name: /อันดับ 1$/ }).nth(0).click();
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: /อันดับ 1$/ }).nth(1).click();
+    await page.waitForTimeout(600);
+  } },
   { file: "sports-staff/matches-list", as: "sportsStaff", path: "/staff/matches", act: async (page) => {
     await page.getByText("รายการ", { exact: true }).first().click();
     await page.waitForTimeout(800);
