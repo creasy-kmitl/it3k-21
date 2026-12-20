@@ -38,9 +38,11 @@ import {
   CalendarDays,
   FileText,
   ImageIcon,
+  LogOut,
   type LucideIcon,
   MapPin,
   Medal,
+  Save,
   School,
   Shapes,
   Ticket,
@@ -56,6 +58,7 @@ import { toast } from "sonner";
 import { DateTimePicker } from "@/components/calendar/date-time-picker";
 import { ChoiceField, ConfirmDelete, FormLabel, FormLegend, TextField } from "@/components/form-dialog";
 import { IconSelect } from "@/components/icon-select";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
 import { EMPTY_DOC, RichTextEditor } from "@/components/rich-text-editor";
 import { ImageUrlField } from "@/components/image-url-field";
@@ -407,6 +410,7 @@ export function EventEditor({
             <IconSelect
               id="event-venue"
               label="สถานที่"
+              icon={<MapPin aria-hidden className="text-muted-foreground" />}
               placeholder="เลือกสถานที่"
               searchPlaceholder="ค้นหาสถานที่"
               emptyLabel="ไม่พบสถานที่ เพิ่มได้ที่หน้าสถานที่"
@@ -476,7 +480,11 @@ export function EventEditor({
                         )
                       }
                     />
-                    <FieldLabel htmlFor={`event-institution-${institution.id}`}>
+                    <FieldLabel
+                      htmlFor={`event-institution-${institution.id}`}
+                      className="items-center"
+                    >
+                      <InstitutionLogo institution={institution} />
                       {institution.short}
                     </FieldLabel>
                   </Field>
@@ -508,7 +516,9 @@ export function EventEditor({
               className="mt-0.5"
             />
             <div className="flex flex-col gap-0.5">
-              <FieldLabel htmlFor="event-tickets-open">เปิดรับตั๋ว</FieldLabel>
+              <FormLabel htmlFor="event-tickets-open" icon={Ticket}>
+                เปิดรับตั๋ว
+              </FormLabel>
               <FieldDescription className="text-xs">
                 สวิตช์หลักของทั้งกิจกรรม ปิดไว้ระหว่างเตรียมงาน ผู้เข้าร่วมจะยังไม่เห็นในรายการกิจกรรม
               </FieldDescription>
@@ -571,6 +581,7 @@ export function EventEditor({
               </Button>
               <LoadingButton
                 type="submit"
+                icon={Save}
                 className="h-11 flex-1 sm:h-9 sm:flex-none"
                 loading={save.isPending}
               >
@@ -593,6 +604,7 @@ export function EventEditor({
           <AlertDialogFooter>
             <AlertDialogCancel>แก้ไขต่อ</AlertDialogCancel>
             <Button variant="destructive" onClick={discard}>
+              <Undo2 data-icon="inline-start" aria-hidden />
               ยกเลิกการแก้ไข
             </Button>
           </AlertDialogFooter>
@@ -612,6 +624,7 @@ export function EventEditor({
           <AlertDialogFooter>
             <AlertDialogCancel>อยู่ต่อ</AlertDialogCancel>
             <Button variant="destructive" onClick={() => blocker.proceed?.()}>
+              <LogOut data-icon="inline-start" aria-hidden />
               ออกโดยไม่บันทึก
             </Button>
           </AlertDialogFooter>

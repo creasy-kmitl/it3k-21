@@ -26,6 +26,8 @@ import { cn } from "@it3k/ui/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   FileIcon,
   ImagePlus,
@@ -33,6 +35,7 @@ import {
   LockIcon,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -245,6 +248,7 @@ export function FileLibrary({
                       </span>
                       <LoadingButton
                         variant="outline"
+                        icon={X}
                         loading={remove.isPending && remove.variables === file.id}
                         disabled={remove.isPending}
                         onClick={() => remove.mutate(file.id)}
@@ -342,6 +346,7 @@ export function FileLibrary({
                         disabled={page === 1 || switching}
                         onClick={() => setPage(page - 1)}
                       >
+                        <ChevronLeft data-icon="inline-start" aria-hidden />
                         ก่อนหน้า
                       </Button>
                       <span className="flex items-center gap-2">
@@ -359,6 +364,7 @@ export function FileLibrary({
                         onClick={() => setPage(page + 1)}
                       >
                         ถัดไป
+                        <ChevronRight data-icon="inline-end" aria-hidden />
                       </Button>
                     </div>
                   )}
@@ -440,6 +446,7 @@ export function FileLibrary({
             <p className="truncate">กำลังอัปโหลด {uploadName}</p>
             <Progress value={progress} aria-label="ความคืบหน้าการอัปโหลด" />
             <Button variant="outline" onClick={() => abort.current?.abort()}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิกอัปโหลด
             </Button>
           </div>
@@ -457,7 +464,10 @@ export function FileLibrary({
           ) : (
             <Skeleton className="mr-auto h-4 w-40 self-center" aria-hidden />
           )}
-          <DialogClose render={<Button variant="outline" />}>ปิด</DialogClose>
+          <DialogClose render={<Button variant="outline" />}>
+            <X data-icon="inline-start" aria-hidden />
+            ปิด
+          </DialogClose>
           {onSelect && (
             <Button
               disabled={!selected || uploading}
@@ -465,6 +475,7 @@ export function FileLibrary({
                 if (selected) onSelect(selected);
               }}
             >
+              <Check data-icon="inline-start" aria-hidden />
               ใช้รูปนี้
             </Button>
           )}

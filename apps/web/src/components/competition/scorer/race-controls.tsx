@@ -9,7 +9,7 @@ import type {
 import { RACE_STATUS_LABELS, formatRaceValue } from "@it3k/db/scoring/race";
 import { Button } from "@it3k/ui/components/button";
 import { Input } from "@it3k/ui/components/input";
-import { Undo2 } from "lucide-react";
+import { Save, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { ScoreboardSide } from "@/lib/competition-scores";
@@ -211,6 +211,7 @@ function ResultRow({
         disabled={disabled}
       />
       <Button type="submit" size="lg" disabled={disabled || value === null}>
+        <Save data-icon="inline-start" aria-hidden />
         บันทึก
       </Button>
       {(["dns", "dnf", "dq"] as const).map((status) => (

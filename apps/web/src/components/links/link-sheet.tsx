@@ -23,6 +23,7 @@ import {
   ScanQrCode,
   Tag,
   UserRound,
+  X,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -405,6 +406,7 @@ function LinkBody({
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setConfirmingOff(false)}>
+                <X data-icon="inline-start" aria-hidden />
                 ยกเลิก
               </Button>
               <LoadingButton

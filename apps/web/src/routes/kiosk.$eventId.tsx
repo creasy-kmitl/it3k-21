@@ -3,7 +3,7 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
-import { Clock, LogOut, ScanBarcode, UserPlus } from "lucide-react";
+import { ArrowLeft, Clock, LogOut, ScanBarcode, UserPlus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import {
@@ -88,6 +88,7 @@ export function KioskPage({
           บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk เช็คอิน
         </p>
         <Button render={<Link to="/staff/events" />} nativeButton={false} variant="outline">
+          <ArrowLeft data-icon="inline-start" aria-hidden />
           กลับ
         </Button>
       </main>
@@ -289,6 +290,7 @@ function Result({
             className="bg-transparent text-inherit"
             disabled={forcing}
           >
+            <X data-icon="inline-start" aria-hidden />
             ไม่เช็คอิน
           </Button>
         </div>

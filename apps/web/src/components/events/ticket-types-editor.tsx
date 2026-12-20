@@ -31,6 +31,7 @@ import {
   Plus,
   School,
   ShieldCheck,
+  TextAlignStart,
   Ticket,
   Trash2,
   Type,
@@ -40,7 +41,9 @@ import {
 import type { ReactNode } from "react";
 
 import { FormLegend, TextAreaField, TextField } from "@/components/form-dialog";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { ROLE_BADGES } from "@/components/role-badge";
+import { SportMark } from "@/components/sport-art";
 import type { Sport } from "@/lib/sports";
 import { Spinner } from "@it3k/ui/components/spinner";
 
@@ -254,6 +257,7 @@ export function TicketTypesEditor({
                 <TextAreaField
                   id={id("description")}
                   label="คำอธิบาย"
+                  icon={TextAlignStart}
                   value={draft.description}
                   onChange={(description) => update(index, { description })}
                   error={at("description")}
@@ -283,6 +287,7 @@ export function TicketTypesEditor({
                   id={id("open")}
                   checked={draft.open}
                   onChange={(checked) => update(index, { open: checked })}
+                  icon={<Ticket aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
                   label="เปิดรับประเภทนี้"
                   hint="ปิดไว้ก่อนได้ ตั๋วที่รับไปแล้วยังใช้เช็คอินได้"
                 />
@@ -297,6 +302,7 @@ export function TicketTypesEditor({
                       id={id("listed")}
                       checked={draft.listedOnly}
                       onChange={(checked) => update(index, { listedOnly: checked })}
+                      icon={<Medal aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
                       label="เฉพาะนักกีฬาในรายชื่อกิจกรรมนี้"
                       hint="นักกีฬาที่อนุมัติแล้ว ในประเภทกีฬาและสถาบันของกิจกรรม"
                       error={at("listedOnly")}
@@ -311,17 +317,28 @@ export function TicketTypesEditor({
                     icon={ShieldCheck}
                     error={at("allowedRoles")}
                   >
-                    {TICKET_ROLES.map((role: TicketRole) => (
-                      <CheckRow
-                        key={role}
-                        id={id(`role-${role}`)}
-                        checked={draft.allowedRoles.includes(role)}
-                        onChange={(checked) =>
-                          update(index, { allowedRoles: toggle(draft.allowedRoles, role, checked) })
-                        }
-                        label={ROLE_BADGES[role].label}
-                      />
-                    ))}
+                    {TICKET_ROLES.map((role: TicketRole) => {
+                      const RoleIcon = ROLE_BADGES[role].icon;
+                      return (
+                        <CheckRow
+                          key={role}
+                          id={id(`role-${role}`)}
+                          checked={draft.allowedRoles.includes(role)}
+                          onChange={(checked) =>
+                            update(index, {
+                              allowedRoles: toggle(draft.allowedRoles, role, checked),
+                            })
+                          }
+                          icon={
+                            <RoleIcon
+                              aria-hidden
+                              className="size-4 shrink-0 text-muted-foreground"
+                            />
+                          }
+                          label={ROLE_BADGES[role].label}
+                        />
+                      );
+                    })}
                   </ChoiceGroup>
                   <ChoiceGroup legend="สถาบัน" icon={School} error={at("allowedInstitutions")}>
                     {INSTITUTIONS.map((institution) => (
@@ -338,6 +355,7 @@ export function TicketTypesEditor({
                             ),
                           })
                         }
+                        icon={<InstitutionLogo institution={institution} />}
                         label={institution.short}
                       />
                     ))}
@@ -364,6 +382,7 @@ export function TicketTypesEditor({
                             allowedSportIds: toggle(draft.allowedSportIds, sport.id, checked),
                           })
                         }
+                        icon={<SportMark icon={sport.icon} seed={sport.id} />}
                         label={sport.name}
                       />
                     ))}
@@ -396,6 +415,7 @@ function CheckRow({
   id,
   checked,
   onChange,
+  icon,
   label,
   hint,
   error,
@@ -403,6 +423,7 @@ function CheckRow({
   id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  icon: ReactNode;
   label: string;
   hint?: string;
   error?: string;
@@ -416,7 +437,8 @@ function CheckRow({
         className="mt-0.5"
       />
       <div className="flex flex-1 flex-col gap-0.5">
-        <FieldLabel htmlFor={id} className="font-normal">
+        <FieldLabel htmlFor={id} className="items-center font-normal">
+          {icon}
           {label}
         </FieldLabel>
         {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}

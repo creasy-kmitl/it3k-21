@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleDot,
   Layers,
   Plus,
   Search,
@@ -288,6 +289,8 @@ export function CalendarFilters({
       <IconSelect
         id="filter-status"
         label="สถานะ"
+        icon={<CircleDot aria-hidden className="text-muted-foreground" />}
+        searchable
         items={statusItems}
         value={filters.status ?? ALL}
         onChange={(next) =>

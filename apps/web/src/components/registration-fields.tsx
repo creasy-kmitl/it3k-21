@@ -256,6 +256,7 @@ export function RegistrationFieldsEditor({
           <IconSelect<"1" | "2">
             id="registration-rank"
             label="มือ"
+            icon={<Trophy aria-hidden className="text-muted-foreground" />}
             placeholder="เลือกมือ"
             items={ranks}
             value={draft.badmintonRank || null}
@@ -274,6 +275,7 @@ export function RegistrationFieldsEditor({
           <IconSelect<"yes" | "no">
             id="registration-representative"
             label="เป็นนักกีฬาผู้แทนสถาบันหรือไม่"
+            icon={<Award aria-hidden className="text-muted-foreground" />}
             placeholder="เลือกคำตอบ"
             items={representativeAnswers}
             value={draft.isInstitutionRepresentative || null}

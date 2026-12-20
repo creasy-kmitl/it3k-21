@@ -192,6 +192,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
       >
         <MatchSelect
           label="กีฬา"
+          searchable
           icon={<Trophy aria-hidden className="text-muted-foreground" />}
           items={[
             { value: null, label: "ทุกกีฬา" },
@@ -208,6 +209,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         />
         <MatchSelect
           label="ประเภท"
+          searchable
           icon={<Layers aria-hidden className="text-muted-foreground" />}
           items={[{ value: null, label: "ทุกประเภท" }, ...divisionSelectItems(shownDivisions)]}
           value={filters.divisionId ?? null}
@@ -218,6 +220,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         {view === "list" && (
           <MatchSelect
             label="สถานที่"
+            searchable
             icon={<MapPin aria-hidden className="text-muted-foreground" />}
             items={[
               { value: null, label: "ทุกสถานที่" },
@@ -232,6 +235,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         {view === "list" && (
           <MatchSelect<MatchStatus>
             label="สถานะ"
+            searchable
             icon={<CircleDot aria-hidden className="text-muted-foreground" />}
             items={[
               { value: null, label: "ทุกสถานะ" },

@@ -11,13 +11,28 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@it3k/ui/components/avatar";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldGroup } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Pencil, Search, UserCog, UserRoundCogIcon } from "lucide-react";
+import {
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  GraduationCap,
+  HardDrive,
+  Pencil,
+  Save,
+  Search,
+  Shield,
+  ShieldCheck,
+  UserCog,
+  UserRoundCogIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+
+import { FormLabel } from "@/components/form-dialog";
 
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
 import { InstitutionLogo } from "@/components/institution-logo";
@@ -169,6 +184,8 @@ export function UsersPage({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <IconSelect
           label="ฝ่าย"
+          icon={<Building2 aria-hidden className="text-muted-foreground" />}
+          searchable
           items={departmentItems}
           value={departmentId ?? null}
           onChange={(value) => setDepartmentId(value ?? undefined)}
@@ -481,10 +498,13 @@ function EditAccountDialog({
         </AlertDialogHeader>
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="account-status">สถานะ</FieldLabel>
+            <FormLabel htmlFor="account-status" icon={Shield}>
+              สถานะ
+            </FormLabel>
             <IconSelect<Status>
               id="account-status"
               label="สถานะ"
+              icon={<Shield aria-hidden className="text-muted-foreground" />}
               items={statusItems}
               value={status}
               onChange={(value) => value && setStatus(value)}
@@ -492,10 +512,13 @@ function EditAccountDialog({
           </Field>
           {needsDepartment && (
             <Field>
-              <FieldLabel htmlFor="account-department">ฝ่าย</FieldLabel>
+              <FormLabel htmlFor="account-department" icon={Building2}>
+                ฝ่าย
+              </FormLabel>
               <IconSelect
                 id="account-department"
                 label="ฝ่าย"
+                icon={<Building2 aria-hidden className="text-muted-foreground" />}
                 placeholder="เลือกฝ่าย"
                 items={departmentItems}
                 value={departmentId || null}
@@ -518,10 +541,13 @@ function EditAccountDialog({
           )}
           {account.canSetInstitution && (
             <Field>
-              <FieldLabel htmlFor="account-institution">สถาบัน</FieldLabel>
+              <FormLabel htmlFor="account-institution" icon={GraduationCap}>
+                สถาบัน
+              </FormLabel>
               <IconSelect
                 id="account-institution"
                 label="สถาบัน"
+                icon={<GraduationCap aria-hidden className="text-muted-foreground" />}
                 items={institutionItems}
                 value={institution ?? NO_INSTITUTION}
                 onChange={(value) =>
@@ -540,12 +566,16 @@ function EditAccountDialog({
                 disabled={account.id === me?.id}
                 onCheckedChange={(checked) => setAdmin(checked)}
               />
-              <FieldLabel htmlFor="account-admin">Admin</FieldLabel>
+              <FormLabel htmlFor="account-admin" icon={ShieldCheck}>
+                Admin
+              </FormLabel>
             </Field>
           )}
           {account.canSetStorage && (
             <Field data-invalid={!validStorage}>
-              <FieldLabel htmlFor="account-storage">พื้นที่จัดเก็บสูงสุด (GB)</FieldLabel>
+              <FormLabel htmlFor="account-storage" icon={HardDrive}>
+                พื้นที่จัดเก็บสูงสุด (GB)
+              </FormLabel>
               <Input
                 id="account-storage"
                 type="number"
@@ -567,6 +597,7 @@ function EditAccountDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
           <LoadingButton
+            icon={Save}
             loading={save.isPending}
             disabled={
               (account.canSetStorage && !validStorage) ||

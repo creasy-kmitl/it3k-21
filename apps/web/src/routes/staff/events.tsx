@@ -7,7 +7,17 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CalendarCheck, Clock, MapPin, Pencil, Plus, Ticket, Trash2, Users } from "lucide-react";
+import {
+  CalendarCheck,
+  Clock,
+  History,
+  MapPin,
+  Pencil,
+  Plus,
+  Ticket,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -112,6 +122,7 @@ export function EventsPage() {
             className={canManage ? "h-11 sm:h-9" : "col-span-2 h-11 sm:h-9"}
             onClick={() => setShowPast((value) => !value)}
           >
+            <History data-icon="inline-start" aria-hidden />
             {showPast ? "เฉพาะที่ยังไม่จบ" : "แสดงที่จบแล้ว"}
           </Button>
           {canManage && (

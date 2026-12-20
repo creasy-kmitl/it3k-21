@@ -7,7 +7,7 @@ import {
   SheetTitle,
 } from "@it3k/ui/components/sheet";
 import { cn } from "@it3k/ui/lib/utils";
-import { UserPlus } from "lucide-react";
+import { ScanLine, UserPlus, X } from "lucide-react";
 import { useRef } from "react";
 
 import { LoadingButton } from "@/components/loading-button";
@@ -175,6 +175,11 @@ function ResultCard({ scan, onDismiss }: { scan: ScanCheckIn; onDismiss: () => v
           className="border-current bg-transparent text-inherit hover:bg-white/15 hover:text-inherit"
           onClick={onDismiss}
         >
+          {forceable ? (
+            <X data-icon="inline-start" aria-hidden />
+          ) : (
+            <ScanLine data-icon="inline-start" aria-hidden />
+          )}
           {forceable ? "ไม่เช็คอิน" : "สแกนคนถัดไป"}
         </Button>
       </div>

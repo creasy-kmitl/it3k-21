@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   CalendarClock,
   Check,
+  CircleDot,
   ClipboardPen,
   ImagePlus,
   MapPin,
@@ -27,6 +28,7 @@ import {
   Star,
   Swords,
   Trash2,
+  Type,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -577,6 +579,7 @@ export function StatusControl({
       <span className="text-sm font-medium sm:w-24">สถานะ</span>
       <MatchSelect<ManualStatus>
         label="เปลี่ยนสถานะเป็น"
+        icon={<CircleDot aria-hidden className="text-muted-foreground" />}
         className="sm:max-w-56"
         items={[
           ...(current === null ? [{ value: null, label: MATCH_STATUS_LABELS[status] }] : []),
@@ -621,6 +624,7 @@ function AssignTeam({
     <div className="flex flex-col gap-2 sm:flex-row">
       <MatchSelect
         label="ทีมที่เข้ามาแทน"
+        icon={<Users aria-hidden className="text-muted-foreground" />}
         items={[
           { value: null, label: "เลือกทีมที่ได้สิทธิ์" },
           ...teams.map((team) => ({ value: team.id, label: team.name })),
@@ -788,6 +792,7 @@ function ImageDialog({
       <TextField
         id="match-image-caption"
         label="คำบรรยาย"
+        icon={Type}
         value={caption}
         onChange={setCaption}
         error={issues.caption}

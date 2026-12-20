@@ -17,28 +17,35 @@ import {
   CardHeader,
   CardTitle,
 } from "@it3k/ui/components/card";
+import { Field } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@it3k/ui/components/select";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { Building2, Pencil, Plus, Trash2, Users } from "lucide-react";
-import { useState } from "react";
+import {
+  Building2,
+  Hash,
+  Palette,
+  Pencil,
+  Plus,
+  Save,
+  Sparkles,
+  TextAlignStart,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import {
   DEPARTMENT_COLORS,
   DEPARTMENT_COLOR_KEYS,
-  DEPARTMENT_ICONS,
   DEPARTMENT_ICON_KEYS,
   DepartmentIcon,
   type DepartmentColorKey,
   type DepartmentIconKey,
 } from "@/components/department-icon";
+import { FormLabel } from "@/components/form-dialog";
+import { IconSelect, type IconSelectItem } from "@/components/icon-select";
 import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { type Department, type DepartmentInput, departmentsApi } from "@/lib/departments";
@@ -217,6 +224,7 @@ function DeleteDepartmentButton({
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
           <LoadingButton
             variant="destructive"
+            icon={Trash2}
             loading={pending}
             onClick={async () => {
               setPending(true);
@@ -244,6 +252,7 @@ function DepartmentForm({
   onSubmit: (input: DepartmentInput) => Promise<boolean>;
   onCancel?: () => void;
 }) {
+  const formId = useId();
   const [name, setName] = useState(initial?.name ?? "");
   // Codes are chosen once, on create; an existing code cannot change.
   const [code, setCode] = useState("");
@@ -256,7 +265,7 @@ function DepartmentForm({
     <Card size="sm">
       <CardContent>
         <form
-          className="flex flex-col gap-2 sm:flex-row"
+          className="flex flex-col gap-3"
           onSubmit={async (e) => {
             e.preventDefault();
             setPending(true);
@@ -272,47 +281,80 @@ function DepartmentForm({
             }
           }}
         >
-          <IconPicker icon={icon} color={color} onChange={setIcon} />
-          <ColorPicker color={color} onChange={setColor} />
-          <Input
-            placeholder="ชื่อฝ่าย"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            maxLength={100}
-          />
-          {!initial && (
-            <Input
-              aria-label="รหัสฝ่าย"
-              placeholder="รหัส (เช่น art)"
-              title="ตัวพิมพ์เล็ก a-z, 0-9 และ - ตั้งแล้วเปลี่ยนไม่ได้ และฝ่ายที่มีรหัสลบไม่ได้"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toLowerCase())}
-              pattern={DEPARTMENT_CODE_PATTERN.source}
-              maxLength={DEPARTMENT_CODE_MAX_LENGTH}
-              className="font-mono sm:w-40"
-            />
-          )}
-          <Input
-            placeholder="คำอธิบาย"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            maxLength={500}
-          />
-          <div className="flex gap-2">
-            <LoadingButton
-              type="submit"
-              icon={initial ? undefined : Plus}
-              loading={pending}
-              disabled={!name.trim()}
-            >
-              {submitLabel}
-            </LoadingButton>
-            {onCancel && (
-              <Button type="button" variant="ghost" onClick={onCancel}>
-                ยกเลิก
-              </Button>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field>
+              <FormLabel htmlFor={`${formId}-icon`} icon={Sparkles}>
+                ไอคอน
+              </FormLabel>
+              <IconPicker id={`${formId}-icon`} icon={icon} color={color} onChange={setIcon} />
+            </Field>
+            <Field>
+              <FormLabel htmlFor={`${formId}-color`} icon={Palette}>
+                สี
+              </FormLabel>
+              <ColorPicker id={`${formId}-color`} color={color} onChange={setColor} />
+            </Field>
+            <Field className={!initial ? undefined : "sm:col-span-2"}>
+              <FormLabel htmlFor={`${formId}-name`} icon={Building2}>
+                ชื่อฝ่าย
+              </FormLabel>
+              <Input
+                id={`${formId}-name`}
+                placeholder="ชื่อฝ่าย"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                maxLength={100}
+              />
+            </Field>
+            {!initial && (
+              <Field>
+                <FormLabel htmlFor={`${formId}-code`} icon={Hash}>
+                  รหัสฝ่าย
+                </FormLabel>
+                <Input
+                  id={`${formId}-code`}
+                  aria-label="รหัสฝ่าย"
+                  placeholder="รหัส (เช่น art)"
+                  title="ตัวพิมพ์เล็ก a-z, 0-9 และ - ตั้งแล้วเปลี่ยนไม่ได้ และฝ่ายที่มีรหัสลบไม่ได้"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toLowerCase())}
+                  pattern={DEPARTMENT_CODE_PATTERN.source}
+                  maxLength={DEPARTMENT_CODE_MAX_LENGTH}
+                  className="font-mono"
+                />
+              </Field>
             )}
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Field className="flex-1">
+              <FormLabel htmlFor={`${formId}-description`} icon={TextAlignStart}>
+                คำอธิบาย
+              </FormLabel>
+              <Input
+                id={`${formId}-description`}
+                placeholder="คำอธิบาย"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={500}
+              />
+            </Field>
+            <div className="flex gap-2">
+              <LoadingButton
+                type="submit"
+                icon={initial ? Save : Plus}
+                loading={pending}
+                disabled={!name.trim()}
+              >
+                {submitLabel}
+              </LoadingButton>
+              {onCancel && (
+                <Button type="button" variant="ghost" onClick={onCancel}>
+                  <X data-icon="inline-start" aria-hidden />
+                  ยกเลิก
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       </CardContent>
@@ -321,77 +363,64 @@ function DepartmentForm({
 }
 
 function IconPicker({
+  id,
   icon,
   color,
   onChange,
 }: {
+  id: string;
   icon: DepartmentIconKey;
   color: DepartmentColorKey;
   onChange: (icon: DepartmentIconKey) => void;
 }) {
+  const items: IconSelectItem<DepartmentIconKey>[] = DEPARTMENT_ICON_KEYS.map((key) => ({
+    value: key,
+    label: key,
+    icon: <DepartmentIcon department={{ icon: key, color }} />,
+  }));
   return (
-    <Select
+    <IconSelect<DepartmentIconKey>
+      id={id}
+      label="ไอคอน"
+      icon={<Sparkles aria-hidden className="text-muted-foreground" />}
+      searchable
+      searchPlaceholder="ค้นหาไอคอน"
+      items={items}
       value={icon}
-      onValueChange={(value: DepartmentIconKey | null) => {
+      onChange={(value) => {
         if (value) onChange(value);
       }}
-    >
-      <SelectTrigger aria-label="ไอคอน" className="shrink-0">
-        <SelectValue>
-          {(value: DepartmentIconKey) => <DepartmentIcon department={{ icon: value, color }} />}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent
-        align="start"
-        alignItemWithTrigger={false}
-        className="w-auto min-w-0"
-        listClassName="grid grid-cols-6 gap-1"
-      >
-        {DEPARTMENT_ICON_KEYS.map((key) => {
-          const Icon = DEPARTMENT_ICONS[key];
-          return (
-            // Square cells: the selection shows as a tint, not the check mark.
-            <SelectItem
-              key={key}
-              value={key}
-              aria-label={key}
-              className="size-9 justify-center p-0 data-selected:bg-foreground/10 *:first:justify-center *:[span]:last:hidden!"
-            >
-              <Icon />
-            </SelectItem>
-          );
-        })}
-      </SelectContent>
-    </Select>
+    />
   );
 }
 
 function ColorPicker({
+  id,
   color,
   onChange,
 }: {
+  id: string;
   color: DepartmentColorKey;
   onChange: (color: DepartmentColorKey) => void;
 }) {
+  const items: IconSelectItem<DepartmentColorKey>[] = DEPARTMENT_COLOR_KEYS.map((key) => ({
+    value: key,
+    label: key,
+    icon: <Swatch color={key} />,
+  }));
   return (
-    <Select
+    <IconSelect<DepartmentColorKey>
+      id={id}
+      label="สี"
+      icon={<Palette aria-hidden className="text-muted-foreground" />}
+      searchable
+      searchPlaceholder="ค้นหาสี"
+      items={items}
       value={color}
-      onValueChange={(value: DepartmentColorKey | null) => {
+      onChange={(value) => {
         if (value) onChange(value);
       }}
-    >
-      <SelectTrigger aria-label="สี" className="shrink-0">
-        <SelectValue>{(value: DepartmentColorKey) => <Swatch color={value} />}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {DEPARTMENT_COLOR_KEYS.map((key) => (
-          <SelectItem key={key} value={key}>
-            <Swatch color={key} />
-            <span className="capitalize">{key}</span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   );
 }
 

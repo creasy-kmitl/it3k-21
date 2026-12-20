@@ -4,17 +4,19 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@it3k/ui/components/collapsible";
-import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { cn } from "@it3k/ui/lib/utils";
 import { UTM_KEYS, type UtmKey } from "@it3k/db/short-link-rules";
-import { ChevronDown, Megaphone } from "lucide-react";
+import { ChevronDown, Globe, type LucideIcon, Megaphone, Share2 } from "lucide-react";
 import { useState } from "react";
 
-const FIELDS: Record<UtmKey, { label: string; placeholder: string }> = {
-  utm_source: { label: "มาจากที่ไหน (source)", placeholder: "เช่น poster, instagram" },
-  utm_medium: { label: "ช่องทาง (medium)", placeholder: "เช่น qr, social" },
-  utm_campaign: { label: "แคมเปญ (campaign)", placeholder: "เช่น it3k-21" },
+import { FormLabel } from "@/components/form-dialog";
+
+const FIELDS: Record<UtmKey, { label: string; placeholder: string; icon: LucideIcon }> = {
+  utm_source: { label: "มาจากที่ไหน (source)", placeholder: "เช่น poster, instagram", icon: Globe },
+  utm_medium: { label: "ช่องทาง (medium)", placeholder: "เช่น qr, social", icon: Share2 },
+  utm_campaign: { label: "แคมเปญ (campaign)", placeholder: "เช่น it3k-21", icon: Megaphone },
 };
 
 function parse(url: string): URL | null {
@@ -89,7 +91,9 @@ export function UtmFields({
         </FieldDescription>
         {UTM_KEYS.map((key) => (
           <Field key={key}>
-            <FieldLabel htmlFor={`link-${key}`}>{FIELDS[key].label}</FieldLabel>
+            <FormLabel htmlFor={`link-${key}`} icon={FIELDS[key].icon}>
+              {FIELDS[key].label}
+            </FormLabel>
             <Input
               id={`link-${key}`}
               value={utm[key]}

@@ -7,13 +7,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@it3k/ui/components/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldGroup } from "@it3k/ui/components/field";
 import { INSTITUTIONS, type Institution } from "@it3k/db/profile";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { EyeIcon } from "lucide-react";
+import { Building2, EyeIcon, GraduationCap, Shield, X } from "lucide-react";
 import { useState } from "react";
 
 import { DepartmentIcon } from "@/components/department-icon";
+import { FormLabel } from "@/components/form-dialog";
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
 import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
@@ -100,10 +101,13 @@ export function ViewAsDialog({
           </DialogHeader>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="view-as-kind">บทบาท</FieldLabel>
+              <FormLabel htmlFor="view-as-kind" icon={Shield}>
+                บทบาท
+              </FormLabel>
               <IconSelect<ViewAsKind>
                 id="view-as-kind"
                 label="บทบาท"
+                icon={<Shield aria-hidden className="text-muted-foreground" />}
                 items={kindItems}
                 value={kind}
                 onChange={(value) => value && setKind(value)}
@@ -111,10 +115,13 @@ export function ViewAsDialog({
             </Field>
             {needsDepartment && (
               <Field>
-                <FieldLabel htmlFor="view-as-department">ฝ่าย</FieldLabel>
+                <FormLabel htmlFor="view-as-department" icon={Building2}>
+                  ฝ่าย
+                </FormLabel>
                 <IconSelect
                   id="view-as-department"
                   label="ฝ่าย"
+                  icon={<Building2 aria-hidden className="text-muted-foreground" />}
                   placeholder="เลือกฝ่าย"
                   items={departmentItems}
                   value={departmentId || null}
@@ -125,10 +132,13 @@ export function ViewAsDialog({
               </Field>
             )}
             <Field>
-              <FieldLabel htmlFor="view-as-institution">สถาบัน</FieldLabel>
+              <FormLabel htmlFor="view-as-institution" icon={GraduationCap}>
+                สถาบัน
+              </FormLabel>
               <IconSelect
                 id="view-as-institution"
                 label="สถาบัน"
+                icon={<GraduationCap aria-hidden className="text-muted-foreground" />}
                 items={institutionItems}
                 value={institution ?? NO_INSTITUTION}
                 onChange={(value) =>
@@ -140,6 +150,7 @@ export function ViewAsDialog({
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
             <LoadingButton

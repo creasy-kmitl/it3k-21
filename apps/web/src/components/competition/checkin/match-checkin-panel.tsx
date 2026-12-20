@@ -151,6 +151,7 @@ export function MatchCheckinPanel({ matchId }: { matchId: string }) {
             ))}
             {short.length > 1 && (
               <Button variant="outline" onClick={() => setConfirming(short)}>
+                <Flag data-icon="inline-start" aria-hidden />
                 ปรับแพ้ทุกฝั่งที่ไม่ครบ
               </Button>
             )}

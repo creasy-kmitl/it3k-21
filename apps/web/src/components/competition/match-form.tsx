@@ -381,6 +381,7 @@ export function MatchForm({
               <span className="w-12 shrink-0 text-sm text-muted-foreground">ฝั่ง {index + 1}</span>
               <MatchSelect
                 label={`ทีมฝั่ง ${index + 1}`}
+                icon={<Users aria-hidden className="text-muted-foreground" />}
                 items={teamItems}
                 value={side.teamId}
                 disabled={divisionId === null}
@@ -403,6 +404,7 @@ export function MatchForm({
             {side.teamId === null && !isSubMatch && (
               <MatchSelect
                 label={`ฝั่ง ${index + 1} มาจาก`}
+                icon={<GitMerge aria-hidden className="text-muted-foreground" />}
                 items={sourceItems}
                 value={sideSourceValue(side)}
                 disabled={divisionId === null}
@@ -464,6 +466,7 @@ export function MatchForm({
             <MatchSelect
               id="match-group"
               label="สาย"
+              icon={<Layers aria-hidden className="text-muted-foreground" />}
               items={[
                 { value: null, label: "ไม่มีสาย" },
                 ...groups.map((g) => ({
@@ -516,6 +519,7 @@ export function MatchForm({
           <MatchSelect
             id="match-venue"
             label="สถานที่"
+            icon={<MapPin aria-hidden className="text-muted-foreground" />}
             items={[
               { value: null, label: "ยังไม่กำหนด" },
               ...venues.map((v) => ({ value: v.id, label: v.name })),

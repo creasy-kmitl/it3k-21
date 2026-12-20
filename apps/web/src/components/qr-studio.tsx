@@ -642,6 +642,7 @@ export function QrStudio({
                 <LabelRow
                   htmlFor="qr-text"
                   label="URL หรือข้อความ"
+                  icon={TextCursorInput}
                   hint="QR เก็บข้อความตามที่พิมพ์ทุกตัวอักษร รวมถึงภาษาไทย ห้ามใส่รหัสผ่าน เบอร์โทร หรือข้อมูลส่วนตัว"
                 />
                 <Textarea
@@ -670,6 +671,7 @@ export function QrStudio({
                 <OptionSelect
                   id="qr-logo"
                   label="โลโก้กลาง QR"
+                  icon={ImageIcon}
                   hint="ใช้ไฟล์ PNG, JPG, WebP หรือ SVG ได้ รูปอยู่ในเครื่องนี้เท่านั้น โลโก้บังจุดบางส่วน QR จึงเปลี่ยนไปใช้การกู้คืนข้อมูลระดับ H ให้อัตโนมัติ"
                   options={logoOptions(uploaded?.name ?? null)}
                   value={logoChoice}
@@ -678,6 +680,7 @@ export function QrStudio({
                 <OptionSelect
                   id="qr-logo-size"
                   label="ขนาดโลโก้"
+                  icon={Scaling}
                   options={LOGO_SIZE_OPTIONS}
                   value={String(logoSize)}
                   disabled={logoChoice === "none"}

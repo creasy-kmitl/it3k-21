@@ -28,7 +28,7 @@ import {
 import { Input } from "@it3k/ui/components/input";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
-import { type LucideIcon, Save } from "lucide-react";
+import { type LucideIcon, Save, Trash2, X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import type { z } from "zod";
 
@@ -44,14 +44,14 @@ export function FormLabel({
   className,
   children,
 }: {
-  htmlFor: string;
-  icon?: LucideIcon;
+  htmlFor?: string;
+  icon: LucideIcon;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <FieldLabel htmlFor={htmlFor} className={cn(LABEL_ICON, className)}>
-      {Icon && <Icon aria-hidden />}
+      <Icon aria-hidden />
       {children}
     </FieldLabel>
   );
@@ -89,7 +89,7 @@ export function ConfirmDelete({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-          <LoadingButton variant="destructive" loading={pending} onClick={onConfirm}>
+          <LoadingButton variant="destructive" icon={Trash2} loading={pending} onClick={onConfirm}>
             ลบ
           </LoadingButton>
         </AlertDialogFooter>
@@ -155,6 +155,7 @@ export function FormDialog({
           <FieldGroup>{children}</FieldGroup>
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
             <LoadingButton
@@ -184,7 +185,7 @@ export function TextField({
 }: {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon: LucideIcon;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -219,7 +220,7 @@ export function TextAreaField({
 }: {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon: LucideIcon;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -254,26 +255,27 @@ export type Choice<T extends string> = {
 export function ChoiceField<T extends string>({
   id,
   label,
-  icon,
+  icon: Icon,
   value,
   options,
   onChange,
 }: {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon: LucideIcon;
   value: T;
   options: Choice<T>[];
   onChange: (value: T) => void;
 }) {
   return (
     <Field>
-      <FormLabel htmlFor={id} icon={icon}>
+      <FormLabel htmlFor={id} icon={Icon}>
         {label}
       </FormLabel>
       <IconSelect<T>
         id={id}
         label={label}
+        icon={<Icon aria-hidden className="text-muted-foreground" />}
         items={options.map((option) => ({
           value: option.value,
           label: option.label,

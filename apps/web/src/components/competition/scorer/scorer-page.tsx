@@ -11,6 +11,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  ArrowRight,
+  ClipboardPen,
   CloudOff,
   CloudUpload,
   EyeOff,
@@ -289,6 +291,7 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
         )}
         <div className="ms-auto flex flex-wrap gap-2">
           <Button variant="ghost" size="lg" onClick={() => setRecording(true)}>
+            <ClipboardPen data-icon="inline-start" aria-hidden />
             ผลพิเศษ
           </Button>
           {!finished && (
@@ -432,6 +435,7 @@ function PeriodBar({
         <div className="ms-auto flex flex-wrap gap-2">
           {manualShootoutLabel && (
             <Button variant="secondary" size="lg" disabled={disabled} onClick={onEnterShootout}>
+              <ArrowRight data-icon="inline-start" aria-hidden />
               {manualShootoutLabel}
             </Button>
           )}
@@ -442,6 +446,7 @@ function PeriodBar({
               disabled={disabled}
               onClick={() => onSend({ type: "period", period: next.period })}
             >
+              <ArrowRight data-icon="inline-start" aria-hidden />
               {next.text}
             </Button>
           )}

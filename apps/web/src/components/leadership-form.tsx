@@ -13,14 +13,26 @@ import {
   FieldDescription,
   FieldError,
   FieldGroup,
-  FieldLabel,
   FieldLegend,
   FieldSet,
 } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, Unlink } from "lucide-react";
+import {
+  AtSign,
+  Building2,
+  ContactRound,
+  Crown,
+  Phone,
+  Plus,
+  Save,
+  Smile,
+  Trash2,
+  Unlink,
+  UserRound,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -35,6 +47,7 @@ import {
 } from "@/lib/leadership";
 
 import { DepartmentIcon } from "./department-icon";
+import { FormLabel } from "./form-dialog";
 import { IconSelect, type IconSelectItem } from "./icon-select";
 import { ROLE_BADGES } from "./role-badge";
 import { ROLE_LABELS } from "./leadership-list";
@@ -210,10 +223,13 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="departmentId">
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
-                <FieldLabel htmlFor="leadership-department">ฝ่าย</FieldLabel>
+                <FormLabel htmlFor="leadership-department" icon={Building2}>
+                  ฝ่าย
+                </FormLabel>
                 <IconSelect
                   id="leadership-department"
                   label="ฝ่าย"
+                  icon={<Building2 aria-hidden className="text-muted-foreground" />}
                   placeholder="เลือกฝ่าย"
                   items={departmentItems}
                   disabled={selfOnly}
@@ -236,10 +252,13 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="role">
             {(field) => (
               <Field>
-                <FieldLabel htmlFor="leadership-role">ตำแหน่ง</FieldLabel>
+                <FormLabel htmlFor="leadership-role" icon={Crown}>
+                  ตำแหน่ง
+                </FormLabel>
                 <IconSelect<Role>
                   id="leadership-role"
                   label="ตำแหน่ง"
+                  icon={<Crown aria-hidden className="text-muted-foreground" />}
                   items={ROLE_ITEMS}
                   disabled={selfOnly}
                   value={field.state.value}
@@ -254,7 +273,9 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="name">
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
-                <FieldLabel htmlFor="leadership-name">ชื่อ</FieldLabel>
+                <FormLabel htmlFor="leadership-name" icon={UserRound}>
+                  ชื่อ
+                </FormLabel>
                 <Input
                   id="leadership-name"
                   required
@@ -274,7 +295,9 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="nickname">
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
-                <FieldLabel htmlFor="leadership-nickname">ชื่อเล่น</FieldLabel>
+                <FormLabel htmlFor="leadership-nickname" icon={Smile}>
+                  ชื่อเล่น
+                </FormLabel>
                 <Input
                   id="leadership-nickname"
                   maxLength={40}
@@ -310,9 +333,9 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
                   checked={field.state.value}
                   onCheckedChange={(checked) => field.handleChange(checked)}
                 />
-                <FieldLabel htmlFor="leadership-replace-contact">
+                <FormLabel htmlFor="leadership-replace-contact" icon={ContactRound}>
                   เปลี่ยนเบอร์โทรและช่องทางติดต่อ
-                </FieldLabel>
+                </FormLabel>
               </Field>
             )}
           </form.Field>
@@ -329,7 +352,9 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
                 <form.Field name="phone">
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
-                      <FieldLabel htmlFor="leadership-phone">เบอร์โทร</FieldLabel>
+                      <FormLabel htmlFor="leadership-phone" icon={Phone}>
+                        เบอร์โทร
+                      </FormLabel>
                       <Input
                         id="leadership-phone"
                         type="tel"
@@ -353,6 +378,7 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
                             {(field) => (
                               <IconSelect<Platform>
                                 label={`แพลตฟอร์ม ${i + 1}`}
+                                icon={<AtSign aria-hidden className="text-muted-foreground" />}
                                 items={PLATFORMS}
                                 value={field.state.value}
                                 onChange={(platform) => {
@@ -422,13 +448,14 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
         <div className="flex gap-2">
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(isSubmitting) => (
-              <LoadingButton type="submit" loading={isSubmitting}>
+              <LoadingButton type="submit" icon={Save} loading={isSubmitting}>
                 บันทึก
               </LoadingButton>
             )}
           </form.Subscribe>
           {onCancel && (
             <Button type="button" variant="ghost" onClick={onCancel}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
           )}
@@ -459,7 +486,7 @@ function AccountPicker({
   if (value) {
     return (
       <Field>
-        <FieldLabel>บัญชีผู้ใช้</FieldLabel>
+        <FormLabel icon={UserRound}>บัญชีผู้ใช้</FormLabel>
         <div className="flex items-center gap-2">
           <span className="text-sm">{value.name}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => onChange(null)}>
@@ -472,7 +499,9 @@ function AccountPicker({
 
   return (
     <Field>
-      <FieldLabel htmlFor="leadership-account">บัญชีผู้ใช้</FieldLabel>
+      <FormLabel htmlFor="leadership-account" icon={UserRound}>
+        บัญชีผู้ใช้
+      </FormLabel>
       <Combobox
         items={users.data?.items ?? []}
         filter={null}

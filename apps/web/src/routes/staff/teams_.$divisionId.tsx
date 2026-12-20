@@ -16,7 +16,18 @@ import { Tabs, TabsList, TabsTrigger } from "@it3k/ui/components/tabs";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Pencil, Plus, Settings2, Shuffle, Trash2, Undo2, Users2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Pencil,
+  Plus,
+  Save,
+  Settings2,
+  Shuffle,
+  Trash2,
+  Type,
+  Undo2,
+  Users2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -406,6 +417,7 @@ export function DivisionTeamsPage({
             </Button>
             <LoadingButton
               type="button"
+              icon={Save}
               className="h-11 flex-1 sm:h-9 sm:flex-none"
               loading={save.isPending}
               onClick={() => save.mutate()}
@@ -467,6 +479,7 @@ export function DivisionTeamsPage({
                 setDialog(null);
               }}
             >
+              <Undo2 data-icon="inline-start" aria-hidden />
               ยกเลิกการแก้ไข
             </Button>
           </AlertDialogFooter>
@@ -573,6 +586,7 @@ function RenameDialog({
       <TextField
         id="team-name"
         label="ชื่อทีม"
+        icon={Type}
         value={name}
         onChange={setName}
         maxLength={60}

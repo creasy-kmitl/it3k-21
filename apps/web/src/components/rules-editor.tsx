@@ -10,10 +10,12 @@ import {
   Eye,
   FilePlus2,
   Pencil,
+  Save,
   Trash2,
   Type,
   Undo2,
   Upload,
+  X,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -328,9 +330,11 @@ export function RulesEditor({
       <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         {dirty && <span className="mr-auto text-xs text-muted-foreground">ยังไม่ได้บันทึก</span>}
         <Button variant="outline" onClick={() => setDraft(null)} disabled={save.isPending}>
+          <X data-icon="inline-start" aria-hidden />
           ยกเลิก
         </Button>
         <LoadingButton
+          icon={Save}
           loading={save.isPending}
           disabled={tooLong || !dirty}
           onClick={() => save.mutate(draft.text)}

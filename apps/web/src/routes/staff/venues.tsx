@@ -23,6 +23,7 @@ import {
   TextAlignStart,
   Trash2,
   Type,
+  X,
 } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -516,6 +517,7 @@ function DraftCard({
           <Plus /> เพิ่มสถานที่ที่นี่
         </Button>
         <Button size="lg" variant="outline" onClick={onCancel}>
+          <X data-icon="inline-start" aria-hidden />
           ยกเลิก
         </Button>
       </div>
@@ -557,6 +559,7 @@ function MoveCard({
           {pending ? <Spinner /> : <Check />} บันทึกตำแหน่ง
         </Button>
         <Button size="lg" variant="outline" onClick={onCancel}>
+          <X data-icon="inline-start" aria-hidden />
           ยกเลิก
         </Button>
       </div>

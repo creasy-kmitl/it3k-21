@@ -36,7 +36,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@it3k/ui/components/empty";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldGroup } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Textarea } from "@it3k/ui/components/textarea";
@@ -57,8 +57,10 @@ import {
   History,
   IdCard,
   type LucideIcon,
+  MessageSquareText,
   Pencil,
   RotateCcw,
+  Save,
   Search,
   SearchX,
   Shirt,
@@ -462,6 +464,7 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
         <IconSelect
           label="กีฬา"
+          searchable
           items={sportItems}
           loading={sports.isPending}
           loadError={sports.isError}
@@ -473,6 +476,7 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
         {scope?.kind === "all" && (
           <IconSelect
             label="สถาบัน"
+            searchable
             items={institutionItems}
             value={filters.institution ?? null}
             icon={<GraduationCap aria-hidden className="text-muted-foreground" />}
@@ -484,9 +488,10 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
         )}
         <IconSelect
           label="เรียงตาม"
+          searchable
           items={sortItems}
           value={filters.sort ?? "division"}
-          icon={<ArrowUpDown aria-hidden />}
+          icon={<ArrowUpDown aria-hidden className="text-muted-foreground" />}
           onChange={(sort) =>
             setFilters({
               sort: sort === "division" ? undefined : (sort ?? undefined),
@@ -987,7 +992,9 @@ function RejectDialog({
             </DialogDescription>
           </DialogHeader>
           <Field data-invalid={!!issue}>
-            <FieldLabel htmlFor="reject-note">เหตุผล</FieldLabel>
+            <IconLabel htmlFor="reject-note" icon={MessageSquareText}>
+              เหตุผล
+            </IconLabel>
             <Textarea
               id="reject-note"
               value={note}
@@ -999,9 +1006,10 @@ function RejectDialog({
           </Field>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
-            <LoadingButton type="submit" variant="destructive" loading={reject.isPending}>
+            <LoadingButton type="submit" variant="destructive" icon={X} loading={reject.isPending}>
               ไม่อนุมัติ
             </LoadingButton>
           </DialogFooter>
@@ -1090,6 +1098,7 @@ function EditDialog({ item, onClose }: { item: AthleteItem; onClose: () => void 
               <IconSelect
                 id="athlete-institution"
                 label="สถาบันของนักกีฬา"
+                icon={<GraduationCap aria-hidden className="text-muted-foreground" />}
                 items={institutionItems}
                 value={institution}
                 onChange={(value) => value && setInstitution(value)}
@@ -1107,9 +1116,10 @@ function EditDialog({ item, onClose }: { item: AthleteItem; onClose: () => void 
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
-            <LoadingButton type="submit" loading={save.isPending}>
+            <LoadingButton type="submit" icon={Save} loading={save.isPending}>
               บันทึก
             </LoadingButton>
           </DialogFooter>

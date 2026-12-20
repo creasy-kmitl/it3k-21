@@ -12,6 +12,7 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
+  Building2,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -19,6 +20,7 @@ import {
   Search,
   SearchX,
   Users,
+  X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useRef } from "react";
 
@@ -147,6 +149,8 @@ export default function LeadershipDirectory({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <IconSelect
           label="ฝ่าย"
+          icon={<Building2 aria-hidden className="text-muted-foreground" />}
+          searchable
           items={[{ value: null, label: "ทุกฝ่าย", icon: ALL_DEPARTMENTS_ICON }, ...departmentItems]}
           value={departmentId ?? null}
           onChange={(value) => setDepartmentId(value ?? undefined)}
@@ -301,6 +305,7 @@ function EmptyRoster({
         <EmptyContent className="flex-row justify-center">
           {query && (
             <Button variant="outline" size="sm" onClick={onClearSearch}>
+              <X data-icon="inline-start" aria-hidden />
               ล้างคำค้นหา
             </Button>
           )}

@@ -48,6 +48,7 @@ import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   CalendarDays,
   Eye,
   History,
@@ -399,6 +400,8 @@ function AudiencePicker({
           <Row label="กีฬา">
             <IconSelect
               label="กีฬา"
+              icon={<Trophy aria-hidden className="text-muted-foreground" />}
+              searchable
               items={sportItems}
               value={value.sportId}
               onChange={(next) => set({ sportId: next, divisionIds: [] })}
@@ -438,6 +441,7 @@ function AudiencePicker({
           {eventItems.length ? (
             <IconSelect
               label="กิจกรรม"
+              icon={<CalendarDays aria-hidden className="text-muted-foreground" />}
               placeholder="เลือกกิจกรรม"
               items={eventItems}
               value={value.eventId}
@@ -509,6 +513,7 @@ function PreviewDialog({
         />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={sending}>
+            <ArrowLeft data-icon="inline-start" aria-hidden />
             กลับไปแก้ไข
           </Button>
           <Button onClick={() => setConfirm(true)} disabled={blocked || sending}>

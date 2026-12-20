@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@it3k/ui/components/dialog";
 import { Input } from "@it3k/ui/components/input";
-import { Flag, Save } from "lucide-react";
+import { ArrowLeft, Flag, Save, X } from "lucide-react";
 import { useState } from "react";
 
 import { LoadingButton } from "@/components/loading-button";
@@ -51,6 +51,7 @@ export function FinishDialog({
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <ArrowLeft data-icon="inline-start" aria-hidden />
             กลับไปใส่คะแนน
           </Button>
           <LoadingButton
@@ -184,6 +185,7 @@ export function ResultDialog({
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <X data-icon="inline-start" aria-hidden />
             ยกเลิก
           </Button>
           <LoadingButton

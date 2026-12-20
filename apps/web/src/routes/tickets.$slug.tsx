@@ -158,6 +158,7 @@ function TicketStub({
           render={<Link to="/events/$eventId" params={{ eventId: ticketRef(ticket.event) }} />}
           nativeButton={false}
         >
+          <CalendarRange data-icon="inline-start" aria-hidden />
           ดูรายละเอียดกิจกรรม
         </Button>
       </div>

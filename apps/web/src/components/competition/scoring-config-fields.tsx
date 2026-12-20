@@ -13,11 +13,30 @@ import {
 } from "@it3k/db/competition-rules";
 import { DIVISION_PRESETS } from "@it3k/db/scoring/presets";
 import { Checkbox } from "@it3k/ui/components/checkbox";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldGroup } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
+import {
+  ArrowUpDown,
+  Clock,
+  Equal,
+  Flag,
+  Gauge,
+  Hash,
+  Layers,
+  ListOrdered,
+  type LucideIcon,
+  PauseCircle,
+  Plus,
+  Scale,
+  Swords,
+  Target,
+  Timer,
+  Trophy,
+  Type,
+} from "lucide-react";
 import { useId, useState } from "react";
 
-import { ChoiceField } from "../form-dialog";
+import { ChoiceField, FormLabel } from "../form-dialog";
 
 export type ScoringConfigFieldsProps = {
   value: ScoringConfig;
@@ -43,6 +62,7 @@ export function ScoringConfigFields({ value, onChange, disabled }: ScoringConfig
       <ChoiceField<ScoringEngine>
         id={`${id}-engine`}
         label="วิธีนับคะแนน"
+        icon={Trophy}
         value={value.engine}
         options={SCORING_ENGINES.map((engine) => ({ value: engine, label: ENGINE_LABELS[engine] }))}
         onChange={(engine) => engine !== value.engine && onChange(ENGINE_DEFAULTS[engine]())}
@@ -62,6 +82,7 @@ type EngineProps<C> = { value: C; onChange: (value: C) => void };
 
 function NumberField({
   label,
+  icon,
   value,
   onChange,
   min = 1,
@@ -70,6 +91,7 @@ function NumberField({
   description,
 }: {
   label: string;
+  icon: LucideIcon;
   value: number | null;
   onChange: (value: number | null) => void;
   min?: number;
@@ -81,7 +103,9 @@ function NumberField({
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FormLabel htmlFor={id} icon={icon}>
+        {label}
+      </FormLabel>
       <Input
         id={id}
         type="number"
@@ -107,17 +131,21 @@ function NumberField({
 
 function TextInputField({
   label,
+  icon,
   value,
   onChange,
 }: {
   label: string;
+  icon: LucideIcon;
   value: string;
   onChange: (value: string) => void;
 }) {
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FormLabel htmlFor={id} icon={icon}>
+        {label}
+      </FormLabel>
       <Input
         id={id}
         value={value}
@@ -130,10 +158,12 @@ function TextInputField({
 
 function CheckField({
   label,
+  icon,
   checked,
   onChange,
 }: {
   label: string;
+  icon: LucideIcon;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
@@ -141,7 +171,9 @@ function CheckField({
   return (
     <Field orientation="horizontal">
       <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next)} />
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FormLabel htmlFor={id} icon={icon}>
+        {label}
+      </FormLabel>
     </Field>
   );
 }
@@ -160,6 +192,7 @@ export function parseNumberList(text: string, max: number): number[] | null {
 
 function ListField({
   label,
+  icon,
   value,
   onChange,
   max,
@@ -167,6 +200,7 @@ function ListField({
   optional,
 }: {
   label: string;
+  icon: LucideIcon;
   value: number[] | null;
   onChange: (value: number[] | null) => void;
   max: number;
@@ -178,7 +212,9 @@ function ListField({
   const parsed = parseNumberList(text, max);
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FormLabel htmlFor={id} icon={icon}>
+        {label}
+      </FormLabel>
       <Input
         id={id}
         inputMode="numeric"
@@ -219,6 +255,7 @@ export function formatDurationSeconds(seconds: number | null): string {
 
 function DurationField({
   label,
+  icon,
   value,
   onChange,
   maxSeconds,
@@ -226,6 +263,7 @@ function DurationField({
   description,
 }: {
   label: string;
+  icon: LucideIcon;
   value: number | null;
   onChange: (value: number | null) => void;
   maxSeconds: number;
@@ -237,7 +275,9 @@ function DurationField({
   const parsed = parseDurationSeconds(text, maxSeconds);
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FormLabel htmlFor={id} icon={icon}>
+        {label}
+      </FormLabel>
       <Input
         id={id}
         inputMode="text"
@@ -262,6 +302,7 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
     <>
       <ListField
         label="ปุ่มเพิ่มคะแนน"
+        icon={Plus}
         value={value.buttons}
         max={10}
         description="แต้มที่กดได้ คั่นด้วยจุลภาค เช่น 1, 2, 3 (สูงสุด 6 ปุ่ม)"
@@ -272,23 +313,27 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
       <div className="grid grid-cols-2 gap-3">
         <NumberField
           label="จำนวนช่วง"
+          icon={Layers}
           value={value.periods.count}
           max={8}
           onChange={(count) => count && set({ periods: { ...value.periods, count } })}
         />
         <TextInputField
           label="ชื่อช่วง"
+          icon={Type}
           value={value.periods.label}
           onChange={(label) => set({ periods: { ...value.periods, label } })}
         />
       </div>
       <CheckField
         label="เสมอได้ (เช่น รอบแบ่งกลุ่ม)"
+        icon={Equal}
         checked={value.allowDraw}
         onChange={(allowDraw) => set({ allowDraw })}
       />
       <CheckField
         label="ต่อเวลาเมื่อเสมอ"
+        icon={Timer}
         checked={value.overtime !== null}
         onChange={(on) => set({ overtime: on ? { label: "ต่อเวลา", maxPeriods: null } : null })}
       />
@@ -296,11 +341,13 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
         <div className="grid grid-cols-2 gap-3">
           <TextInputField
             label="ชื่อช่วงต่อเวลา"
+            icon={Type}
             value={value.overtime.label}
             onChange={(label) => set({ overtime: { ...value.overtime, label } })}
           />
           <NumberField
             label="จำนวนช่วงต่อเวลาสูงสุด"
+            icon={Hash}
             value={value.overtime.maxPeriods ?? null}
             max={5}
             optional
@@ -313,6 +360,7 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
       )}
       <CheckField
         label="ยิงโทษเมื่อยังเสมอ"
+        icon={Target}
         checked={value.shootout !== null}
         onChange={(on) => set({ shootout: on ? { label: "ยิงโทษ", kicks: 5 } : null })}
       />
@@ -320,11 +368,13 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
         <div className="grid grid-cols-2 gap-3">
           <TextInputField
             label="ชื่อการยิงโทษ"
+            icon={Type}
             value={value.shootout.label}
             onChange={(label) => set({ shootout: { ...(value.shootout ?? { kicks: 5 }), label } })}
           />
           <NumberField
             label="จำนวนครั้งต่อฝ่าย"
+            icon={Hash}
             value={value.shootout.kicks}
             max={10}
             onChange={(kicks) =>
@@ -336,6 +386,7 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
       <div className="grid grid-cols-2 gap-3">
         <NumberField
           label="แต้มที่ชนะทันที"
+          icon={Target}
           value={value.targetScore}
           max={200}
           optional
@@ -346,6 +397,7 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
         />
         <NumberField
           label="ต้องนำอย่างน้อย"
+          icon={ArrowUpDown}
           value={value.targetWinBy}
           max={5}
           optional
@@ -354,6 +406,7 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
       </div>
       <CheckField
         label="ใช้นาฬิกาจับเวลา"
+        icon={Clock}
         checked={value.clock !== null}
         onChange={(on) => set({ clock: on ? { periodSeconds: 600, overtimeSeconds: null } : null })}
       />
@@ -361,6 +414,7 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
         <div className="grid grid-cols-2 gap-3">
           <DurationField
             label="เวลาต่อช่วง (นาที หรือ นาที:วินาที)"
+            icon={Clock}
             value={value.clock.periodSeconds}
             maxSeconds={120 * 60}
             description="เช่น 10 หรือ 7:30"
@@ -376,6 +430,7 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
           />
           <DurationField
             label="เวลาต่อเวลา (นาที หรือ นาที:วินาที)"
+            icon={Timer}
             value={value.clock.overtimeSeconds}
             maxSeconds={60 * 60}
             optional
@@ -400,18 +455,21 @@ function SetsFields({ value, onChange }: EngineProps<SetsConfig>) {
     <div className="grid grid-cols-2 gap-3">
       <NumberField
         label="แต้มต่อเซต"
+        icon={Target}
         value={value.pointsPerSet}
         max={99}
         onChange={(pointsPerSet) => pointsPerSet && set({ pointsPerSet })}
       />
       <NumberField
         label="ต้องห่างอย่างน้อย"
+        icon={ArrowUpDown}
         value={value.winBy}
         max={5}
         onChange={(winBy) => winBy && set({ winBy })}
       />
       <NumberField
         label="แต้มสูงสุด"
+        icon={Flag}
         value={value.cap}
         max={99}
         optional
@@ -420,12 +478,14 @@ function SetsFields({ value, onChange }: EngineProps<SetsConfig>) {
       />
       <NumberField
         label="ชนะกี่เซตจึงชนะแมตช์"
+        icon={Trophy}
         value={value.setsToWin}
         max={5}
         onChange={(setsToWin) => setsToWin && set({ setsToWin })}
       />
       <NumberField
         label="พักเมื่อผู้นำถึง"
+        icon={PauseCircle}
         value={value.intervalAt}
         max={99}
         optional
@@ -433,6 +493,7 @@ function SetsFields({ value, onChange }: EngineProps<SetsConfig>) {
       />
       <TextInputField
         label="ชื่อเซต"
+        icon={Type}
         value={value.setLabel}
         onChange={(setLabel) => set({ setLabel })}
       />
@@ -447,18 +508,21 @@ function SeriesFields({ value, onChange }: EngineProps<SeriesConfig>) {
       <div className="grid grid-cols-2 gap-3">
         <NumberField
           label="ชนะกี่ครั้งจึงชนะแมตช์"
+          icon={Trophy}
           value={value.gamesToWin}
           max={9}
           onChange={(gamesToWin) => gamesToWin && set({ gamesToWin })}
         />
         <TextInputField
           label="ชื่อแต่ละเกม"
+          icon={Type}
           value={value.gameLabel}
           onChange={(gameLabel) => set({ gameLabel })}
         />
       </div>
       <CheckField
         label="นับจากผลแมตช์ย่อย (เช่น ปิงปองประเภททีม)"
+        icon={Swords}
         checked={value.fromSubMatches}
         onChange={(fromSubMatches) => set({ fromSubMatches })}
       />
@@ -471,12 +535,14 @@ function EndsFields({ value, onChange }: EngineProps<EndsConfig>) {
     <div className="grid grid-cols-2 gap-3">
       <NumberField
         label="แต้มสูงสุดต่อเอนด์"
+        icon={Hash}
         value={value.maxPerEnd}
         max={12}
         onChange={(maxPerEnd) => maxPerEnd && onChange({ ...value, maxPerEnd })}
       />
       <NumberField
         label="แต้มที่ชนะ"
+        icon={Target}
         value={value.targetScore}
         max={99}
         onChange={(targetScore) => targetScore && onChange({ ...value, targetScore })}
@@ -493,6 +559,7 @@ function RaceFields({ value, onChange }: EngineProps<RaceConfig>) {
       <ChoiceField<RaceConfig["measure"]>
         id={`${id}-measure`}
         label="วัดผลจาก"
+        icon={Gauge}
         value={value.measure}
         options={[
           { value: "time", label: "เวลา (น้อยชนะ)" },
@@ -511,6 +578,7 @@ function RaceFields({ value, onChange }: EngineProps<RaceConfig>) {
       />
       <ListField
         label="คะแนนตามอันดับ"
+        icon={ListOrdered}
         value={value.placementPoints}
         max={100}
         optional
@@ -522,6 +590,7 @@ function RaceFields({ value, onChange }: EngineProps<RaceConfig>) {
       <div className="grid grid-cols-2 gap-3">
         <NumberField
           label="จำนวนเกม"
+          icon={Hash}
           value={value.games}
           max={10}
           onChange={(games) => games && set({ games })}
@@ -529,6 +598,7 @@ function RaceFields({ value, onChange }: EngineProps<RaceConfig>) {
         <ChoiceField<RaceConfig["decideBy"]>
           id={`${id}-decide`}
           label="ตัดสินจาก"
+          icon={Scale}
           value={value.decideBy}
           options={[
             { value: "total", label: "ผลรวมทุกเกม" },
