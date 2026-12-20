@@ -114,6 +114,7 @@ export const sportDivision = sqliteTable(
     checkinClosesMin: integer("checkin_closes_min").notNull().default(10),
     // Null: lineupStarters, else teamMinSize.
     checkinMinPlayers: integer("checkin_min_players"),
+    allowWalkin: integer("allow_walkin", { mode: "boolean" }).notNull().default(false),
     awardsMedals: integer("awards_medals", { mode: "boolean" }).notNull().default(true),
     // Bumped by every change to the settings above, so two editors cannot
     // overwrite each other.

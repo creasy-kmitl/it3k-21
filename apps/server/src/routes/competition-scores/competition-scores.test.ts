@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { ScoreEventPayload } from "@it3k/db/competition-rules";
 import {
   competitionChange,
+  competitionGroup,
+  competitionGroupTeam,
   competitionLineup,
   competitionMatch,
   competitionMatchParticipant,
   competitionScoreEvent,
+  competitionTeam,
   competitionTeamMember,
   sportRegistration,
 } from "@it3k/db/schema/index";
@@ -519,5 +522,267 @@ describe("knockout advance", () => {
     const won = await walkover(semi.id, defined(await versionOf(semi.id)), home.id, away.id);
     expect(won.res.status).toBe(200);
     expect(await teamOf(finalSide.id)).toBeNull();
+  });
+});
+
+describe("group standings auto-advance and sport rules", () => {
+  async function seedGroupWithFinal() {
+    const divisionId = await t.divisionId("football");
+    const teams = await t.db
+      .insert(competitionTeam)
+      .values([
+        { divisionId, institution: "kmitl" },
+        { divisionId, institution: "kmutt" },
+        { divisionId, institution: "kmutnb-bangkok" },
+      ])
+      .returning();
+    const [teamA, teamB, teamC] = teams.map((row) => row.id) as [string, string, string];
+    const [group] = await t.db
+      .insert(competitionGroup)
+      .values({ divisionId, stageName: "รอบคัดเลือก", name: "A" })
+      .returning();
+    const groupId = defined(group).id;
+    await t.db.insert(competitionGroupTeam).values([
+      { groupId, teamId: teamA, seed: 1 },
+      { groupId, teamId: teamB, seed: 2 },
+      { groupId, teamId: teamC, seed: 3 },
+    ]);
+
+    const mkMatch = async (a: string, b: string, matchNo: number) => {
+      const [m] = await t.db
+        .insert(competitionMatch)
+        .values({ divisionId, groupId, stageName: "รอบคัดเลือก", matchNo })
+        .returning();
+      const sides = await t.db
+        .insert(competitionMatchParticipant)
+        .values([
+          { matchId: defined(m).id, teamId: a, slot: 1 },
+          { matchId: defined(m).id, teamId: b, slot: 2 },
+        ])
+        .returning();
+      return {
+        match: defined(m),
+        sides: sides as [(typeof sides)[number], (typeof sides)[number]],
+      };
+    };
+
+    const m1 = await mkMatch(teamA, teamB, 1);
+    const m2 = await mkMatch(teamB, teamC, 2);
+    const m3 = await mkMatch(teamA, teamC, 3);
+
+    const [final] = await t.db
+      .insert(competitionMatch)
+      .values({ divisionId, stageName: "ชิงชนะเลิศ", matchNo: 4 })
+      .returning();
+    const finalSides = await t.db
+      .insert(competitionMatchParticipant)
+      .values([
+        {
+          matchId: defined(final).id,
+          slot: 1,
+          label: "อันดับ 1 สาย A",
+          sourceGroupId: groupId,
+          sourceRank: 1,
+        },
+        {
+          matchId: defined(final).id,
+          slot: 2,
+          label: "อันดับ 2 สาย A",
+          sourceGroupId: groupId,
+          sourceRank: 2,
+        },
+      ])
+      .returning();
+
+    return {
+      teamA,
+      teamB,
+      teamC,
+      m1,
+      m2,
+      m3,
+      final: defined(final),
+      finalSides: finalSides as [(typeof finalSides)[number], (typeof finalSides)[number]],
+    };
+  }
+
+  const playFootball = async (
+    matchId: string,
+    homeSideId: string,
+    awaySideId: string,
+    homeGoals: number,
+    awayGoals: number,
+  ) => {
+    const events = [
+      ...Array.from({ length: homeGoals }, () => goal(homeSideId)),
+      ...Array.from({ length: awayGoals }, () => goal(awaySideId)),
+      event({ type: "period", period: 3 }),
+    ];
+    const scored = board((await send("tech", "POST", `/${matchId}/events`, { events })).body);
+    return send("tech", "POST", `/${matchId}/finish`, {
+      force: false,
+      version: scored.match.version,
+    });
+  };
+
+  test("advances unique group ranks only after all group matches finish, and updates on correction", async () => {
+    const { teamA, teamB, teamC, m1, m2, m3, final, finalSides } = await seedGroupWithFinal();
+    const readFinal = async () =>
+      t.db
+        .select()
+        .from(competitionMatchParticipant)
+        .where(eq(competitionMatchParticipant.matchId, final.id))
+        .orderBy(asc(competitionMatchParticipant.slot));
+
+    // Finish m1 (A beats B 2-0) and m2 (B beats C 1-0); m3 still scheduled.
+    expect((await playFootball(m1.match.id, m1.sides[0].id, m1.sides[1].id, 2, 0)).res.status).toBe(
+      200,
+    );
+    expect((await playFootball(m2.match.id, m2.sides[0].id, m2.sides[1].id, 1, 0)).res.status).toBe(
+      200,
+    );
+    expect((await readFinal()).map((s) => s.teamId)).toEqual([null, null]);
+
+    // Finish last group match m3 (A beats C 1-0): standings A(6), B(3), C(0).
+    expect((await playFootball(m3.match.id, m3.sides[0].id, m3.sides[1].id, 1, 0)).res.status).toBe(
+      200,
+    );
+    expect((await readFinal()).map((s) => s.teamId)).toEqual([teamA, teamB]);
+    const [finalRow] = await t.db
+      .select({ version: competitionMatch.version })
+      .from(competitionMatch)
+      .where(eq(competitionMatch.id, final.id));
+    expect(finalRow?.version).toBe(final.version + 1);
+
+    // Correct m1 so B won by walkover instead of A: now B(6), A(3), C(0) — rank 1 and 2 swap!
+    const [m1After] = await t.db
+      .select({ version: competitionMatch.version })
+      .from(competitionMatch)
+      .where(eq(competitionMatch.id, m1.match.id));
+    const corrected = await send("tech", "POST", `/${m1.match.id}/result`, {
+      outcome: "walkover",
+      ranks: [
+        { participantId: m1.sides[0].id, rank: 2, outcome: "forfeit" },
+        { participantId: m1.sides[1].id, rank: 1, outcome: "walkover_win" },
+      ],
+      version: defined(m1After).version,
+    });
+    expect(corrected.res.status).toBe(200);
+    expect((await readFinal()).map((s) => s.teamId)).toEqual([teamB, teamA]);
+    expect(finalSides[0].sourceRank).toBe(1);
+    expect(teamC).toBeDefined();
+  });
+
+  test("does not auto-advance an unresolved tie in group standings", async () => {
+    const { m1, m2, m3, final } = await seedGroupWithFinal();
+    // Complete 3-way tie: every match ends 1-1 -> all 3 teams have 2 pts, 0 diff, 2 scored, H2H all tied.
+    await playFootball(m1.match.id, m1.sides[0].id, m1.sides[1].id, 1, 1);
+    await playFootball(m2.match.id, m2.sides[0].id, m2.sides[1].id, 1, 1);
+    await playFootball(m3.match.id, m3.sides[0].id, m3.sides[1].id, 1, 1);
+
+    const sides = await t.db
+      .select()
+      .from(competitionMatchParticipant)
+      .where(eq(competitionMatchParticipant.matchId, final.id))
+      .orderBy(asc(competitionMatchParticipant.slot));
+    expect(sides.map((s) => s.teamId)).toEqual([null, null]);
+  });
+
+  test("Valorant 1-map forfeit uses game events inside sets engine", async () => {
+    const { match, sides } = await seedMatch(t, "esports-valorant");
+    await t.db
+      .update(competitionMatch)
+      .set({
+        scoringConfig: {
+          engine: "sets",
+          pointsPerSet: 13,
+          winBy: 2,
+          cap: null,
+          setsToWin: 2,
+          intervalAt: null,
+          setLabel: "แผนที่",
+        },
+      })
+      .where(eq(competitionMatch.id, match.id));
+    const [home, away] = sides.map((s) => s.id) as [string, string];
+
+    // Map 1 awarded by forfeit via { type: "game" }.
+    const map1 = await send("tech", "POST", `/${match.id}/events`, {
+      events: [event({ type: "game", participantId: home })],
+    });
+    expect(map1.res.status).toBe(200);
+    const afterMap1 = board(map1.body);
+    expect(afterMap1.sides.map((s) => s.score)).toEqual([1, 0]);
+    expect(afterMap1.state).toMatchObject({ period: 2, decided: false });
+
+    // Map 2 also awarded to home -> BO3 decided 2-0.
+    const map2 = await send("tech", "POST", `/${match.id}/events`, {
+      events: [event({ type: "game", participantId: home })],
+    });
+    expect(map2.res.status).toBe(200);
+    const afterMap2 = board(map2.body);
+    expect(afterMap2.state.decided).toBe(true);
+    const done = await send("tech", "POST", `/${match.id}/finish`, {
+      force: false,
+      version: afterMap2.match.version,
+    });
+    expect(done.res.status).toBe(200);
+    expect(board(done.body).sides.map((s) => [s.score, s.outcome])).toEqual([
+      [2, "win"],
+      [0, "loss"],
+    ]);
+    expect(away).toBeDefined();
+  });
+
+  test("Chairball transitions from OT1 to shootout when still tied and decides via shootout", async () => {
+    const { match, sides } = await seedMatch(t, "chairball-male");
+    const [home, away] = sides.map((s) => s.id) as [string, string];
+
+    // Regular time (2 halves) ends 2-2 -> period 3 enters OT1.
+    const ot = board(
+      (
+        await send("tech", "POST", `/${match.id}/events`, {
+          events: [goal(home, 2), goal(away, 2), event({ type: "period", period: 3 })],
+        })
+      ).body,
+    );
+    expect(ot.state).toMatchObject({ period: 3, phase: "overtime", decided: false });
+
+    // OT1 stays tied -> period 4 transitions to shootout (maxPeriods: 1 exhausted).
+    const shootout = board(
+      (
+        await send("tech", "POST", `/${match.id}/events`, {
+          events: [event({ type: "period", period: 4 })],
+        })
+      ).body,
+    );
+    expect(shootout.state).toMatchObject({ period: 4, phase: "shootout", decided: false });
+
+    // Home scores 3, away misses 3 -> unreachable in 5 kicks -> decided!
+    const decided = board(
+      (
+        await send("tech", "POST", `/${match.id}/events`, {
+          events: [
+            event({ type: "shootout", participantId: home, scored: true }),
+            event({ type: "shootout", participantId: away, scored: false }),
+            event({ type: "shootout", participantId: home, scored: true }),
+            event({ type: "shootout", participantId: away, scored: false }),
+            event({ type: "shootout", participantId: home, scored: true }),
+            event({ type: "shootout", participantId: away, scored: false }),
+          ],
+        })
+      ).body,
+    );
+    expect(decided.state).toMatchObject({ phase: "shootout", decided: true });
+
+    const done = await send("tech", "POST", `/${match.id}/finish`, {
+      force: false,
+      version: decided.match.version,
+    });
+    expect(done.res.status).toBe(200);
+    expect(board(done.body).sides.map((s) => [s.rank, s.outcome])).toEqual([
+      [1, "win"],
+      [2, "loss"],
+    ]);
   });
 });

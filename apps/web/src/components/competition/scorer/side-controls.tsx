@@ -24,6 +24,7 @@ export function SideControls({
   state,
   disabled,
   pickPlayers,
+  forceShootout = false,
   onSend,
   onUndo,
 }: {
@@ -33,11 +34,13 @@ export function SideControls({
   state: MatchState;
   disabled: boolean;
   pickPlayers: boolean;
+  forceShootout?: boolean;
   onSend: (payload: ScoreEventPayload) => void;
   onUndo: () => void;
 }) {
   const [picking, setPicking] = useState<number | null>(null);
   const closed = disabled || state.decided;
+  const inShootout = state.phase === "shootout" || forceShootout;
   const score = (points: number, registrationId: string | null = null) =>
     onSend({ type: "score", participantId: side.id, points, registrationId });
   const tapScore = (points: number) => {
@@ -84,13 +87,13 @@ export function SideControls({
 
       <div className="flex flex-1 flex-wrap items-stretch gap-2">
         {scoring.engine === "points" &&
-          state.phase !== "shootout" &&
+          !inShootout &&
           scoring.buttons.map((points) => (
             <Button key={points} className={BIG} disabled={closed} onClick={() => tapScore(points)}>
               +{points}
             </Button>
           ))}
-        {scoring.engine === "points" && state.phase === "shootout" && (
+        {scoring.engine === "points" && inShootout && (
           <>
             <Button
               className={BIG}
@@ -151,6 +154,16 @@ export function SideControls({
           <Undo2 data-icon="inline-start" />
           ยกเลิก
         </Button>
+        {scoring.engine === "sets" && (
+          <Button
+            variant="ghost"
+            size="lg"
+            disabled={closed}
+            onClick={() => onSend({ type: "game", participantId: side.id })}
+          >
+            ชนะ{scoring.setLabel}นี้ (ปรับแพ้)
+          </Button>
+        )}
         {scoring.engine === "points" && (
           <>
             <Button

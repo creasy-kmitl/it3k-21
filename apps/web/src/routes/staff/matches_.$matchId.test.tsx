@@ -154,4 +154,24 @@ describe("/staff/matches/$matchId", () => {
     await view.findByRole("heading", { name: /M1/ });
     expect(view.queryByRole("region", { name: "รายงานตัว" })).toBeNull();
   });
+
+  test("table tennis team match offers creating 5 sub-matches", async () => {
+    const create = mock(async (_input: unknown) => ({ match: detail({ id: "sub-1" }) }));
+    const teamMatch = detail({
+      scoring: { engine: "series", gamesToWin: 3, gameLabel: "คู่", fromSubMatches: true },
+    });
+    const view = await render(teamMatch, {
+      overrides: {
+        create: create as unknown as CompetitionMatchesApi["create"],
+      },
+    });
+    const button = await view.findByRole("button", { name: /สร้าง 5 คู่/ });
+    fireEvent.click(button);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(5));
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      parentMatchId: "m-1",
+      stageName: "คู่ที่ 1 เดี่ยวมือ 1",
+      scoringConfig: { engine: "sets", pointsPerSet: 11, cap: 30, setsToWin: 3 },
+    });
+  });
 });

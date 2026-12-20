@@ -336,7 +336,13 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb">) =>
               eq(competitionMatch.status, "finished"),
             ),
           )
-          .orderBy(asc(competitionMatchParticipant.slot)),
+          .orderBy(
+            sql`${competitionMatch.startAt} is null`,
+            asc(competitionMatch.startAt),
+            asc(competitionMatch.matchNo),
+            asc(competitionMatch.createdAt),
+            asc(competitionMatchParticipant.slot),
+          ),
       ]);
 
       type Game = Parameters<typeof computeStandings>[0]["matches"][number];

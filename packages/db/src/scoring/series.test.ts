@@ -35,10 +35,26 @@ describe("series", () => {
     ]);
   });
 
-  test("an ROV group game is one game", () => {
+  test("an ROV match is best of three games", () => {
     const log = eventLog();
     log.game("b");
-    const state = computeSeries({ config: rov, participants: sides("a", "b"), events: log.events });
+    let state = computeSeries({ config: rov, participants: sides("a", "b"), events: log.events });
+    expect(state.decided).toBe(false);
+    log.game("b");
+    state = computeSeries({ config: rov, participants: sides("a", "b"), events: log.events });
+    expect(state.decided).toBe(true);
+    expect(state.participants.map((p) => p.rank)).toEqual([2, 1]);
+  });
+
+  test("a single-game series finishes after one game", () => {
+    const single: SeriesConfig = { ...rov, gamesToWin: 1 };
+    const log = eventLog();
+    log.game("b");
+    const state = computeSeries({
+      config: single,
+      participants: sides("a", "b"),
+      events: log.events,
+    });
     expect(state.decided).toBe(true);
     expect(state.participants.map((p) => p.rank)).toEqual([2, 1]);
   });

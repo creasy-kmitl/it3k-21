@@ -1,13 +1,17 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, test } from "bun:test";
 
 import {
   SPORT_CHECKIN_CODE_PATTERN,
+  bracketInput,
   divisionCompetitionInput,
-  newSportCheckinCode,
-  parseSportScan,
   matchInput,
+  newSportCheckinCode,
   nextStageName,
+  parseSportScan,
   planBracket,
+  planDoubleElimination4,
+  planRoundRobinFinals,
   previousStageName,
   scoreEventInputSchema,
   scoringConfigSchema,
@@ -15,7 +19,7 @@ import {
 } from "./competition-rules";
 import { sportDivision } from "./schema/index";
 import { DIVISION_PRESETS, presetFor, resolveScoringConfig } from "./scoring/presets";
-import { createTestDb } from "./testing";
+import { applyMigrations, createTestDb } from "./testing";
 
 describe("division presets", () => {
   test("every preset's settings pass the schemas the API uses", () => {
@@ -47,11 +51,41 @@ describe("division presets", () => {
         scoringConfig: division.scoringConfig,
         standingsConfig: division.standingsConfig,
         checkinMode: division.checkinMode,
+        allowWalkin: division.allowWalkin,
       }).toEqual(preset as NonNullable<typeof preset>);
       expect(division.checkinOpensMin).toBe(40);
       expect(division.checkinClosesMin).toBe(10);
       expect(division.competitionVersion).toBe(1);
     }
+    const byCode = new Map(divisions.map((d) => [d.code, d]));
+    expect(byCode.get("esports-tft")?.format).toBe("team");
+    expect(byCode.get("table-tennis-team-male")).toMatchObject({
+      format: "team",
+      gender: "male",
+      requiresRepresentativeStatus: true,
+    });
+    expect(byCode.get("table-tennis-team-female")).toMatchObject({
+      format: "team",
+      gender: "female",
+      requiresRepresentativeStatus: true,
+    });
+    expect(byCode.get("folk-tug-of-war")?.allowWalkin).toBe(true);
+    expect(byCode.get("folk-relay")?.allowWalkin).toBe(true);
+    expect(byCode.get("folk-obstacle-eating")?.allowWalkin).toBe(true);
+    expect(byCode.get("football")?.allowWalkin).toBe(false);
+  });
+
+  test("seed_competition_schedule_fixes is idempotent and skips divisions edited past version 1", async () => {
+    const { db, sqlite } = createTestDb();
+    await db
+      .update(sportDivision)
+      .set({ allowWalkin: false, competitionVersion: 2 })
+      .where(eq(sportDivision.code, "folk-tug-of-war"));
+    applyMigrations(sqlite, { from: "20261219161049_seed_competition_schedule_fixes" });
+    const divisions = await db.select().from(sportDivision);
+    expect(divisions.filter((d) => d.code === "table-tennis-team-male")).toHaveLength(1);
+    expect(divisions.filter((d) => d.code === "table-tennis-team-female")).toHaveLength(1);
+    expect(divisions.find((d) => d.code === "folk-tug-of-war")?.allowWalkin).toBe(false);
   });
 
   test("the rules' numbers that matter most", () => {
@@ -62,8 +96,39 @@ describe("division presets", () => {
       winBy: 2,
       cap: 21,
     });
+    expect(DIVISION_PRESETS["table-tennis-singles-male"]?.scoringConfig).toMatchObject({
+      cap: 30,
+    });
+    expect(DIVISION_PRESETS["table-tennis-team-male"]?.scoringConfig).toMatchObject({
+      engine: "series",
+      gamesToWin: 3,
+      fromSubMatches: true,
+    });
+    expect(DIVISION_PRESETS["chairball-male"]?.scoringConfig).toMatchObject({
+      overtime: { label: "ต่อเวลา", maxPeriods: 1 },
+    });
+    expect(DIVISION_PRESETS["basketball-5x5-male"]?.standingsConfig).toMatchObject({
+      win: 2,
+      draw: 0,
+      loss: 1,
+      forfeit: 0,
+    });
     expect(DIVISION_PRESETS["folk-tug-of-war"]?.genderMinimums).toEqual({ male: 2, female: 2 });
+    expect(DIVISION_PRESETS["folk-tug-of-war"]?.allowWalkin).toBe(true);
     expect(DIVISION_PRESETS["esports-rov"]?.checkinMode).toBe("manual");
+    expect(DIVISION_PRESETS["esports-rov"]?.scoringConfig).toMatchObject({ gamesToWin: 2 });
+    expect(DIVISION_PRESETS["esports-valorant"]?.standingsConfig?.tiebreaks).toEqual([
+      "headToHead",
+      "pointDiff",
+      "scoreDiff",
+      "scoreFor",
+    ]);
+    expect(DIVISION_PRESETS["esports-tft"]?.standingsConfig?.tiebreaks).toEqual([
+      "firstPlaces",
+      "topFour",
+      "recentGame",
+      "scoreFor",
+    ]);
     expect(DIVISION_PRESETS.football?.standingsConfig).toMatchObject({ win: 3, draw: 1, loss: 0 });
   });
 
@@ -137,6 +202,45 @@ describe("inputs", () => {
     expect(
       matchInput.safeParse({ ...base, participants: [{ teamId: null, label: " " }] }).success,
     ).toBe(false);
+    expect(
+      matchInput.safeParse({
+        ...base,
+        participants: [{ teamId: null, label: null, groupSource: { groupId: "g1", rank: 1 } }],
+      }).success,
+    ).toBe(true);
+    // Cannot set both match source and group source on one side.
+    expect(
+      matchInput.safeParse({
+        ...base,
+        participants: [
+          {
+            teamId: null,
+            label: null,
+            source: { matchId: "m1", result: "winner" },
+            groupSource: { groupId: "g1", rank: 1 },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("bracketInput accepts single, double4 and roundRobin shapes", () => {
+    expect(bracketInput.safeParse({ divisionId: "d", teams: 4, thirdPlace: true }).success).toBe(
+      true,
+    );
+    expect(
+      bracketInput.safeParse({ format: "single", divisionId: "d", teams: 8, thirdPlace: false })
+        .success,
+    ).toBe(true);
+    expect(bracketInput.safeParse({ format: "double4", divisionId: "d" }).success).toBe(true);
+    expect(
+      bracketInput.safeParse({ format: "double4", divisionId: "d", groupId: "g1" }).success,
+    ).toBe(true);
+    expect(
+      bracketInput.safeParse({ format: "roundRobin", divisionId: "d", groupId: "g1", thirdPlace: true })
+        .success,
+    ).toBe(true);
+    expect(bracketInput.safeParse({ format: "roundRobin", divisionId: "d" }).success).toBe(false);
   });
 
   test("score events need a uuid made by the scorer and a known type", () => {
@@ -180,6 +284,87 @@ describe("planBracket", () => {
       { source: { index: 13, result: "winner" } },
     ]);
     expect(plan[0]?.stageName).toBe("รอบ 16 ทีม");
+  });
+});
+
+describe("planDoubleElimination4", () => {
+  test("creates Lower Final, Upper Final, Playoff and Grand Final with placeholders when no groupId", () => {
+    const plan = planDoubleElimination4();
+    expect(plan.map((m) => [m.round, m.stageName])).toEqual([
+      [1, "Lower Final"],
+      [1, "Upper Final"],
+      [2, "Playoff to Grand Final"],
+      [3, "Grand Final"],
+    ]);
+    expect(plan[0]?.sides).toEqual([
+      { label: "ทีมคะแนนรวมอันดับที่ 3" },
+      { label: "ทีมคะแนนรวมอันดับที่ 4" },
+    ]);
+    expect(plan[1]?.sides).toEqual([
+      { label: "ทีมคะแนนรวมอันดับที่ 1" },
+      { label: "ทีมคะแนนรวมอันดับที่ 2" },
+    ]);
+    expect(plan[2]?.sides).toEqual([
+      { source: { index: 0, result: "winner" } },
+      { source: { index: 1, result: "loser" } },
+    ]);
+    expect(plan[3]?.sides).toEqual([
+      { source: { index: 1, result: "winner" } },
+      { source: { index: 2, result: "winner" } },
+    ]);
+  });
+
+  test("binds round 1 seeds to groupSource ranks when groupId is provided", () => {
+    const plan = planDoubleElimination4("g-rr");
+    expect(plan[0]?.sides).toEqual([
+      { groupSource: { groupId: "g-rr", rank: 3 }, label: "ทีมคะแนนรวมอันดับที่ 3" },
+      { groupSource: { groupId: "g-rr", rank: 4 }, label: "ทีมคะแนนรวมอันดับที่ 4" },
+    ]);
+    expect(plan[1]?.sides).toEqual([
+      { groupSource: { groupId: "g-rr", rank: 1 }, label: "ทีมคะแนนรวมอันดับที่ 1" },
+      { groupSource: { groupId: "g-rr", rank: 2 }, label: "ทีมคะแนนรวมอันดับที่ 2" },
+    ]);
+  });
+});
+
+describe("planRoundRobinFinals", () => {
+  test("four teams play every unique pair in 3 rounds, then 3rd-place and final from group ranks", () => {
+    const plan = planRoundRobinFinals(["A", "B", "C", "D"], "g1", true);
+    const groupMatches = plan.filter((m) => m.groupId === "g1");
+    expect(groupMatches).toHaveLength(6);
+    expect(groupMatches.map((m) => m.round)).toEqual([1, 1, 2, 2, 3, 3]);
+    expect(groupMatches.every((m) => m.stageName === "รอบคัดเลือก")).toBe(true);
+    const pairs = groupMatches.map((m) =>
+      m.sides.map((s) => ("teamId" in s ? s.teamId : "")).toSorted().join("-"),
+    );
+    expect(new Set(pairs).size).toBe(6);
+
+    const finals = plan.filter((m) => !m.groupId);
+    expect(finals.map((m) => [m.round, m.stageName])).toEqual([
+      [4, "ชิงอันดับ 3"],
+      [4, "ชิงชนะเลิศ"],
+    ]);
+    expect(finals[0]?.sides).toEqual([
+      { groupSource: { groupId: "g1", rank: 3 }, label: "อันดับ 3 รอบคัดเลือก" },
+      { groupSource: { groupId: "g1", rank: 4 }, label: "อันดับ 4 รอบคัดเลือก" },
+    ]);
+    expect(finals[1]?.sides).toEqual([
+      { groupSource: { groupId: "g1", rank: 1 }, label: "อันดับ 1 รอบคัดเลือก" },
+      { groupSource: { groupId: "g1", rank: 2 }, label: "อันดับ 2 รอบคัดเลือก" },
+    ]);
+  });
+
+  test("three teams omit third-place match even when thirdPlace is true", () => {
+    const plan = planRoundRobinFinals(["A", "B", "C"], "g1", true);
+    const groupMatches = plan.filter((m) => m.groupId === "g1");
+    expect(groupMatches).toHaveLength(3);
+    const finals = plan.filter((m) => !m.groupId);
+    expect(finals.map((m) => m.stageName)).toEqual(["ชิงชนะเลิศ"]);
+  });
+
+  test("thirdPlace false skips the third-place match for four teams", () => {
+    const plan = planRoundRobinFinals(["A", "B", "C", "D"], "g1", false);
+    expect(plan.filter((m) => !m.groupId).map((m) => m.stageName)).toEqual(["ชิงชนะเลิศ"]);
   });
 });
 

@@ -99,9 +99,13 @@ export const TIEBREAKS = [
   "headToHead",
   "scoreDiff",
   "scoreFor",
+  "pointDiff",
   "wins",
   "setRatio",
   "pointRatio",
+  "firstPlaces",
+  "topFour",
+  "recentGame",
 ] as const;
 export type Tiebreak = (typeof TIEBREAKS)[number];
 
@@ -109,9 +113,13 @@ export const TIEBREAK_LABELS: Record<Tiebreak, string> = {
   headToHead: "ผลการพบกัน",
   scoreDiff: "ผลต่างคะแนนได้-เสีย",
   scoreFor: "คะแนนได้",
+  pointDiff: "ผลต่างแต้ม/รอบได้-เสีย",
   wins: "จำนวนครั้งที่ชนะ",
   setRatio: "อัตราส่วนเซตได้-เสีย",
   pointRatio: "อัตราส่วนแต้มได้-เสีย",
+  firstPlaces: "จำนวนอันดับ 1",
+  topFour: "จำนวนติด Top 4",
+  recentGame: "อันดับเกมล่าสุดย้อนหลัง",
 };
 
 /** Group table points, e.g. football 3/1/0 and basketball 2/1/0. */
@@ -159,6 +167,7 @@ export const divisionCompetitionInput = z
     checkinOpensMin: minutes,
     checkinClosesMin: minutes,
     checkinMinPlayers: size.nullable(),
+    allowWalkin: z.boolean().default(false),
     awardsMedals: z.boolean(),
     // The version read; a save based on an older one is refused.
     version: z.number().int().min(1),
@@ -235,6 +244,12 @@ export const sideSourceInput = z.strictObject({
   result: z.enum(SIDE_SOURCES),
 });
 
+export const groupSourceInput = z.strictObject({
+  groupId: id,
+  rank: z.number().int().min(1).max(16),
+});
+export type GroupSourceInput = z.infer<typeof groupSourceInput>;
+
 export const matchParticipantInput = z
   .strictObject({
     teamId: id.nullable(),
@@ -242,10 +257,19 @@ export const matchParticipantInput = z
     label: optionalText(60),
     // The match whose winner or loser takes this side; the bracket view draws from it.
     source: sideSourceInput.nullable().optional(),
+    // The group and standing rank that fills this side once group play finishes.
+    groupSource: groupSourceInput.nullable().optional(),
   })
-  .refine((p) => p.teamId !== null || (p.label ?? "") !== "" || p.source != null, {
-    message: "เลือกทีมหรือใส่ชื่อชั่วคราว",
-  });
+  .refine((p) => !(p.source != null && p.groupSource != null), {
+    message: "เลือกแหล่งที่มาได้เพียงแบบเดียว",
+  })
+  .refine(
+    (p) =>
+      p.teamId !== null || (p.label ?? "") !== "" || p.source != null || p.groupSource != null,
+    {
+      message: "เลือกทีมหรือใส่ชื่อชั่วคราว",
+    },
+  );
 
 export const matchInput = z.strictObject({
   divisionId: id,
@@ -277,11 +301,25 @@ export type MatchCreateInput = z.infer<typeof matchCreateInput>;
 
 export const BRACKET_SIZES = [4, 8, 16] as const;
 export type BracketSize = (typeof BRACKET_SIZES)[number];
-export const bracketInput = z.strictObject({
-  divisionId: id,
-  teams: z.union([z.literal(4), z.literal(8), z.literal(16)]),
-  thirdPlace: z.boolean(),
-});
+export const bracketInput = z.union([
+  z.strictObject({
+    format: z.literal("single").optional(),
+    divisionId: id,
+    teams: z.union([z.literal(4), z.literal(8), z.literal(16)]),
+    thirdPlace: z.boolean(),
+  }),
+  z.strictObject({
+    format: z.literal("double4"),
+    divisionId: id,
+    groupId: id.nullable().optional(),
+  }),
+  z.strictObject({
+    format: z.literal("roundRobin"),
+    divisionId: id,
+    groupId: id,
+    thirdPlace: z.boolean(),
+  }),
+]);
 export type BracketInput = z.infer<typeof bracketInput>;
 
 export const THIRD_PLACE_STAGE = "ชิงอันดับ 3";
@@ -314,8 +352,17 @@ export function previousStageName(stageName: string) {
   return left !== null && left < 64 ? knockoutStageName(left * 2) : KNOCKOUT_FALLBACK_STAGE;
 }
 
-export type PlannedSide = { label: string } | { source: { index: number; result: SideSource } };
-export type PlannedMatch = { round: number; stageName: string; sides: [PlannedSide, PlannedSide] };
+export type PlannedSide =
+  | { label: string }
+  | { source: { index: number; result: SideSource } }
+  | { groupSource: { groupId: string; rank: number }; label?: string }
+  | { teamId: string };
+export type PlannedMatch = {
+  round: number;
+  stageName: string;
+  groupId?: string | null;
+  sides: [PlannedSide, PlannedSide];
+};
 
 /**
  * The matches of an empty knockout bracket in play order, so their numbers
@@ -357,6 +404,94 @@ export function planBracket(teams: BracketSize, thirdPlace: boolean): PlannedMat
       ],
     });
   }
+  return plan;
+}
+
+/**
+ * A 4-team double-elimination bracket fed by overall ranking (or placeholders
+ * when `groupId` is omitted): Lower Final (3 vs 4), Upper Final (1 vs 2),
+ * Playoff to Grand Final (W(LF) vs L(UF)), and Grand Final (W(UF) vs W(PO)).
+ */
+export function planDoubleElimination4(groupId?: string | null): PlannedMatch[] {
+  const seed = (rank: number): PlannedSide => {
+    const label = `ทีมคะแนนรวมอันดับที่ ${rank}`;
+    return groupId ? { groupSource: { groupId, rank }, label } : { label };
+  };
+  return [
+    { round: 1, stageName: "Lower Final", sides: [seed(3), seed(4)] },
+    { round: 1, stageName: "Upper Final", sides: [seed(1), seed(2)] },
+    {
+      round: 2,
+      stageName: "Playoff to Grand Final",
+      sides: [
+        { source: { index: 0, result: "winner" } },
+        { source: { index: 1, result: "loser" } },
+      ],
+    },
+    {
+      round: 3,
+      stageName: "Grand Final",
+      sides: [
+        { source: { index: 1, result: "winner" } },
+        { source: { index: 2, result: "winner" } },
+      ],
+    },
+  ];
+}
+
+/**
+ * Schedules a full round-robin group stage using the circle method, followed
+ * by an optional third-place match (3 vs 4) and the final (1 vs 2) fed by the
+ * group's standings.
+ */
+export function planRoundRobinFinals(
+  teamIds: readonly string[],
+  groupId: string,
+  thirdPlace: boolean,
+): PlannedMatch[] {
+  if (teamIds.length < 2) return [];
+  const list: (string | null)[] = [...teamIds];
+  if (list.length % 2 === 1) list.push(null);
+  const totalRounds = list.length - 1;
+  const half = list.length / 2;
+  const plan: PlannedMatch[] = [];
+
+  for (let r = 0; r < totalRounds; r++) {
+    for (let i = 0; i < half; i++) {
+      const a = list[i];
+      const b = list[list.length - 1 - i];
+      if (a && b) {
+        plan.push({
+          round: r + 1,
+          stageName: "รอบคัดเลือก",
+          groupId,
+          sides: [{ teamId: a }, { teamId: b }],
+        });
+      }
+    }
+    const last = list.pop() ?? null;
+    list.splice(1, 0, last);
+  }
+
+  const finalRound = totalRounds + 1;
+  if (thirdPlace && teamIds.length >= 4) {
+    plan.push({
+      round: finalRound,
+      stageName: THIRD_PLACE_STAGE,
+      sides: [
+        { groupSource: { groupId, rank: 3 }, label: "อันดับ 3 รอบคัดเลือก" },
+        { groupSource: { groupId, rank: 4 }, label: "อันดับ 4 รอบคัดเลือก" },
+      ],
+    });
+  }
+  plan.push({
+    round: finalRound,
+    stageName: knockoutStageName(2),
+    sides: [
+      { groupSource: { groupId, rank: 1 }, label: "อันดับ 1 รอบคัดเลือก" },
+      { groupSource: { groupId, rank: 2 }, label: "อันดับ 2 รอบคัดเลือก" },
+    ],
+  });
   return plan;
 }
 

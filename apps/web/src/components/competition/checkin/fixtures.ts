@@ -23,6 +23,7 @@ export function checkinMatch(overrides: Partial<CheckinMatch> = {}): CheckinMatc
     sportName: "ฟุตบอล",
     sportIcon: "football",
     checkinMode: "kiosk",
+    allowWalkin: false,
     checkinOpensMin: 40,
     checkinClosesMin: 10,
     minPlayers: 2,

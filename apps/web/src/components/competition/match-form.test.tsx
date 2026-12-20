@@ -63,6 +63,46 @@ describe("MatchForm knockout sides", () => {
       { teamId: null, label: null, source: { matchId: "m-semi-2", result: "winner" } },
     ]);
   });
+  test("a side can wait on a group standing rank and override per-match scoring", async () => {
+    const { create } = renderForm(async () =>
+      setup({
+        groups: [
+          {
+            id: "g-a",
+            divisionId: "d-football",
+            stageName: "รอบคัดเลือก",
+            name: "A",
+            sortOrder: 0,
+            version: 1,
+            teamIds: ["team-kmitl", "team-kmutt", "team-bkk", "team-prachin"],
+          },
+        ],
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("combobox", { name: "ฝั่ง 1 มาจาก" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    await choose(screen.getByRole("combobox", { name: "ฝั่ง 1 มาจาก" }), "อันดับ 1 สาย A");
+    await choose(screen.getByRole("combobox", { name: "ฝั่ง 2 มาจาก" }), "อันดับ 2 สาย A");
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "กำหนดการนับคะแนนเฉพาะแมตช์นี้ (เช่น รอบชิง BO3 หรือ 21 แต้ม)",
+      }),
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "เสมอได้ (เช่น รอบแบ่งกลุ่ม)" }));
+    fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0].participants).toEqual([
+      { teamId: null, label: null, source: null, groupSource: { groupId: "g-a", rank: 1 } },
+      { teamId: null, label: null, source: null, groupSource: { groupId: "g-a", rank: 2 } },
+    ]);
+    expect(create.mock.calls[0]?.[0].scoringConfig).toMatchObject({
+      engine: "points",
+      allowDraw: false,
+    });
+  });
 });
 
 describe("MatchForm while its setup loads", () => {

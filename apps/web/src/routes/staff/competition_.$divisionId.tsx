@@ -120,6 +120,7 @@ type Form = {
   checkinOpensMin: string;
   checkinClosesMin: string;
   checkinMinPlayers: string;
+  allowWalkin: boolean;
   awardsMedals: boolean;
   version: number;
 };
@@ -146,6 +147,7 @@ function toForm(division: CompetitionDivision): Form {
     checkinOpensMin: text(division.checkinOpensMin),
     checkinClosesMin: text(division.checkinClosesMin),
     checkinMinPlayers: text(division.checkinMinPlayers),
+    allowWalkin: division.allowWalkin ?? false,
     awardsMedals: division.awardsMedals,
     version: division.version,
   };
@@ -172,6 +174,7 @@ function toInput(form: Form): unknown {
     checkinOpensMin: requiredNumber(form.checkinOpensMin),
     checkinClosesMin: requiredNumber(form.checkinClosesMin),
     checkinMinPlayers: optionalNumber(form.checkinMinPlayers),
+    allowWalkin: form.allowWalkin,
     awardsMedals: form.awardsMedals,
     version: form.version,
   };
@@ -446,6 +449,13 @@ function SettingsForm({
               optional
             />
           </div>
+          <CheckboxField
+            id="checkin-walkin"
+            label="อนุญาต walk-in หน้าสนาม"
+            hint="ให้นักกีฬาจากสถาบันที่แข่งในแมตช์นี้เช็คอินหน้าสนามได้โดยไม่ต้องมีชื่อในทีมล่วงหน้า"
+            checked={form.allowWalkin}
+            onChange={(checked) => set("allowWalkin", checked)}
+          />
         </Section>
       </fieldset>
 

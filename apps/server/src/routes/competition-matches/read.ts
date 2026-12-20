@@ -3,6 +3,7 @@
 import type { Database } from "@it3k/db";
 import { MATCH_STATUSES, type SideSource } from "@it3k/db/competition-rules";
 import type { Institution } from "@it3k/db/profile";
+import { resolveScoringConfig } from "@it3k/db/scoring/presets";
 import {
   competitionGroup,
   competitionMatch,
@@ -86,6 +87,8 @@ async function sidesOf(db: Database, matchIds: string[]) {
         label: competitionMatchParticipant.label,
         sourceMatchId: competitionMatchParticipant.sourceMatchId,
         sourceResult: competitionMatchParticipant.sourceResult,
+        sourceGroupId: competitionMatchParticipant.sourceGroupId,
+        sourceRank: competitionMatchParticipant.sourceRank,
         score: competitionMatchParticipant.score,
         detail: competitionMatchParticipant.detail,
         resultValue: competitionMatchParticipant.resultValue,
@@ -130,6 +133,9 @@ type Side = {
   /** The knockout match whose winner or loser takes this side. */
   sourceMatchId: string | null;
   sourceResult: SideSource | null;
+  /** The group and standing rank that takes this side when group play ends. */
+  sourceGroupId: string | null;
+  sourceRank: number | null;
   name: string;
   /** The team's institution, for its logo; null for a placeholder side. */
   institution: Institution | null;
@@ -169,13 +175,17 @@ export async function matchDetail(db: Database, id: string) {
   if (!row) return null;
   const [division] = await db
     .select({
+      code: sportDivision.code,
       format: sportDivision.format,
+      scoringConfig: sportDivision.scoringConfig,
       lineupStarters: sportDivision.lineupStarters,
       lineupMaxSubs: sportDivision.lineupMaxSubs,
       awardsMedals: sportDivision.awardsMedals,
     })
     .from(sportDivision)
     .where(eq(sportDivision.id, row.divisionId));
+  if (!division) return null;
+  const { code: divisionCode, scoringConfig: divisionScoring, ...divisionMeta } = division;
   const subMatches = await selectMatches(db, eq(competitionMatch.parentMatchId, id));
   const sides = await sidesOf(db, [id, ...subMatches.map((sub) => sub.id)]);
   const referees = await db
@@ -202,7 +212,11 @@ export async function matchDetail(db: Database, id: string) {
   return {
     ...row,
     startAt: row.startAt?.getTime() ?? null,
-    division: division ?? null,
+    division: divisionMeta,
+    scoring: resolveScoringConfig(
+      { scoringConfig: row.scoringConfig },
+      { code: divisionCode, format: division.format, scoringConfig: divisionScoring },
+    ),
     participants: sides.get(id) ?? [],
     subMatches: subMatches.map((sub) => ({
       ...sub,

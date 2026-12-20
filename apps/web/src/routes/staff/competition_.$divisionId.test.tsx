@@ -50,6 +50,7 @@ function football(overrides: Partial<CompetitionDivision> = {}) {
     checkinOpensMin: 40,
     checkinClosesMin: 10,
     checkinMinPlayers: null,
+    allowWalkin: false,
     awardsMedals: true,
     version: 3,
     ...overrides,
@@ -85,6 +86,7 @@ describe("/staff/competition/$divisionId", () => {
     fireEvent.change(max, { target: { value: "20" } });
     fireEvent.change(view.getByLabelText("หญิงอย่างน้อย"), { target: { value: "2" } });
     fireEvent.click(view.getByRole("button", { name: "เลื่อน ผลต่างคะแนนได้-เสีย ขึ้น" }));
+    fireEvent.click(view.getByRole("checkbox", { name: "อนุญาต walk-in หน้าสนาม" }));
 
     const bar = view.getByRole("region", { name: "บันทึกการแก้ไข" });
     fireEvent.click(within(bar).getByRole("button", { name: "บันทึก" }));
@@ -96,6 +98,7 @@ describe("/staff/competition/$divisionId", () => {
       genderMinimums: { female: 2 },
       scoringConfig: null,
       checkinMinPlayers: null,
+      allowWalkin: true,
       version: 3,
     });
     expect(input.standingsConfig?.tiebreaks).toEqual(["scoreDiff", "headToHead"]);

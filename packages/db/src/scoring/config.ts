@@ -40,7 +40,7 @@ export const pointsConfigSchema = z.strictObject({
   buttons: z.array(count(10)).min(1).max(6),
   periods: z.strictObject({ count: count(8), label }),
   // Extra periods after a draw, when the match needs a winner.
-  overtime: z.strictObject({ label }).nullable(),
+  overtime: z.strictObject({ label, maxPeriods: count(5).nullable().optional() }).nullable(),
   // The match ends as soon as someone reaches it (3x3 basketball).
   targetScore: count(200).nullable(),
   // At the target, a lead this large is needed (3x3 final: 21, by 2 from 20-20).

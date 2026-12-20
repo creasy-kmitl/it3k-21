@@ -51,6 +51,16 @@ export function computeSets({ config, participants, events }: EngineInput<SetsCo
       clock = replayClock(payload, event.createdAt);
       continue;
     }
+    if (payload.type === "game") {
+      if (decided || !won.has(payload.participantId)) continue;
+      const id = payload.participantId;
+      const wins = (won.get(id) ?? 0) + 1;
+      won.set(id, wins);
+      timeline.push(timelineEntry(event, set, `ชนะ${config.setLabel}ที่ ${set} (ปรับแพ้)`, id));
+      if (wins >= config.setsToWin) decided = true;
+      else startSet();
+      continue;
+    }
     if (payload.type !== "score" || decided || !won.has(payload.participantId)) continue;
 
     const id = payload.participantId;

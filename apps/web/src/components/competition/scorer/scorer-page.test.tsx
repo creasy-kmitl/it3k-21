@@ -283,6 +283,41 @@ describe("ScorerPage", () => {
     expect(within(home).getByLabelText("แต้มในเกมนี้").textContent).toBe("3");
   });
 
+  test("chairball transitions from overtime 1 straight into shootout", async () => {
+    await setup(boardFor(preset("chairball-male")));
+    fireEvent.click(screen.getByRole("button", { name: "จบครึ่งที่ 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "หมดเวลาการแข่งขันปกติ" }));
+    expect(screen.getByText("ต่อเวลา 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "จบต่อเวลา 1 (ไปยิงโทษ)" }));
+    expect(screen.getByText("ยิงโทษ")).toBeTruthy();
+    const home = screen.getByRole("region", { name: "สจล." });
+    expect(within(home).getByRole("button", { name: "เข้า" })).toBeTruthy();
+    expect(within(home).getByRole("button", { name: "ไม่เข้า" })).toBeTruthy();
+  });
+
+  test("sets engine can award a single map by forfeit", async () => {
+    const { server } = await setup(boardFor(preset("esports-valorant")));
+    const home = screen.getByRole("region", { name: "สจล." });
+    fireEvent.click(within(home).getByRole("button", { name: "ชนะแผนที่นี้ (ปรับแพ้)" }));
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    expect(server.sent[0]?.payload).toEqual({ type: "game", participantId: "home" });
+    expect(scoreOf("สจล.")).toBe("1");
+  });
+
+  test("TFT scorer warns when two players pick the same placement", async () => {
+    const start = boardFor(preset("esports-tft"));
+    const home = start.sides[0];
+    if (!home) throw new Error("missing home side");
+    home.players = [
+      { registrationId: "r1", displayName: "ก.", shirtNumber: null, role: "starter" },
+      { registrationId: "r2", displayName: "ข.", shirtNumber: null, role: "starter" },
+    ];
+    await setup(start);
+    fireEvent.click(screen.getByRole("button", { name: "ก. อันดับ 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "ข. อันดับ 1" }));
+    expect(screen.getByRole("alert").textContent).toContain("อันดับซ้ำในเกมที่ 1: อันดับ 1");
+  });
+
   test("an account without scoring rights sees why", async () => {
     const { api } = fakeServer({ ...boardFor(preset("football")), canScore: false });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

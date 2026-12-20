@@ -30,14 +30,26 @@ async function send(userId: string, method: string, path: string, json?: unknown
   return { res, body: await readJson(res) };
 }
 
-type Side = { id: string; slot: number; teamId: string | null; label: string | null; name: string };
+type Side = {
+  id: string;
+  slot: number;
+  teamId: string | null;
+  label: string | null;
+  name: string;
+  sourceMatchId?: string | null;
+  sourceResult?: string | null;
+  sourceGroupId?: string | null;
+  sourceRank?: number | null;
+};
 type Match = {
   id: string;
   version: number;
   status: string;
   friendly: boolean;
+  groupId?: string | null;
   subOrder: number | null;
   coverImageUrl: string | null;
+  scoring?: { engine: string; fromSubMatches?: boolean };
   participants: Side[];
   referees: { id: string; name: string; role: string }[];
   images: { id: string; isCover: boolean; url: string }[];
@@ -558,6 +570,112 @@ describe("knockout sources", () => {
     expect(loop.res.status).toBe(400);
     expect(loop.body.message).toBe("สายการแข่งวนกลับมาที่แมตช์นี้");
   });
+
+  test("a side may wait on a group standing rank, and can be updated or validated", async () => {
+    const { divisionId, teamIds } = await seedTeams("football", ["kmitl", "kmutt"]);
+    const otherDivisionId = await t.divisionId("basketball-5x5-male");
+    const groupA = (
+      await send("tech", "POST", "/groups", {
+        divisionId,
+        stageName: "รอบแบ่งกลุ่ม",
+        name: "A",
+        teamIds,
+        sortOrder: 0,
+      })
+    ).body.id as string;
+    const otherGroup = (
+      await send("tech", "POST", "/groups", {
+        divisionId: otherDivisionId,
+        stageName: "รอบแบ่งกลุ่ม",
+        name: "B",
+        teamIds: [],
+        sortOrder: 0,
+      })
+    ).body.id as string;
+
+    const created = await send(
+      "tech",
+      "POST",
+      "/",
+      matchBody(
+        divisionId,
+        [
+          { teamId: null, label: null, groupSource: { groupId: groupA, rank: 1 } },
+          { teamId: null, label: "รองแชมป์กลุ่ม A", groupSource: { groupId: groupA, rank: 2 } },
+        ],
+        { stageName: "รอบรองชนะเลิศ", matchNo: 5 },
+      ),
+    );
+    expect(created.res.status).toBe(201);
+    const match = created.body.match as Match;
+    expect(
+      match.participants.map((s) => [s.name, s.sourceGroupId, s.sourceRank]),
+    ).toEqual([
+      ["อันดับ 1 สาย A", groupA, 1],
+      ["รองแชมป์กลุ่ม A", groupA, 2],
+    ]);
+
+    const updated = await send("tech", "PUT", `/${match.id}`, {
+      ...matchBody(
+        divisionId,
+        [
+          { teamId: null, label: null, groupSource: { groupId: groupA, rank: 3 } },
+          { teamId: null, label: "รอทีม" },
+        ],
+        { stageName: "รอบรองชนะเลิศ", matchNo: 5 },
+      ),
+      version: match.version,
+    });
+    expect(updated.res.status).toBe(200);
+    expect(
+      (updated.body.match as Match).participants.map((s) => [s.name, s.sourceGroupId, s.sourceRank]),
+    ).toEqual([
+      ["อันดับ 3 สาย A", groupA, 3],
+      ["รอทีม", null, null],
+    ]);
+
+    // Missing group or group from another division is rejected.
+    const wrongGroup = await send(
+      "tech",
+      "POST",
+      "/",
+      matchBody(divisionId, [
+        { teamId: null, label: null, groupSource: { groupId: otherGroup, rank: 1 } },
+      ]),
+    );
+    expect(wrongGroup.res.status).toBe(400);
+
+    // Sub-matches cannot take a group source.
+    const parent = (
+      await send(
+        "tech",
+        "POST",
+        "/",
+        matchBody(divisionId, [
+          { teamId: teamIds[0], label: null },
+          { teamId: teamIds[1], label: null },
+        ]),
+      )
+    ).body.match as Match;
+    const subWithGroup = await send(
+      "tech",
+      "POST",
+      "/",
+      matchBody(
+        divisionId,
+        [{ teamId: null, label: null, groupSource: { groupId: groupA, rank: 1 } }],
+        { parentMatchId: parent.id },
+      ),
+    );
+    expect(subWithGroup.res.status).toBe(400);
+    expect(subWithGroup.body.message).toBe("แมตช์ย่อยรับอันดับจากสายไม่ได้");
+  });
+
+  test("match detail includes resolved scoring config", async () => {
+    const { match } = await seedMatch(t, "table-tennis-team-male");
+    const detail = (await send("tech", "GET", `/${match.id}`)).body.match as Match;
+    expect(detail.scoring).toMatchObject({ engine: "series", fromSubMatches: true, gamesToWin: 3 });
+  });
 });
 
 describe("bracket builder", () => {
@@ -594,7 +712,10 @@ describe("bracket builder", () => {
     expect(names(built[2])).toEqual(["ผู้ชนะ M2", "ผู้ชนะ M3"]);
     expect(names(built[3])).toEqual(["ผู้แพ้ M2", "ผู้แพ้ M3"]);
     const finalSides = defined(built[2]).participants as SourcedSide[];
-    expect(finalSides.map((side) => side.sourceMatchId)).toEqual([defined(built[0]).id, defined(built[1]).id]);
+    expect(finalSides.map((side) => side.sourceMatchId)).toEqual([
+      defined(built[0]).id,
+      defined(built[1]).id,
+    ]);
     expect((await audit()).filter((row) => row.action === "create")).toHaveLength(5);
   });
 
@@ -611,6 +732,179 @@ describe("bracket builder", () => {
       thirdPlace: false,
     });
     expect(athlete.res.status).toBe(403);
+  });
+
+  test("double4 builds a 4-team double elimination bracket with or without a group", async () => {
+    const { divisionId, teamIds } = await seedTeams("esports-valorant", [
+      "kmitl",
+      "kmutt",
+      "kmutnb-bangkok",
+      "kmutnb-prachin",
+    ]);
+    const withoutGroup = await send("tech", "POST", "/bracket", {
+      format: "double4",
+      divisionId,
+    });
+    expect(withoutGroup.res.status).toBe(201);
+    const idsA = withoutGroup.body.matchIds as string[];
+    expect(idsA).toHaveLength(4);
+    const listA = ((await send("tech", "GET", `/?divisionId=${divisionId}`)).body.items as Listed[])
+      .filter((m) => idsA.includes(m.id))
+      .toSorted((a, b) => (a.matchNo ?? 0) - (b.matchNo ?? 0));
+    expect(listA.map((m) => [m.matchNo, m.stageName])).toEqual([
+      [1, "Lower Final"],
+      [2, "Upper Final"],
+      [3, "Playoff to Grand Final"],
+      [4, "Grand Final"],
+    ]);
+    expect(defined(listA[0]).participants.map((p) => p.name)).toEqual([
+      "ทีมคะแนนรวมอันดับที่ 3",
+      "ทีมคะแนนรวมอันดับที่ 4",
+    ]);
+    expect(defined(listA[2]).participants.map((p) => [p.name, p.sourceMatchId, p.sourceResult])).toEqual([
+      ["ผู้ชนะ M1", defined(listA[0]).id, "winner"],
+      ["ผู้แพ้ M2", defined(listA[1]).id, "loser"],
+    ]);
+    expect(defined(listA[3]).participants.map((p) => [p.name, p.sourceMatchId, p.sourceResult])).toEqual([
+      ["ผู้ชนะ M2", defined(listA[1]).id, "winner"],
+      ["ผู้ชนะ M3", defined(listA[2]).id, "winner"],
+    ]);
+
+    const groupId = (
+      await send("tech", "POST", "/groups", {
+        divisionId,
+        stageName: "รอบเก็บคะแนน",
+        name: "รวม",
+        teamIds,
+        sortOrder: 0,
+      })
+    ).body.id as string;
+    const withGroup = await send("tech", "POST", "/bracket", {
+      format: "double4",
+      divisionId,
+      groupId,
+    });
+    expect(withGroup.res.status).toBe(201);
+    const idsB = withGroup.body.matchIds as string[];
+    const listB = ((await send("tech", "GET", `/?divisionId=${divisionId}`)).body.items as Listed[])
+      .filter((m) => idsB.includes(m.id))
+      .toSorted((a, b) => (a.matchNo ?? 0) - (b.matchNo ?? 0));
+    expect(
+      defined(listB[0]).participants.map((p) => [p.name, p.sourceGroupId, p.sourceRank]),
+    ).toEqual([
+      ["อันดับ 3 สาย รวม", groupId, 3],
+      ["อันดับ 4 สาย รวม", groupId, 4],
+    ]);
+    expect(
+      defined(listB[1]).participants.map((p) => [p.name, p.sourceGroupId, p.sourceRank]),
+    ).toEqual([
+      ["อันดับ 1 สาย รวม", groupId, 1],
+      ["อันดับ 2 สาย รวม", groupId, 2],
+    ]);
+
+    const badGroup = await send("tech", "POST", "/bracket", {
+      format: "double4",
+      divisionId,
+      groupId: "missing-group",
+    });
+    expect(badGroup.res.status).toBe(400);
+  });
+
+  test("roundRobin schedules group matches plus finals for 3 and 4 teams", async () => {
+    const { divisionId, teamIds } = await seedTeams("football", [
+      "kmitl",
+      "kmutt",
+      "kmutnb-bangkok",
+      "kmutnb-prachin",
+    ]);
+    const smallGroup = (
+      await send("tech", "POST", "/groups", {
+        divisionId,
+        stageName: "รอบคัดเลือก 1",
+        name: "เล็ก",
+        teamIds: teamIds.slice(0, 1),
+        sortOrder: 0,
+      })
+    ).body.id as string;
+    const tooFew = await send("tech", "POST", "/bracket", {
+      format: "roundRobin",
+      divisionId,
+      groupId: smallGroup,
+      thirdPlace: true,
+    });
+    expect(tooFew.res.status).toBe(400);
+    expect(tooFew.body.message).toBe("สายนี้ต้องมีอย่างน้อย 2 ทีม");
+
+    // 3 teams: 3 group matches + 1 final (no third place since < 4 teams).
+    const group3 = (
+      await send("tech", "POST", "/groups", {
+        divisionId,
+        stageName: "รอบคัดเลือก 3 ทีม",
+        name: "A",
+        teamIds: teamIds.slice(0, 3),
+        sortOrder: 0,
+      })
+    ).body.id as string;
+    const built3 = await send("tech", "POST", "/bracket", {
+      format: "roundRobin",
+      divisionId,
+      groupId: group3,
+      thirdPlace: true,
+    });
+    expect(built3.res.status).toBe(201);
+    const ids3 = built3.body.matchIds as string[];
+    expect(ids3).toHaveLength(4);
+    const matches3 = ((await send("tech", "GET", `/?divisionId=${divisionId}`)).body
+      .items as Listed[])
+      .filter((m) => ids3.includes(m.id))
+      .toSorted((a, b) => (a.matchNo ?? 0) - (b.matchNo ?? 0));
+    expect(matches3.slice(0, 3).every((m) => m.groupId === group3)).toBe(true);
+    expect(defined(matches3[3]).stageName).toBe("ชิงชนะเลิศ");
+    expect(defined(matches3[3]).groupId).toBeNull();
+    expect(
+      defined(matches3[3]).participants.map((p) => [p.name, p.sourceGroupId, p.sourceRank]),
+    ).toEqual([
+      ["อันดับ 1 สาย A", group3, 1],
+      ["อันดับ 2 สาย A", group3, 2],
+    ]);
+
+    // 4 teams: 6 group matches + third place + final = 8 matches.
+    const group4 = (
+      await send("tech", "POST", "/groups", {
+        divisionId,
+        stageName: "รอบคัดเลือก 4 ทีม",
+        name: "B",
+        teamIds,
+        sortOrder: 0,
+      })
+    ).body.id as string;
+    const built4 = await send("tech", "POST", "/bracket", {
+      format: "roundRobin",
+      divisionId,
+      groupId: group4,
+      thirdPlace: true,
+    });
+    expect(built4.res.status).toBe(201);
+    const ids4 = built4.body.matchIds as string[];
+    expect(ids4).toHaveLength(8);
+    const matches4 = ((await send("tech", "GET", `/?divisionId=${divisionId}`)).body
+      .items as Listed[])
+      .filter((m) => ids4.includes(m.id))
+      .toSorted((a, b) => (a.matchNo ?? 0) - (b.matchNo ?? 0));
+    expect(matches4.slice(0, 6).every((m) => m.groupId === group4)).toBe(true);
+    expect(matches4.slice(6).map((m) => m.stageName)).toEqual(["ชิงอันดับ 3", "ชิงชนะเลิศ"]);
+    expect(
+      defined(matches4[6]).participants.map((p) => [p.sourceGroupId, p.sourceRank]),
+    ).toEqual([
+      [group4, 3],
+      [group4, 4],
+    ]);
+    expect(
+      defined(matches4[7]).participants.map((p) => [p.sourceGroupId, p.sourceRank]),
+    ).toEqual([
+      [group4, 1],
+      [group4, 2],
+    ]);
   });
 });
 

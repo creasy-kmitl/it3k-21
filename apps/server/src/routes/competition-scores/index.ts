@@ -34,7 +34,7 @@ import { z } from "zod";
 
 import { type LoadedMatch, loadMatch, matchAsRead, scoreSeqAsRead } from "../../competition/access";
 import { logCompetitionChange } from "../../competition/audit";
-import { resultStatements } from "../../competition/results";
+import { groupAdvanceStatements, resultStatements } from "../../competition/results";
 import {
   type CurrentUser,
   type CurrentUserEnv,
@@ -529,7 +529,17 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
         }
         const state = computed.decided ? computed : forcedResult(computed);
         const now = new Date();
-        const parent = await parentUpdate(db, match, state);
+        const [parent, groupAdvance] = await Promise.all([
+          parentUpdate(db, match, state),
+          groupAdvanceStatements(db, {
+            matchId,
+            groupId: match.groupId,
+            standingsConfig: match.division.standingsConfig,
+            state,
+            outcome: "played",
+            friendly: match.friendly,
+          }),
+        ]);
         try {
           await db.batch([
             abortUnless(
@@ -546,6 +556,7 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
               startedAt: match.startedAt ?? now,
               finishedAt: now,
             }),
+            ...groupAdvance,
             ...(parent?.statements ?? []),
             logCompetitionChange(db, user, "match", matchId, "finish", {
               force: force && !computed.decided,
@@ -599,7 +610,17 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
           }),
         };
         const now = new Date();
-        const parent = await parentUpdate(db, match, state);
+        const [parent, groupAdvance] = await Promise.all([
+          parentUpdate(db, match, state),
+          groupAdvanceStatements(db, {
+            matchId,
+            groupId: match.groupId,
+            standingsConfig: match.division.standingsConfig,
+            state,
+            outcome,
+            friendly: match.friendly,
+          }),
+        ]);
         try {
           await db.batch([
             abortUnless(
@@ -615,6 +636,7 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
               outcome,
               finishedAt: now,
             }),
+            ...groupAdvance,
             ...(parent?.statements ?? []),
             logCompetitionChange(db, user, "match", matchId, "result", { outcome, ranks }),
           ]);

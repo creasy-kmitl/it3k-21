@@ -10,14 +10,22 @@
 // once check-in has closed, forfeit a side short of the minimum.
 import { loadMatch, matchAsRead } from "../../competition/access";
 import { logCompetitionChange } from "../../competition/audit";
-import { resultStatements } from "../../competition/results";
+import { groupAdvanceStatements, resultStatements } from "../../competition/results";
 import {
   matchCheckinManualInput,
   matchCheckinScanInput,
   parseSportScan,
 } from "@it3k/db/competition-rules";
 import type { MatchState } from "@it3k/db/competition-rules";
-import { athlete, competitionMatch, competitionMatchCheckin } from "@it3k/db/schema/index";
+import {
+  athlete,
+  competitionMatch,
+  competitionMatchCheckin,
+  competitionMatchParticipant,
+  competitionTeam,
+  user,
+  userProfile,
+} from "@it3k/db/schema/index";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -46,6 +54,7 @@ import {
   stillChecksIn,
   summarize,
   teamMatches,
+  walkinSide,
 } from "./queries";
 import { checkinWindow, minPlayers } from "./rules";
 
@@ -167,15 +176,15 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
             eligibleSides(db, userId, [matchId]),
             teamMatches(db, userId, [matchId]),
           ]);
-          const participantId = eligible.get(matchId);
+          let participantId = eligible.get(matchId);
           if (!participantId) {
-            return onTeam.has(matchId)
-              ? fail("not-in-lineup", NOT_IN_LINEUP, 409, told)
-              : fail("not-in-match", NOT_IN_MATCH, 409, told);
+            if (onTeam.has(matchId)) return fail("not-in-lineup", NOT_IN_LINEUP, 409, told);
+            if (found.allowWalkin && known.institution) {
+              participantId = (await walkinSide(db, matchId, known.institution)) ?? undefined;
+            }
+            if (!participantId) return fail("not-in-match", NOT_IN_MATCH, 409, told);
           }
-          const window = found.startAt
-            ? checkinWindow(found.startAt.getTime(), found, at)
-            : null;
+          const window = found.startAt ? checkinWindow(found.startAt.getTime(), found, at) : null;
           if (window?.state === "early") {
             return fail("too-early", TOO_EARLY, 409, {
               ...told,
@@ -256,7 +265,37 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
             return c.json({ message: CLOSED_MATCH }, 409);
           }
           const sides = await eligibleSides(db, userId, [matchId]);
-          if (sides.get(matchId) !== participantId) return c.json({ message: NOT_ELIGIBLE }, 400);
+          if (sides.get(matchId) !== participantId) {
+            let walkinAllowed = false;
+            if (found.allowWalkin) {
+              const [[account], [targetSide]] = await Promise.all([
+                db
+                  .select({ institution: user.institution, profile: userProfile.values })
+                  .from(user)
+                  .leftJoin(userProfile, eq(userProfile.userId, user.id))
+                  .where(eq(user.id, userId)),
+                db
+                  .select({ institution: competitionTeam.institution })
+                  .from(competitionMatchParticipant)
+                  .innerJoin(
+                    competitionTeam,
+                    eq(competitionTeam.id, competitionMatchParticipant.teamId),
+                  )
+                  .where(
+                    and(
+                      eq(competitionMatchParticipant.id, participantId),
+                      eq(competitionMatchParticipant.matchId, matchId),
+                    ),
+                  ),
+              ]);
+              const userInstitution = account?.institution ?? (account?.profile?.institution || null);
+              walkinAllowed =
+                !!userInstitution &&
+                !!targetSide?.institution &&
+                userInstitution === targetSide.institution;
+            }
+            if (!walkinAllowed) return c.json({ message: NOT_ELIGIBLE }, 400);
+          }
           const [existing] = await db
             .select()
             .from(competitionMatchCheckin)
@@ -448,6 +487,16 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
             clock: null,
             timeline: [],
           };
+          const groupAdvance = finishes
+            ? await groupAdvanceStatements(db, {
+                matchId,
+                groupId: match.groupId,
+                standingsConfig: match.division.standingsConfig,
+                state,
+                outcome: "forfeit",
+                friendly: match.friendly,
+              })
+            : [];
           try {
             await db.batch([
               abortUnless(
@@ -470,6 +519,7 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
                     }
                   : {}),
               }),
+              ...groupAdvance,
               logCompetitionChange(db, actor, "match", matchId, "forfeit", {
                 participantIds: [...named],
                 labels: match.participants

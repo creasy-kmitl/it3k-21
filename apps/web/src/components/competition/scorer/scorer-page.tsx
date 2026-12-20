@@ -87,6 +87,7 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
   const { match, scoring, sides } = data;
   const pickId = useId();
   const [pickPlayers, setPickPlayers] = useState(false);
+  const [forceShootout, setForceShootout] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState<"start" | "finish" | "result" | null>(null);
@@ -146,7 +147,14 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
         <MatchStatusBadge status={match.status} />
       </header>
 
-      <PeriodBar scorer={scorer} data={data} disabled={disabled} onSend={send} />
+      <PeriodBar
+        scorer={scorer}
+        data={data}
+        disabled={disabled}
+        forceShootout={forceShootout}
+        onEnterShootout={() => setForceShootout(true)}
+        onSend={send}
+      />
 
       {scoring.engine === "race" ? (
         <RaceControls
@@ -169,6 +177,7 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
               state={state}
               disabled={disabled}
               pickPlayers={pickPlayers}
+              forceShootout={forceShootout}
               onSend={send}
               onUndo={() => undo(side.id)}
             />
@@ -274,33 +283,48 @@ function PeriodBar({
   scorer,
   data,
   disabled,
+  forceShootout,
+  onEnterShootout,
   onSend,
 }: {
   scorer: Scorer;
   data: Scoreboard;
   disabled: boolean;
+  forceShootout: boolean;
+  onEnterShootout: () => void;
   onSend: (payload: ScoreEventPayload) => void;
 }) {
   const state = scorer.state as NonNullable<Scorer["state"]>;
   const { scoring } = data;
+  const inShootout = state.phase === "shootout" || forceShootout;
   let label = "";
   let next: { text: string; period: number } | null = null;
+  let manualShootoutLabel: string | null = null;
   if (scoring.engine === "points") {
     const count = scoring.periods.count;
-    label =
-      state.phase === "shootout"
-        ? (scoring.shootout?.label ?? "ยิงโทษ")
-        : state.period > count && state.phase !== "overtime"
-          ? "หมดเวลา"
-          : pointsPeriodLabel(scoring, state.period);
-    if (!state.decided && state.phase !== "shootout") {
+    const otLimit = scoring.overtime?.maxPeriods ?? null;
+    label = inShootout
+      ? (scoring.shootout?.label ?? "ยิงโทษ")
+      : state.period > count && state.phase !== "overtime"
+        ? "หมดเวลา"
+        : pointsPeriodLabel(scoring, state.period);
+    if (!state.decided && !inShootout) {
+      const entersShootout =
+        state.phase === "overtime" &&
+        scoring.shootout !== null &&
+        otLimit !== null &&
+        state.period >= count + otLimit;
       next = {
-        text:
-          state.period === count
+        text: entersShootout
+          ? `จบ${pointsPeriodLabel(scoring, state.period)} (ไป${scoring.shootout?.label ?? "ยิงโทษ"})`
+          : state.period === count
             ? "หมดเวลาการแข่งขันปกติ"
             : `จบ${pointsPeriodLabel(scoring, state.period)}`,
         period: state.period + 1,
       };
+      if (state.phase === "overtime" && scoring.shootout !== null && otLimit === null) {
+        manualShootoutLabel = `ไป${scoring.shootout.label}`;
+      }
     }
   } else if (scoring.engine === "sets") {
     label = `${scoring.setLabel}ที่ ${state.period}`;
@@ -333,16 +357,24 @@ function PeriodBar({
           onSend={onSend}
         />
       )}
-      {next && (
-        <Button
-          className="ms-auto"
-          variant="outline"
-          size="lg"
-          disabled={disabled}
-          onClick={() => onSend({ type: "period", period: next.period })}
-        >
-          {next.text}
-        </Button>
+      {(manualShootoutLabel || next) && (
+        <div className="ms-auto flex flex-wrap gap-2">
+          {manualShootoutLabel && (
+            <Button variant="secondary" size="lg" disabled={disabled} onClick={onEnterShootout}>
+              {manualShootoutLabel}
+            </Button>
+          )}
+          {next && (
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={disabled}
+              onClick={() => onSend({ type: "period", period: next.period })}
+            >
+              {next.text}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

@@ -17,7 +17,7 @@ import type {
 /** The event types each engine reads; the API refuses the others. */
 export const ENGINE_EVENT_TYPES: Record<ScoringEngine, readonly ScoreEventType[]> = {
   points: ["score", "period", "shootout", "stat", "clock"],
-  sets: ["score", "stat", "clock"],
+  sets: ["score", "game", "stat", "clock"],
   series: ["game", "stat", "clock"],
   ends: ["score", "period", "stat", "clock"],
   race: ["result", "placement", "stat", "clock"],

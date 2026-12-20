@@ -6,17 +6,21 @@ import type { Database } from "@it3k/db";
 import {
   MIN_TEAMS_FOR_MEDALS,
   type MatchInput,
+  type PlannedMatch,
   SIDE_SOURCE_LABELS,
   bracketInput,
   matchCreateInput,
   matchImageInput,
   matchInput,
-  planBracket,
   matchStatusInput,
+  planBracket,
+  planDoubleElimination4,
+  planRoundRobinFinals,
   refereeInput,
 } from "@it3k/db/competition-rules";
 import {
   competitionGroup,
+  competitionGroupTeam,
   competitionMatch,
   competitionMatchImage,
   competitionMatchParticipant,
@@ -86,6 +90,7 @@ const hasStarted = (match: Pick<MatchRow, "status" | "scoreSeq">) =>
   match.scoreSeq > 0 || match.status === "live" || match.status === "finished";
 
 type SourceRow = { id: string; matchNo: number | null; stageName: string };
+type GroupSourceRow = { id: string; name: string };
 
 /** The source matches a match's sides name, by id: top-level matches of the division. */
 async function loadSources(db: Database, input: MatchInput) {
@@ -104,6 +109,21 @@ async function loadSources(db: Database, input: MatchInput) {
         eq(competitionMatch.divisionId, input.divisionId),
         isNull(competitionMatch.parentMatchId),
       ),
+    );
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** The source groups a match's sides name, by id: groups of the division. */
+async function loadGroupSources(db: Database, input: MatchInput) {
+  const ids = [
+    ...new Set(input.participants.flatMap((p) => (p.groupSource ? [p.groupSource.groupId] : []))),
+  ];
+  if (ids.length === 0) return new Map<string, GroupSourceRow>();
+  const rows = await db
+    .select({ id: competitionGroup.id, name: competitionGroup.name })
+    .from(competitionGroup)
+    .where(
+      and(inArray(competitionGroup.id, ids), eq(competitionGroup.divisionId, input.divisionId)),
     );
   return new Map(rows.map((row) => [row.id, row]));
 }
@@ -136,15 +156,32 @@ function sourceLabel(source: SourceRow, result: keyof typeof SIDE_SOURCE_LABELS)
   return `${SIDE_SOURCE_LABELS[result]} ${what}`;
 }
 
+function groupSourceLabel(group: GroupSourceRow, rank: number) {
+  return `อันดับ ${rank} สาย ${group.name}`;
+}
+
 /** The sides as stored: a sourced side without a label is named after its source. */
-function storedSides(input: MatchInput, sources: Map<string, SourceRow>) {
+function storedSides(
+  input: MatchInput,
+  sources: Map<string, SourceRow>,
+  groupSources: Map<string, GroupSourceRow>,
+) {
   return input.participants.map((p) => {
     const source = p.source ? sources.get(p.source.matchId) : undefined;
+    const group = p.groupSource ? groupSources.get(p.groupSource.groupId) : undefined;
     return {
       teamId: p.teamId,
-      label: p.label || (source && p.source ? sourceLabel(source, p.source.result) : null),
+      label:
+        p.label ||
+        (source && p.source
+          ? sourceLabel(source, p.source.result)
+          : group && p.groupSource
+            ? groupSourceLabel(group, p.groupSource.rank)
+            : null),
       sourceMatchId: p.source?.matchId ?? null,
       sourceResult: p.source?.result ?? null,
+      sourceGroupId: p.groupSource?.groupId ?? null,
+      sourceRank: p.groupSource?.rank ?? null,
     };
   });
 }
@@ -175,6 +212,14 @@ async function checkMatch(db: Database, input: MatchInput, selfId: string | null
     const sources = await loadSources(db, input);
     if (sourceIds.some((id) => !sources.has(id))) return SOURCE_NOT_FOUND;
     if (selfId && (await feedsFrom(db, sourceIds, selfId))) return SOURCE_LOOP;
+  }
+  const groupSourceIds = input.participants.flatMap((p) =>
+    p.groupSource ? [p.groupSource.groupId] : [],
+  );
+  if (groupSourceIds.length > 0) {
+    if (input.parentMatchId) return "แมตช์ย่อยรับอันดับจากสายไม่ได้";
+    const groupSources = await loadGroupSources(db, input);
+    if (groupSourceIds.some((id) => !groupSources.has(id))) return MESSAGES.groupNotFound;
   }
   return null;
 }
@@ -278,7 +323,11 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
       }
       const problem = await checkMatch(db, input);
       if (problem) return c.json({ message: problem }, 400);
-      const stored = storedSides(input, await loadSources(db, input));
+      const [sources, groupSources] = await Promise.all([
+        loadSources(db, input),
+        loadGroupSources(db, input),
+      ]);
+      const stored = storedSides(input, sources, groupSources);
       let fed: { sideId: string; label: string } | null = null;
       if (feeds) {
         const target = await findMatch(db, feeds.matchId);
@@ -347,7 +396,13 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
             ? [
                 db
                   .update(competitionMatchParticipant)
-                  .set({ sourceMatchId: id, sourceResult: "winner" as const, label: fed.label })
+                  .set({
+                    sourceMatchId: id,
+                    sourceResult: "winner" as const,
+                    sourceGroupId: null,
+                    sourceRank: null,
+                    label: fed.label,
+                  })
                   .where(eq(competitionMatchParticipant.id, fed.sideId)),
                 db
                   .update(competitionMatch)
@@ -371,29 +426,68 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
       return c.json({ match: await detailOrThrow(db, id) }, 201);
     })
 
-    // An empty knockout bracket for a division: numbered first-round slots,
-    // every later side the winner of the match before it, and optionally a
-    // third-place match. Staff fill in teams, times and venues afterwards.
+    // Builds a single-elimination bracket, a 4-team double-elimination bracket,
+    // or a round-robin group stage with finals. Staff fill in times and venues afterwards.
     .post("/bracket", allowSport("matches.manage"), validate("json", bracketInput), async (c) => {
       const db = c.var.db;
-      const { divisionId, teams: size, thirdPlace } = c.req.valid("json");
+      const input = c.req.valid("json");
+      const { divisionId } = input;
       if (!(await loadDivision(db, divisionId))) {
         return c.json({ message: MESSAGES.divisionNotFound }, 404);
       }
+
+      const loadGroup = async (groupId: string) => {
+        const [row] = await db
+          .select({ id: competitionGroup.id, name: competitionGroup.name })
+          .from(competitionGroup)
+          .where(and(eq(competitionGroup.id, groupId), eq(competitionGroup.divisionId, divisionId)));
+        return row ?? null;
+      };
+
+      let planned: PlannedMatch[];
+      let groupName: string | null = null;
+      let usedTeamIds: string[] = [];
+
+      if (input.format === "double4") {
+        if (input.groupId) {
+          const group = await loadGroup(input.groupId);
+          if (!group) return c.json({ message: MESSAGES.groupNotFound }, 400);
+          groupName = group.name;
+        }
+        planned = planDoubleElimination4(input.groupId);
+      } else if (input.format === "roundRobin") {
+        const group = await loadGroup(input.groupId);
+        if (!group) return c.json({ message: MESSAGES.groupNotFound }, 400);
+        groupName = group.name;
+        const groupTeams = await db
+          .select({ teamId: competitionGroupTeam.teamId })
+          .from(competitionGroupTeam)
+          .where(eq(competitionGroupTeam.groupId, input.groupId))
+          .orderBy(sql`${competitionGroupTeam.seed} is null`, asc(competitionGroupTeam.seed));
+        if (groupTeams.length < 2) {
+          return c.json({ message: "สายนี้ต้องมีอย่างน้อย 2 ทีม" }, 400);
+        }
+        usedTeamIds = groupTeams.map((row) => row.teamId);
+        planned = planRoundRobinFinals(usedTeamIds, input.groupId, input.thirdPlace);
+      } else {
+        planned = planBracket(input.teams, input.thirdPlace);
+      }
+
       const teams = await divisionTeams(db, divisionId);
       const [last] = await db
         .select({ matchNo: max(competitionMatch.matchNo) })
         .from(competitionMatch)
         .where(eq(competitionMatch.divisionId, divisionId));
       const firstNo = (last?.matchNo ?? 0) + 1;
-      const plan = planBracket(size, thirdPlace).map((planned, index) => ({
-        ...planned,
+      const plan = planned.map((item, index) => ({
+        ...item,
         id: crypto.randomUUID(),
         matchNo: firstNo + index,
       }));
       const matchRows = plan.map((m) => ({
         id: m.id,
         divisionId,
+        groupId: m.groupId ?? null,
         stageName: m.stageName,
         roundNo: m.round,
         matchNo: m.matchNo,
@@ -402,29 +496,51 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
       }));
       const sideRows = plan.flatMap((m) =>
         m.sides.map((side, index) => {
-          if ("label" in side) {
-            return { matchId: m.id, slot: index + 1, label: side.label };
-          }
-          const source = plan[side.source.index] as (typeof plan)[number];
-          return {
+          const base = {
             matchId: m.id,
             slot: index + 1,
-            label: `${SIDE_SOURCE_LABELS[side.source.result]} M${source.matchNo}`,
-            sourceMatchId: source.id,
-            sourceResult: side.source.result,
+            teamId: null as string | null,
+            label: null as string | null,
+            sourceMatchId: null as string | null,
+            sourceResult: null as "winner" | "loser" | null,
+            sourceGroupId: null as string | null,
+            sourceRank: null as number | null,
           };
+          if ("groupSource" in side) {
+            return {
+              ...base,
+              label: groupName
+                ? `อันดับ ${side.groupSource.rank} สาย ${groupName}`
+                : (side.label ?? `อันดับ ${side.groupSource.rank}`),
+              sourceGroupId: side.groupSource.groupId,
+              sourceRank: side.groupSource.rank,
+            };
+          }
+          if ("source" in side) {
+            const source = plan[side.source.index] as (typeof plan)[number];
+            return {
+              ...base,
+              label: `${SIDE_SOURCE_LABELS[side.source.result]} M${source.matchNo}`,
+              sourceMatchId: source.id,
+              sourceResult: side.source.result,
+            };
+          }
+          if ("teamId" in side) {
+            return { ...base, teamId: side.teamId };
+          }
+          return { ...base, label: side.label };
         }),
       );
       try {
         await db.batch([
-          ...guards(db, c.var.user, { divisionId }),
+          ...guards(db, c.var.user, { divisionId, teamIds: usedTeamIds }),
           ...chunks(matchRows, 20).map((rows) => db.insert(competitionMatch).values(rows)),
           ...chunks(sideRows, 10).map((rows) =>
             db.insert(competitionMatchParticipant).values(rows),
           ),
           ...plan.map((m) =>
             logCompetitionChange(db, c.var.user, "match", m.id, "create", {
-              bracket: { teams: size, thirdPlace },
+              bracket: input,
               stageName: m.stageName,
               matchNo: m.matchNo,
             }),
@@ -455,7 +571,11 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
         }
         const problem = await checkMatch(db, input, id);
         if (problem) return c.json({ message: problem }, 400);
-        const stored = storedSides(input, await loadSources(db, input));
+        const [sources, groupSources] = await Promise.all([
+          loadSources(db, input),
+          loadGroupSources(db, input),
+        ]);
+        const stored = storedSides(input, sources, groupSources);
 
         // Sides keep their rows (and lineups and check-ins) while their team
         // stays; a side whose team changes starts over as a new row.
@@ -474,13 +594,17 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
             if (
               side.label !== p.label ||
               side.sourceMatchId !== p.sourceMatchId ||
-              side.sourceResult !== p.sourceResult
+              side.sourceResult !== p.sourceResult ||
+              side.sourceGroupId !== p.sourceGroupId ||
+              side.sourceRank !== p.sourceRank
             ) {
               relabelled.push({
                 id: side.id,
                 label: p.label,
                 sourceMatchId: p.sourceMatchId,
                 sourceResult: p.sourceResult,
+                sourceGroupId: p.sourceGroupId,
+                sourceRank: p.sourceRank,
               });
             }
             return;
@@ -524,6 +648,8 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
                   label: side.label,
                   sourceMatchId: side.sourceMatchId,
                   sourceResult: side.sourceResult,
+                  sourceGroupId: side.sourceGroupId,
+                  sourceRank: side.sourceRank,
                 })
                 .where(eq(competitionMatchParticipant.id, side.id)),
             ),

@@ -2,13 +2,16 @@
 // time and place, and its sides, each a team, another match's winner or loser
 // (a knockout slot the bracket draws), or a placeholder label until known.
 import {
+  type GroupSourceInput,
   type MatchCreateInput,
   type MatchInput,
   SIDE_SOURCE_LABELS,
+  type ScoringConfig,
   type SideSource,
   matchInput,
 } from "@it3k/db/competition-rules";
 import { INSTITUTIONS } from "@it3k/db/profile";
+import { DIVISION_PRESETS, presetFor } from "@it3k/db/scoring/presets";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
 import { Field, FieldError } from "@it3k/ui/components/field";
@@ -23,7 +26,9 @@ import {
   PenLine,
   Layers,
   MapPin,
+  Medal,
   Plus,
+  Settings2,
   Shapes,
   Swords,
   TextAlignStart,
@@ -51,12 +56,26 @@ import { toastError } from "@/lib/errors";
 
 import { type DivisionChoice, divisionSelectItems } from "./division-items";
 import { MatchSelect, type MatchSelectItem } from "./match-select";
+import { ENGINE_DEFAULTS, ScoringConfigFields } from "./scoring-config-fields";
 
-export type MatchFormDivision = DivisionChoice;
+export type MatchFormDivision = DivisionChoice & { scoringConfig?: ScoringConfig | null };
 export type MatchFormVenue = { id: string; name: string };
 
 type SideSourceDraft = { matchId: string; result: SideSource };
-export type SideDraft = { teamId: string | null; label: string; source: SideSourceDraft | null };
+export type SideDraft = {
+  teamId: string | null;
+  label: string;
+  source: SideSourceDraft | null;
+  groupSource?: GroupSourceInput | null;
+};
+
+/** A parent match when creating a sub-match (e.g. a table tennis team rubber). */
+export type ParentMatchPreset = {
+  id: string;
+  divisionId: string;
+  stageName: string;
+  sides: { teamId: string | null; label: string | null }[];
+};
 
 /** A new match started from a bracket: its division, round and sides filled in. */
 export type MatchPreset = {
@@ -68,10 +87,26 @@ export type MatchPreset = {
 };
 
 export const EMPTY_SIDE: SideDraft = { teamId: null, label: "", source: null };
-const sourceKey = (source: SideSourceDraft) => `${source.result}:${source.matchId}`;
-function parseSourceKey(key: string): SideSourceDraft {
+const matchSourceKey = (source: SideSourceDraft) => `${source.result}:${source.matchId}`;
+const groupSourceKey = (source: GroupSourceInput) => `group:${source.groupId}:${source.rank}`;
+function sideSourceValue(side: SideDraft): string | null {
+  if (side.source) return matchSourceKey(side.source);
+  if (side.groupSource) return groupSourceKey(side.groupSource);
+  return null;
+}
+function parseAnySourceKey(
+  key: string | null,
+): { source: SideSourceDraft | null; groupSource: GroupSourceInput | null } {
+  if (!key) return { source: null, groupSource: null };
+  if (key.startsWith("group:")) {
+    const [, groupId, rankText] = key.split(":");
+    return {
+      source: null,
+      groupSource: groupId && rankText ? { groupId, rank: Number(rankText) } : null,
+    };
+  }
   const [result, matchId] = key.split(":") as [SideSource, string];
-  return { result, matchId };
+  return { source: { result, matchId }, groupSource: null };
 }
 
 const DEFAULT_STAGE = "รอบแบ่งกลุ่ม";
@@ -83,6 +118,7 @@ export function MatchForm({
   initial,
   divisionId: fixedDivisionId,
   preset,
+  parentMatch,
   lookupsLoading = false,
   onClose,
   onSaved,
@@ -97,20 +133,25 @@ export function MatchForm({
   divisionId?: string | null;
   /** Starts a new match with these fields, from a bracket's add buttons. */
   preset?: MatchPreset | null;
+  /** Starts a new sub-match under this parent match. */
+  parentMatch?: ParentMatchPreset | null;
   onClose: () => void;
   onSaved: (match: MatchDetail) => void;
 }) {
   const { competitionMatches: api } = useApis();
   const queryClient = useQueryClient();
+  const isSubMatch = Boolean(initial?.parentMatchId || parentMatch);
   const [divisionId, setDivisionId] = useState<string | null>(
-    initial?.divisionId ?? preset?.divisionId ?? fixedDivisionId ?? null,
+    initial?.divisionId ?? parentMatch?.divisionId ?? preset?.divisionId ?? fixedDivisionId ?? null,
   );
   const [stageName, setStageName] = useState(
-    initial?.stageName ?? preset?.stageName ?? DEFAULT_STAGE,
+    initial?.stageName ?? parentMatch?.stageName ?? preset?.stageName ?? DEFAULT_STAGE,
   );
   const [groupId, setGroupId] = useState<string | null>(initial?.groupId ?? null);
   const [roundNo, setRoundNo] = useState(initial?.roundNo?.toString() ?? "");
-  const [matchNo, setMatchNo] = useState<string | null>(initial?.matchNo?.toString() ?? null);
+  const [matchNo, setMatchNo] = useState<string | null>(
+    initial?.matchNo?.toString() ?? (parentMatch ? "" : null),
+  );
   const [startAt, setStartAt] = useState(
     initial?.startAt != null ? toDatetimeLocal(initial.startAt) : "",
   );
@@ -118,6 +159,15 @@ export function MatchForm({
   const [court, setCourt] = useState(initial?.court ?? "");
   const [friendly, setFriendly] = useState<boolean | null>(initial?.friendly ?? null);
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [scoringOverride, setScoringOverride] = useState<boolean>(
+    initial?.scoringConfig != null || Boolean(parentMatch),
+  );
+  const [customScoring, setCustomScoring] = useState<ScoringConfig | null>(
+    initial?.scoringConfig ??
+      (parentMatch
+        ? (DIVISION_PRESETS["table-tennis-singles-male"]?.scoringConfig ?? ENGINE_DEFAULTS.sets())
+        : null),
+  );
   const [sides, setSides] = useState<SideDraft[]>(
     initial?.participants.map((p) => ({
       teamId: p.teamId,
@@ -126,7 +176,16 @@ export function MatchForm({
         p.sourceMatchId && p.sourceResult
           ? { matchId: p.sourceMatchId, result: p.sourceResult }
           : null,
+      groupSource:
+        p.sourceGroupId && p.sourceRank != null
+          ? { groupId: p.sourceGroupId, rank: p.sourceRank }
+          : null,
     })) ??
+      parentMatch?.sides.map((p) => ({
+        teamId: p.teamId,
+        label: p.label ?? "",
+        source: null,
+      })) ??
       preset?.sides ?? [EMPTY_SIDE, EMPTY_SIDE],
   );
   const [issues, setIssues] = useState<Record<string, string>>({});
@@ -140,6 +199,11 @@ export function MatchForm({
   const setupLoading = divisionId !== null && setup.isPending;
   const teams = setup.data?.teams ?? [];
   const groups = setup.data?.groups ?? [];
+  const selectedDivision = divisions.find((d) => d.id === divisionId);
+  const fallbackScoring: ScoringConfig =
+    selectedDivision?.scoringConfig ??
+    (setup.data?.division ? presetFor(setup.data.division) : ENGINE_DEFAULTS.points());
+  const effectiveScoring = customScoring ?? fallbackScoring;
   // A knockout side may wait on any other match of the division.
   const sourceMatches = (setup.data?.matches ?? []).filter((m) => m.id !== initial?.id);
   const matchName = (m: { matchNo: number | null; stageName: string }) =>
@@ -181,8 +245,8 @@ export function MatchForm({
     }
     const parsed = matchInput.safeParse({
       divisionId,
-      parentMatchId: initial?.parentMatchId ?? null,
-      groupId,
+      parentMatchId: initial?.parentMatchId ?? parentMatch?.id ?? null,
+      groupId: isSubMatch ? null : groupId,
       stageName,
       roundNo: numberOrNull(roundNo),
       matchNo: numberOrNull(shownMatchNo),
@@ -190,13 +254,14 @@ export function MatchForm({
       venueId,
       court: court.trim() === "" ? null : court,
       friendly: shownFriendly,
-      scoringConfig: initial?.scoringConfig ?? null,
+      scoringConfig: scoringOverride ? effectiveScoring : null,
       notes: notes.trim() === "" ? null : notes,
       participants: sides.map((side) => ({
         teamId: side.teamId,
         // A sourced side is named after its source by the server.
-        label: side.teamId || side.source ? null : side.label,
+        label: side.teamId || side.source || side.groupSource ? null : side.label,
         source: side.source,
+        ...(side.groupSource ? { groupSource: side.groupSource } : {}),
       })),
     });
     if (!parsed.success) {
@@ -226,9 +291,21 @@ export function MatchForm({
       label: "ใส่ชื่อชั่วคราวเอง",
       icon: <PenLine aria-hidden className="text-muted-foreground" />,
     },
+    ...groups.flatMap((group) =>
+      Array.from({ length: Math.max(4, group.teamIds.length) }, (_, index) => {
+        const rank = index + 1;
+        return {
+          value: groupSourceKey({ groupId: group.id, rank }),
+          label: `อันดับ ${rank} สาย ${group.name}`,
+          group: `${group.stageName} · สาย ${group.name}`,
+          triggerLabel: `อันดับ ${rank} สาย ${group.name}`,
+          icon: <Medal aria-hidden className="text-primary" />,
+        };
+      }),
+    ),
     ...sourceMatches.flatMap((m) =>
       (["winner", "loser"] as const).map((result) => ({
-        value: sourceKey({ matchId: m.id, result }),
+        value: matchSourceKey({ matchId: m.id, result }),
         label: `${SIDE_SOURCE_LABELS[result]} ${matchName(m)}`,
         group: m.stageName,
         triggerLabel: `${SIDE_SOURCE_LABELS[result]} ${matchName(m)} · ${m.stageName}`,
@@ -245,10 +322,14 @@ export function MatchForm({
     const m = setup.data?.matches.find((item) => item.id === source.matchId);
     return `${SIDE_SOURCE_LABELS[source.result]} ${m ? matchName(m) : "แมตช์ที่เลือก"}`;
   };
+  const groupSourceText = (source: GroupSourceInput) => {
+    const group = groups.find((item) => item.id === source.groupId);
+    return `อันดับ ${source.rank} ${group ? `สาย ${group.name}` : "ของสาย"}`;
+  };
 
   return (
     <FormDialog
-      title={initial ? "แก้ไขแมตช์" : "สร้างแมตช์"}
+      title={initial ? "แก้ไขแมตช์" : parentMatch ? "เพิ่มแมตช์ย่อย" : "สร้างแมตช์"}
       icon={initial ? Swords : Plus}
       pending={save.isPending}
       // Saving before the setup arrives would drop the default match number and friendly flag.
@@ -263,7 +344,7 @@ export function MatchForm({
         <MatchSelect
           id="match-division"
           label="ประเภท"
-          disabled={initial !== null || !!preset}
+          disabled={initial !== null || !!preset || !!parentMatch}
           placeholder="เลือกประเภท"
           searchPlaceholder="ค้นหากีฬาหรือประเภท"
           icon={<Shapes aria-hidden className="text-muted-foreground" />}
@@ -274,6 +355,7 @@ export function MatchForm({
           onChange={(next) => {
             setDivisionId(next);
             setGroupId(null);
+            setCustomScoring(null);
             setSides((current) => current.map(() => EMPTY_SIDE));
           }}
         />
@@ -315,20 +397,18 @@ export function MatchForm({
                 </Button>
               )}
             </div>
-            {side.teamId === null && (
+            {side.teamId === null && !isSubMatch && (
               <MatchSelect
                 label={`ฝั่ง ${index + 1} มาจาก`}
                 items={sourceItems}
-                value={side.source ? sourceKey(side.source) : null}
+                value={sideSourceValue(side)}
                 disabled={divisionId === null}
                 loading={setupLoading}
                 loadError={setup.isError}
-                onChange={(key) =>
-                  setSide(index, { source: key ? parseSourceKey(key) : null, label: "" })
-                }
+                onChange={(key) => setSide(index, { ...parseAnySourceKey(key), label: "" })}
               />
             )}
-            {side.teamId === null && !side.source && (
+            {side.teamId === null && !side.source && !side.groupSource && (
               <Input
                 aria-label={`ชื่อชั่วคราวฝั่ง ${index + 1}`}
                 placeholder="เช่น อันดับ 1 สาย A"
@@ -340,6 +420,12 @@ export function MatchForm({
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <CornerDownRight className="size-3.5" aria-hidden />
                 เลื่อนมาจาก{sourceText(side.source)}
+              </p>
+            )}
+            {side.teamId !== null && side.groupSource && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Medal className="size-3.5" aria-hidden />
+                เลื่อนมาจาก{groupSourceText(side.groupSource)}
               </p>
             )}
           </div>
@@ -367,28 +453,30 @@ export function MatchForm({
           onChange={setStageName}
           error={issues.stageName}
         />
-        <Field>
-          <FormLabel htmlFor="match-group" icon={Layers}>
-            สาย
-          </FormLabel>
-          <MatchSelect
-            id="match-group"
-            label="สาย"
-            items={[
-              { value: null, label: "ไม่มีสาย" },
-              ...groups.map((g) => ({
-                value: g.id,
-                label: `สาย ${g.name}`,
-                group: g.stageName,
-                triggerLabel: `${g.stageName} · สาย ${g.name}`,
-              })),
-            ]}
-            value={groupId}
-            onChange={setGroupId}
-            loading={setupLoading}
-            loadError={setup.isError}
-          />
-        </Field>
+        {!isSubMatch && (
+          <Field>
+            <FormLabel htmlFor="match-group" icon={Layers}>
+              สาย
+            </FormLabel>
+            <MatchSelect
+              id="match-group"
+              label="สาย"
+              items={[
+                { value: null, label: "ไม่มีสาย" },
+                ...groups.map((g) => ({
+                  value: g.id,
+                  label: `สาย ${g.name}`,
+                  group: g.stageName,
+                  triggerLabel: `${g.stageName} · สาย ${g.name}`,
+                })),
+              ]}
+              value={groupId}
+              onChange={setGroupId}
+              loading={setupLoading}
+              loadError={setup.isError}
+            />
+          </Field>
+        )}
         <TextField
           id="match-no"
           label="หมายเลขแมตช์"
@@ -454,6 +542,27 @@ export function MatchForm({
           กระชับมิตร (ไม่นับคะแนนและเหรียญ)
         </FormLabel>
       </Field>
+
+      <div className="flex flex-col gap-3 rounded-2xl border p-3">
+        <Field orientation="horizontal">
+          <Checkbox
+            id="match-scoring-override"
+            checked={scoringOverride}
+            onCheckedChange={(checked) => {
+              const on = checked === true;
+              setScoringOverride(on);
+              if (on && !customScoring) setCustomScoring(fallbackScoring);
+            }}
+          />
+          <FormLabel htmlFor="match-scoring-override" icon={Settings2} className="font-normal">
+            กำหนดการนับคะแนนเฉพาะแมตช์นี้ (เช่น รอบชิง BO3 หรือ 21 แต้ม)
+          </FormLabel>
+        </Field>
+        {scoringOverride && (
+          <ScoringConfigFields value={effectiveScoring} onChange={setCustomScoring} />
+        )}
+        {issues.scoringConfig && <p className="text-sm text-destructive">{issues.scoringConfig}</p>}
+      </div>
 
       <TextAreaField
         id="match-notes"

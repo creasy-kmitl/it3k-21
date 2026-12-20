@@ -96,15 +96,28 @@ export function computePoints({
         period = payload.period;
         levelAtBoundary = level();
         clock = periodClock(config, period);
+        const otLimit = config.overtime?.maxPeriods ?? null;
+        const otExhausted = otLimit !== null && period > config.periods.count + otLimit;
         const overtime =
           period > config.periods.count &&
           levelAtBoundary &&
           !config.allowDraw &&
           config.overtime !== null &&
+          !otExhausted &&
           !shootoutStarted;
+        const shootoutLabel =
+          period > config.periods.count &&
+          levelAtBoundary &&
+          !config.allowDraw &&
+          !overtime &&
+          !shootoutStarted
+            ? (config.shootout?.label ?? null)
+            : null;
         const text =
           period > config.periods.count && !overtime
-            ? "หมดเวลาการแข่งขัน"
+            ? shootoutLabel
+              ? `เริ่ม${shootoutLabel}`
+              : "หมดเวลาการแข่งขัน"
             : `เริ่ม${pointsPeriodLabel(config, period)}`;
         timeline.push(timelineEntry(event, period, text));
         break;
@@ -146,6 +159,8 @@ export function computePoints({
     decided = true;
     if (period - 1 > config.periods.count) phase = "overtime";
   } else if (regularOver) {
+    const otLimit = config.overtime?.maxPeriods ?? null;
+    const otExhausted = otLimit !== null && period > config.periods.count + otLimit;
     if (shootoutStarted && config.shootout && ids.length === 2) {
       phase = "shootout";
       const [a, b] = ids as [string, string];
@@ -158,7 +173,7 @@ export function computePoints({
       decided = shootoutWin !== null;
     } else if (!needsWinner()) {
       decided = true;
-    } else if (config.overtime) {
+    } else if (config.overtime && !otExhausted) {
       phase = "overtime";
     } else if (config.shootout) {
       phase = "shootout";

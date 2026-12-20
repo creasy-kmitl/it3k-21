@@ -17,14 +17,27 @@ export type DivisionPreset = {
   scoringConfig: ScoringConfig;
   standingsConfig: StandingsConfig | null;
   checkinMode: CheckinMode;
+  allowWalkin: boolean;
 };
 
-const groupPoints = (win: number, draw: number, loss: number): StandingsConfig => ({
+const groupPoints = ({
   win,
   draw,
   loss,
-  forfeit: 0,
-  tiebreaks: ["headToHead", "scoreDiff", "scoreFor"],
+  forfeit = 0,
+  tiebreaks = ["headToHead", "scoreDiff", "scoreFor"],
+}: {
+  win: number;
+  draw: number;
+  loss: number;
+  forfeit?: number;
+  tiebreaks?: StandingsConfig["tiebreaks"];
+}): StandingsConfig => ({
+  win,
+  draw,
+  loss,
+  forfeit,
+  tiebreaks,
 });
 
 const football: ScoringConfig = {
@@ -68,7 +81,7 @@ const chairball: ScoringConfig = {
   engine: "points",
   buttons: [1, 2],
   periods: { count: 2, label: "ครึ่ง" },
-  overtime: { label: "ต่อเวลา" },
+  overtime: { label: "ต่อเวลา", maxPeriods: 1 },
   targetScore: null,
   targetWinBy: null,
   allowDraw: false,
@@ -90,10 +103,17 @@ const tableTennis: ScoringConfig = {
   engine: "sets",
   pointsPerSet: 11,
   winBy: 2,
-  cap: null,
+  cap: 30,
   setsToWin: 3,
   intervalAt: null,
   setLabel: "เกม",
+};
+
+const tableTennisTeam: ScoringConfig = {
+  engine: "series",
+  gamesToWin: 3,
+  gameLabel: "คู่",
+  fromSubMatches: true,
 };
 
 const petanque: ScoringConfig = { engine: "ends", maxPerEnd: 6, targetScore: 13 };
@@ -110,14 +130,6 @@ const sprint: ScoringConfig = {
 const bestOf3 = (gameLabel: string): ScoringConfig => ({
   engine: "series",
   gamesToWin: 2,
-  gameLabel,
-  fromSubMatches: false,
-});
-
-// Group games are one game; later rounds are set per match.
-const singleGame = (gameLabel: string): ScoringConfig => ({
-  engine: "series",
-  gamesToWin: 1,
   gameLabel,
   fromSubMatches: false,
 });
@@ -141,8 +153,8 @@ const tft: ScoringConfig = {
   decideBy: "gameWins",
 };
 
-type PresetBase = Omit<DivisionPreset, "checkinMode" | "maxTeamsPerInstitution"> &
-  Partial<Pick<DivisionPreset, "checkinMode" | "maxTeamsPerInstitution">>;
+type PresetBase = Omit<DivisionPreset, "checkinMode" | "maxTeamsPerInstitution" | "allowWalkin"> &
+  Partial<Pick<DivisionPreset, "checkinMode" | "maxTeamsPerInstitution" | "allowWalkin">>;
 
 const team = (
   min: number,
@@ -164,11 +176,43 @@ const team = (
 });
 
 const BASES: Record<string, PresetBase> = {
-  football: team(11, 25, 11, 14, 2, football, groupPoints(3, 1, 0)),
-  "basketball-5x5-male": team(5, 12, 5, 7, 2, basketball5x5, groupPoints(2, 1, 0)),
-  "basketball-3x3-female": team(3, 4, 3, 1, 1, basketball3x3, groupPoints(2, 1, 0)),
-  "chairball-male": team(7, 15, 7, 8, 2, chairball, groupPoints(2, 1, 0)),
-  "chairball-female": team(7, 15, 7, 8, 2, chairball, groupPoints(2, 1, 0)),
+  football: team(11, 25, 11, 14, 2, football, groupPoints({ win: 3, draw: 1, loss: 0 })),
+  "basketball-5x5-male": team(
+    5,
+    12,
+    5,
+    7,
+    2,
+    basketball5x5,
+    groupPoints({ win: 2, draw: 0, loss: 1, forfeit: 0 }),
+  ),
+  "basketball-3x3-female": team(
+    3,
+    4,
+    3,
+    1,
+    1,
+    basketball3x3,
+    groupPoints({ win: 2, draw: 0, loss: 1, forfeit: 0 }),
+  ),
+  "chairball-male": team(
+    7,
+    15,
+    7,
+    8,
+    2,
+    chairball,
+    groupPoints({ win: 2, draw: 0, loss: 1, forfeit: 0 }),
+  ),
+  "chairball-female": team(
+    7,
+    15,
+    7,
+    8,
+    2,
+    chairball,
+    groupPoints({ win: 2, draw: 0, loss: 1, forfeit: 0 }),
+  ),
   "badminton-singles-male": {
     ...team(1, 2, 1, 0, 1, badminton, null),
     maxTeamsPerInstitution: 2,
@@ -185,6 +229,8 @@ const BASES: Record<string, PresetBase> = {
   "table-tennis-doubles-male": team(2, 4, 2, 0, 1, tableTennis, null),
   "table-tennis-doubles-female": team(2, 4, 2, 0, 1, tableTennis, null),
   "table-tennis-doubles-mixed": team(2, 4, 2, 0, 1, tableTennis, null),
+  "table-tennis-team-male": team(3, 5, 3, 2, 1, tableTennisTeam, null),
+  "table-tennis-team-female": team(3, 5, 3, 2, 1, tableTennisTeam, null),
   "petanque-male": team(2, 4, 2, 0, 1, petanque, null),
   "petanque-female": team(2, 4, 2, 0, 1, petanque, null),
   "petanque-mixed": team(2, 4, 2, 0, 1, petanque, null),
@@ -198,22 +244,53 @@ const BASES: Record<string, PresetBase> = {
   "folk-tug-of-war": {
     ...team(10, 12, 10, 2, 0, bestOf3("ครั้ง"), null),
     genderMinimums: { male: 2, female: 2 },
+    allowWalkin: true,
   },
   "folk-relay": {
     ...team(10, 12, 10, 2, 5, bestOf3("รอบ"), null),
     genderMinimums: { male: 2, female: 2 },
+    allowWalkin: true,
   },
-  "folk-obstacle-eating": team(3, 5, 3, 0, 0, sprint, null),
+  "folk-obstacle-eating": {
+    ...team(3, 5, 3, 0, 0, sprint, null),
+    allowWalkin: true,
+  },
   "esports-rov": {
-    ...team(5, 7, 5, 2, 1, singleGame("เกม"), groupPoints(1, 0, 0)),
+    ...team(5, 7, 5, 2, 1, bestOf3("เกม"), groupPoints({ win: 1, draw: 0, loss: 0 })),
     checkinMode: "manual",
   },
   "esports-valorant": {
-    ...team(5, 7, 5, 2, 1, valorant, groupPoints(1, 0, 0)),
+    ...team(
+      5,
+      7,
+      5,
+      2,
+      1,
+      valorant,
+      groupPoints({
+        win: 1,
+        draw: 0,
+        loss: 0,
+        tiebreaks: ["headToHead", "pointDiff", "scoreDiff", "scoreFor"],
+      }),
+    ),
     checkinMode: "manual",
   },
   "esports-tft": {
-    ...team(4, 6, 4, 2, 1, tft, groupPoints(1, 0, 0)),
+    ...team(
+      4,
+      6,
+      4,
+      2,
+      1,
+      tft,
+      groupPoints({
+        win: 1,
+        draw: 0,
+        loss: 0,
+        tiebreaks: ["firstPlaces", "topFour", "recentGame", "scoreFor"],
+      }),
+    ),
     checkinMode: "manual",
   },
 };
@@ -222,7 +299,7 @@ const BASES: Record<string, PresetBase> = {
 export const DIVISION_PRESETS: Record<string, DivisionPreset> = Object.fromEntries(
   Object.entries(BASES).map(([code, base]) => [
     code,
-    { maxTeamsPerInstitution: 1, checkinMode: "kiosk", ...base },
+    { maxTeamsPerInstitution: 1, checkinMode: "kiosk", allowWalkin: false, ...base },
   ]),
 );
 
