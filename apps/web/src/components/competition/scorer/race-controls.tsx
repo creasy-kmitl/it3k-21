@@ -57,8 +57,30 @@ export function RaceControls({
       payload.place,
     );
   }
+  const duplicatePlaces = new Set<number>();
+  if (config.measure === "placement") {
+    const counts = new Map<number, number>();
+    const suffix = `|${game}`;
+    for (const [key, place] of chosen) {
+      if (!key.endsWith(suffix)) continue;
+      counts.set(place, (counts.get(place) ?? 0) + 1);
+    }
+    for (const [place, count] of counts) {
+      if (count > 1) duplicatePlaces.add(place);
+    }
+  }
+  const sortedDuplicates = [...duplicatePlaces].sort((a, b) => a - b);
   return (
     <div className="flex flex-col gap-3">
+      {sortedDuplicates.length > 0 && (
+        <p
+          role="alert"
+          className="rounded-2xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          อันดับซ้ำในเกมที่ {game}:{" "}
+          {sortedDuplicates.map((place) => `อันดับ ${place}`).join(", ")}
+        </p>
+      )}
       {config.games > 1 && (
         <fieldset className="flex flex-wrap items-center gap-2">
           <legend className="sr-only">เลือกเกม</legend>
@@ -77,6 +99,8 @@ export function RaceControls({
       <ul className="flex flex-col gap-2">
         {sides.map((side) => {
           const participant = state.participants.find((p) => p.participantId === side.id);
+          const gamePlaces = participant?.detail?.placements?.[game - 1] ?? [];
+          const bestPlace = gamePlaces.length > 0 ? Math.min(...gamePlaces) : null;
           return (
             <li key={side.id} className="flex flex-col gap-2 rounded-2xl border bg-card p-3">
               <div className="flex items-center gap-3">
@@ -84,6 +108,11 @@ export function RaceControls({
                   {participant?.rank ?? "–"}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium">{side.name}</span>
+                {bestPlace !== null && (
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    ดีสุดที่ {bestPlace}
+                  </span>
+                )}
                 <span className="text-lg font-semibold tabular-nums">
                   {resultText(config, participant)}
                 </span>
@@ -102,6 +131,7 @@ export function RaceControls({
                   side={side}
                   game={game}
                   chosen={chosen}
+                  duplicatePlaces={duplicatePlaces}
                   places={config.placementPoints?.length ?? 16}
                   disabled={disabled}
                   onSend={onSend}
@@ -207,6 +237,7 @@ function PlacementRow({
   side,
   game,
   chosen,
+  duplicatePlaces,
   places,
   disabled,
   onSend,
@@ -214,6 +245,7 @@ function PlacementRow({
   side: ScoreboardSide;
   game: number;
   chosen: ReadonlyMap<string, number>;
+  duplicatePlaces: ReadonlySet<number>;
   places: number;
   disabled: boolean;
   onSend: (payload: ScoreEventPayload) => void;
@@ -229,11 +261,12 @@ function PlacementRow({
           <span className="w-28 truncate text-sm text-muted-foreground">{row.label}</span>
           {Array.from({ length: places }, (_, i) => i + 1).map((place) => {
             const picked = chosen.get(placeKey(side.id, row.id, game)) === place;
+            const duplicate = picked && duplicatePlaces.has(place);
             return (
               <Button
                 key={place}
                 size="icon"
-                variant={picked ? "default" : "outline"}
+                variant={duplicate ? "destructive" : picked ? "default" : "outline"}
                 aria-pressed={picked}
                 disabled={disabled}
                 aria-label={`${row.label} อันดับ ${place}`}

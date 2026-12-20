@@ -43,6 +43,10 @@ export type StandingsRow = {
   // Points inside sets, ends or periods, from each side's `detail.parts`.
   pointsFor: number;
   pointsAgainst: number;
+  pointDiff: number;
+  // Individual placements across placement-based games (e.g. TFT).
+  firstPlaces: number;
+  topFour: number;
   points: number;
   // Teams still level after every tiebreak share a rank.
   rank: number;
@@ -56,6 +60,7 @@ type Game = {
   score: [number, number];
   sets: [number, number];
   parts: [number, number];
+  placements: [number[], number[]];
 };
 
 const sum = (values: number[] | undefined) => (values ?? []).reduce((total, v) => total + v, 0);
@@ -93,12 +98,16 @@ function countedGames(teamIds: ReadonlySet<string>, matches: StandingsMatch[]): 
     const resultA = resultOf(a, b);
     const resultB = resultOf(b, a);
     if (!resultA || !resultB) continue;
+    const noPlay = match.outcome === "walkover" || match.outcome === "forfeit";
     games.push({
       teams: [a.teamId, b.teamId],
       results: [resultA, resultB],
-      score: [a.score ?? 0, b.score ?? 0],
-      sets: [a.detail?.won ?? 0, b.detail?.won ?? 0],
-      parts: [sum(a.detail?.parts), sum(b.detail?.parts)],
+      score: noPlay ? [0, 0] : [a.score ?? 0, b.score ?? 0],
+      sets: noPlay ? [0, 0] : [a.detail?.won ?? 0, b.detail?.won ?? 0],
+      parts: noPlay ? [0, 0] : [sum(a.detail?.parts), sum(b.detail?.parts)],
+      placements: noPlay
+        ? [[], []]
+        : [(a.detail?.placements ?? []).flat(), (b.detail?.placements ?? []).flat()],
     });
   }
   return games;
@@ -129,6 +138,9 @@ function emptyRow(teamId: string): StandingsRow {
     setsAgainst: 0,
     pointsFor: 0,
     pointsAgainst: 0,
+    pointDiff: 0,
+    firstPlaces: 0,
+    topFour: 0,
     points: 0,
     rank: 0,
   };
@@ -136,12 +148,14 @@ function emptyRow(teamId: string): StandingsRow {
 
 function tally(teamIds: string[], games: Game[], config: StandingsConfig) {
   const rows = new Map(teamIds.map((id) => [id, emptyRow(id)]));
+  const recentPlaces = new Map<string, number[]>(teamIds.map((id) => [id, []]));
   for (const game of games) {
     for (const [i, j] of [
       [0, 1],
       [1, 0],
     ] as const) {
-      const row = rows.get(game.teams[i]);
+      const teamId = game.teams[i];
+      const row = rows.get(teamId);
       if (!row) continue;
       const result = game.results[i];
       row.played += 1;
@@ -158,15 +172,35 @@ function tally(teamIds: string[], games: Game[], config: StandingsConfig) {
       row.setsAgainst += game.sets[j];
       row.pointsFor += game.parts[i];
       row.pointsAgainst += game.parts[j];
+      const places = game.placements[i];
+      for (const place of places) {
+        if (place === 1) row.firstPlaces += 1;
+        if (place <= 4) row.topFour += 1;
+      }
+      recentPlaces.get(teamId)?.push(places.length > 0 ? Math.min(...places) : 99);
     }
   }
-  for (const row of rows.values()) row.scoreDiff = row.scoreFor - row.scoreAgainst;
-  return rows;
+  for (const row of rows.values()) {
+    row.scoreDiff = row.scoreFor - row.scoreAgainst;
+    row.pointDiff = row.pointsFor - row.pointsAgainst;
+  }
+  return { rows, recentPlaces };
 }
 
-/** Each tied team's value for one tiebreak; higher is better. */
+/** Compares teams' best individual placement from their most recent match backwards (lower wins). */
+function compareRecentGame(a: readonly number[], b: readonly number[]): number {
+  const depth = Math.max(a.length, b.length);
+  for (let k = 0; k < depth; k++) {
+    const pa = a[a.length - 1 - k] ?? 99;
+    const pb = b[b.length - 1 - k] ?? 99;
+    if (pa !== pb) return pa - pb;
+  }
+  return 0;
+}
+
+/** Each tied team's value for one scalar tiebreak; higher is better. */
 function tiebreakValues(
-  tiebreak: Tiebreak,
+  tiebreak: Exclude<Tiebreak, "recentGame">,
   tied: string[],
   rows: Map<string, StandingsRow>,
   games: Game[],
@@ -175,7 +209,7 @@ function tiebreakValues(
   if (tiebreak === "headToHead") {
     // Points from the games the tied teams played among themselves.
     const among = new Set(tied);
-    const mini = tally(
+    const { rows: mini } = tally(
       tied,
       games.filter((g) => among.has(g.teams[0]) && among.has(g.teams[1])),
       config,
@@ -188,32 +222,43 @@ function tiebreakValues(
         return row.scoreDiff;
       case "scoreFor":
         return row.scoreFor;
+      case "pointDiff":
+        return row.pointDiff;
       case "wins":
         return row.wins;
       case "setRatio":
         return ratio(row.setsFor, row.setsAgainst);
       case "pointRatio":
         return ratio(row.pointsFor, row.pointsAgainst);
+      case "firstPlaces":
+        return row.firstPlaces;
+      case "topFour":
+        return row.topFour;
     }
   };
   return new Map(tied.map((id) => [id, value(rows.get(id) as StandingsRow)]));
 }
 
+/** Splits `ids` into runs of equal rank under `compare` (negative means `a` is better). */
+function splitByCompare(ids: string[], compare: (a: string, b: string) => number): string[][] {
+  const sorted = [...ids].sort(compare);
+  const runs: string[][] = [];
+  for (const id of sorted) {
+    const last = runs.at(-1);
+    if (last && compare(last[0] as string, id) === 0) last.push(id);
+    else runs.push([id]);
+  }
+  return runs;
+}
+
 /** Splits `ids` into runs of equal value, best first. */
 function splitBy(ids: string[], values: Map<string, number>): string[][] {
   // Compared, not subtracted: two unbeaten ratios are both Infinity.
-  const sorted = [...ids].sort((a, b) => {
+  return splitByCompare(ids, (a, b) => {
     const va = values.get(a) ?? 0;
     const vb = values.get(b) ?? 0;
     return va === vb ? 0 : va > vb ? -1 : 1;
   });
-  const runs: string[][] = [];
-  for (const id of sorted) {
-    const last = runs.at(-1);
-    if (last && values.get(last[0] as string) === values.get(id)) last.push(id);
-    else runs.push([id]);
-  }
-  return runs;
 }
 
 /**
@@ -228,13 +273,20 @@ function breakTie(
   from: number,
   rows: Map<string, StandingsRow>,
   games: Game[],
+  recentPlaces: Map<string, number[]>,
   config: StandingsConfig,
 ): string[][] {
   if (tied.length < 2) return [tied];
   for (let i = from; i < tiebreaks.length; i++) {
-    const runs = splitBy(tied, tiebreakValues(tiebreaks[i] as Tiebreak, tied, rows, games, config));
+    const tb = tiebreaks[i] as Tiebreak;
+    const runs =
+      tb === "recentGame"
+        ? splitByCompare(tied, (a, b) =>
+            compareRecentGame(recentPlaces.get(a) ?? [], recentPlaces.get(b) ?? []),
+          )
+        : splitBy(tied, tiebreakValues(tb, tied, rows, games, config));
     if (runs.length > 1) {
-      return runs.flatMap((run) => breakTie(run, tiebreaks, 0, rows, games, config));
+      return runs.flatMap((run) => breakTie(run, tiebreaks, 0, rows, games, recentPlaces, config));
     }
   }
   return [tied];
@@ -251,13 +303,13 @@ export function computeStandings(input: {
 }): StandingsRow[] {
   const { teamIds, config } = input;
   const games = countedGames(new Set(teamIds), input.matches);
-  const rows = tally(teamIds, games, config);
+  const { rows, recentPlaces } = tally(teamIds, games, config);
   const seedOrder = new Map(teamIds.map((id, index) => [id, index]));
   const byPoints = splitBy(teamIds, new Map(teamIds.map((id) => [id, rows.get(id)?.points ?? 0])));
 
   const table: StandingsRow[] = [];
   for (const level of byPoints) {
-    for (const run of breakTie(level, config.tiebreaks, 0, rows, games, config)) {
+    for (const run of breakTie(level, config.tiebreaks, 0, rows, games, recentPlaces, config)) {
       const rank = table.length + 1;
       const inSeedOrder = [...run].sort(
         (a, b) => (seedOrder.get(a) ?? 0) - (seedOrder.get(b) ?? 0),

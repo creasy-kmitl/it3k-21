@@ -69,7 +69,7 @@ describe("reading", () => {
       "folk",
       "esports",
     ]);
-    expect(items.flatMap((item) => item.divisions)).toHaveLength(30);
+    expect(items.flatMap((item) => item.divisions)).toHaveLength(32);
     expect(defined(items.find((i) => i.code === "badminton")).divisions[0]).toMatchObject({
       code: "badminton-singles-male",
       requiresBadmintonRank: true,

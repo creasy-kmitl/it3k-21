@@ -5,6 +5,7 @@ import {
   matchImageInput,
   refereeInput,
 } from "@it3k/db/competition-rules";
+import { DIVISION_PRESETS } from "@it3k/db/scoring/presets";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
 import { Field } from "@it3k/ui/components/field";
@@ -21,6 +22,7 @@ import {
   ImagePlus,
   MapPin,
   Pencil,
+  Plus,
   ScanLine,
   Star,
   Swords,
@@ -73,7 +75,7 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
   const api = apis.competitionMatches;
   const queryClient = useQueryClient();
   const detail = useQuery({ queryKey: matchKey(matchId), queryFn: () => api.get(matchId) });
-  const [dialog, setDialog] = useState<"edit" | "delete" | "image" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "image" | "submatch" | null>(null);
 
   const match = detail.data?.match;
   const canManage = detail.data?.canManage ?? false;
@@ -133,6 +135,46 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
       onDeleted();
     },
     onError: (error) => toastError(error, "ลบไม่สำเร็จ"),
+  });
+
+  const createFiveRubbers = useMutation({
+    mutationFn: async (current: MatchDetail) => {
+      const rubberStages = [
+        "คู่ที่ 1 เดี่ยวมือ 1",
+        "คู่ที่ 2 เดี่ยวมือ 2",
+        "คู่ที่ 3 คู่",
+        "คู่ที่ 4 เดี่ยวมือ 1",
+        "คู่ที่ 5 เดี่ยวมือ 2",
+      ];
+      const scoringConfig = DIVISION_PRESETS["table-tennis-singles-male"]?.scoringConfig ?? null;
+      const participants = current.participants.map((side) => ({
+        teamId: side.teamId,
+        label: side.teamId ? null : side.label,
+      }));
+      for (const stageName of rubberStages) {
+        await api.create({
+          divisionId: current.divisionId,
+          parentMatchId: current.id,
+          groupId: null,
+          stageName,
+          roundNo: null,
+          matchNo: null,
+          startAt: current.startAt,
+          venueId: current.venueId,
+          court: current.court,
+          friendly: current.friendly,
+          scoringConfig,
+          notes: null,
+          participants,
+        });
+      }
+      return (await api.get(current.id)).match;
+    },
+    onSuccess: (next) => {
+      apply(next);
+      toast.success("สร้าง 5 คู่ย่อยแล้ว");
+    },
+    onError: (error) => toastError(error, "สร้างแมตช์ย่อยไม่สำเร็จ"),
   });
 
   if (detail.isPending) {
@@ -282,24 +324,60 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
         </Section>
       )}
 
-      {match.subMatches.length > 0 && (
-        <Section title="แมตช์ย่อย" icon={Swords}>
-          <ul className="flex flex-col gap-2">
-            {match.subMatches.map((sub) => (
-              <li key={sub.id}>
-                <Link
-                  to="/staff/matches/$matchId"
-                  params={{ matchId: sub.id }}
-                  className="flex items-center justify-between gap-2 rounded-2xl border p-3 hover:bg-muted/50"
-                >
-                  <span className="min-w-0 truncate">
-                    คู่ที่ {sub.subOrder} · {sub.participants.map((p) => p.name).join(" พบ ")}
-                  </span>
-                  <MatchStatusBadge status={sub.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
+      {(match.subMatches.length > 0 ||
+        (canManage &&
+          match.subOrder === null &&
+          match.scoring?.engine === "series" &&
+          match.scoring.fromSubMatches)) && (
+        <Section
+          title="แมตช์ย่อย"
+          icon={Swords}
+          action={
+            canManage &&
+            match.subOrder === null && (
+              <div className="flex flex-wrap gap-2">
+                {match.subMatches.length === 0 &&
+                  match.scoring?.engine === "series" &&
+                  match.scoring.fromSubMatches && (
+                    <LoadingButton
+                      size="sm"
+                      variant="outline"
+                      icon={Plus}
+                      loading={createFiveRubbers.isPending}
+                      disabled={busy}
+                      onClick={() => createFiveRubbers.mutate(match)}
+                    >
+                      สร้าง 5 คู่ (ทีมเทเบิลเทนนิส)
+                    </LoadingButton>
+                  )}
+                <Button size="sm" variant="outline" onClick={() => setDialog("submatch")}>
+                  <Plus /> เพิ่มแมตช์ย่อย
+                </Button>
+              </div>
+            )
+          }
+        >
+          {match.subMatches.length === 0 ? (
+            <p className="text-sm text-muted-foreground">ยังไม่มีแมตช์ย่อย กดสร้างเพื่อบันทึกผลรายคู่</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {match.subMatches.map((sub) => (
+                <li key={sub.id}>
+                  <Link
+                    to="/staff/matches/$matchId"
+                    params={{ matchId: sub.id }}
+                    className="flex items-center justify-between gap-2 rounded-2xl border p-3 hover:bg-muted/50"
+                  >
+                    <span className="min-w-0 truncate">
+                      คู่ที่ {sub.subOrder} · {sub.stageName} ·{" "}
+                      {sub.participants.map((p) => p.name).join(" พบ ")}
+                    </span>
+                    <MatchStatusBadge status={sub.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
       )}
 
@@ -392,6 +470,25 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
         )}
       </Section>
 
+      {dialog === "submatch" && match && (
+        <MatchForm
+          divisions={divisions.data?.items ?? []}
+          venues={venues.data?.items ?? []}
+          lookupsLoading={divisions.isPending || venues.isPending}
+          initial={null}
+          parentMatch={{
+            id: match.id,
+            divisionId: match.divisionId,
+            stageName: `คู่ที่ ${match.subMatches.length + 1}`,
+            sides: match.participants.map((p) => ({ teamId: p.teamId, label: p.label })),
+          }}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            void queryClient.invalidateQueries({ queryKey: matchKey(matchId) });
+          }}
+        />
+      )}
       {editing && (
         <MatchForm
           divisions={divisions.data?.items ?? []}

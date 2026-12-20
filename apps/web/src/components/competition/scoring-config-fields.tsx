@@ -197,6 +197,65 @@ function ListField({
   );
 }
 
+/** Parses "10" (minutes) or "7:30" (mm:ss) into whole seconds within `[30, max]`. */
+export function parseDurationSeconds(text: string, max: number): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const parts = /^(\d+)(?::(\d{2}))?$/.exec(trimmed);
+  if (!parts) return null;
+  const minutes = Number(parts[1]);
+  const seconds = parts[2] === undefined ? 0 : Number(parts[2]);
+  if (seconds >= 60) return null;
+  const total = minutes * 60 + seconds;
+  return total >= 30 && total <= max ? total : null;
+}
+
+export function formatDurationSeconds(seconds: number | null): string {
+  if (seconds === null) return "";
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return secs === 0 ? String(mins) : `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function DurationField({
+  label,
+  value,
+  onChange,
+  maxSeconds,
+  optional,
+  description,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+  maxSeconds: number;
+  optional?: boolean;
+  description?: string;
+}) {
+  const id = useId();
+  const [text, setText] = useState(() => formatDurationSeconds(value));
+  const parsed = parseDurationSeconds(text, maxSeconds);
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        inputMode="text"
+        value={text}
+        aria-invalid={text.trim() !== "" && parsed === null}
+        placeholder={optional ? "ไม่กำหนด" : "เช่น 10 หรือ 7:30"}
+        onChange={(event) => {
+          setText(event.target.value);
+          const next = parseDurationSeconds(event.target.value, maxSeconds);
+          if (next !== null) onChange(next);
+          else if (optional && event.target.value.trim() === "") onChange(null);
+        }}
+      />
+      {description && <FieldDescription>{description}</FieldDescription>}
+    </Field>
+  );
+}
+
 function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
   const set = (patch: Partial<PointsConfig>) => onChange({ ...value, ...patch });
   return (
@@ -231,14 +290,26 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
       <CheckField
         label="ต่อเวลาเมื่อเสมอ"
         checked={value.overtime !== null}
-        onChange={(on) => set({ overtime: on ? { label: "ต่อเวลา" } : null })}
+        onChange={(on) => set({ overtime: on ? { label: "ต่อเวลา", maxPeriods: null } : null })}
       />
       {value.overtime && (
-        <TextInputField
-          label="ชื่อช่วงต่อเวลา"
-          value={value.overtime.label}
-          onChange={(label) => set({ overtime: { label } })}
-        />
+        <div className="grid grid-cols-2 gap-3">
+          <TextInputField
+            label="ชื่อช่วงต่อเวลา"
+            value={value.overtime.label}
+            onChange={(label) => set({ overtime: { ...value.overtime, label } })}
+          />
+          <NumberField
+            label="จำนวนช่วงต่อเวลาสูงสุด"
+            value={value.overtime.maxPeriods ?? null}
+            max={5}
+            optional
+            description="เว้นว่างถ้าต่อเวลาจนกว่าจะได้ผู้ชนะ"
+            onChange={(maxPeriods) =>
+              set({ overtime: { ...(value.overtime ?? { label: "ต่อเวลา" }), maxPeriods } })
+            }
+          />
+        </div>
       )}
       <CheckField
         label="ยิงโทษเมื่อยังเสมอ"
@@ -288,34 +359,31 @@ function PointsFields({ value, onChange }: EngineProps<PointsConfig>) {
       />
       {value.clock && (
         <div className="grid grid-cols-2 gap-3">
-          <NumberField
-            label="นาทีต่อช่วง"
-            value={Math.round(value.clock.periodSeconds / 60)}
-            max={120}
-            onChange={(minutes) =>
-              minutes &&
+          <DurationField
+            label="เวลาต่อช่วง (นาที หรือ นาที:วินาที)"
+            value={value.clock.periodSeconds}
+            maxSeconds={120 * 60}
+            description="เช่น 10 หรือ 7:30"
+            onChange={(periodSeconds) =>
+              periodSeconds !== null &&
               set({
                 clock: {
                   ...(value.clock ?? { overtimeSeconds: null }),
-                  periodSeconds: minutes * 60,
+                  periodSeconds,
                 },
               })
             }
           />
-          <NumberField
-            label="นาทีต่อเวลา"
-            value={
-              value.clock.overtimeSeconds === null
-                ? null
-                : Math.round(value.clock.overtimeSeconds / 60)
-            }
-            max={60}
+          <DurationField
+            label="เวลาต่อเวลา (นาที หรือ นาที:วินาที)"
+            value={value.clock.overtimeSeconds}
+            maxSeconds={60 * 60}
             optional
-            onChange={(minutes) =>
+            onChange={(overtimeSeconds) =>
               set({
                 clock: {
                   ...(value.clock ?? { periodSeconds: 600 }),
-                  overtimeSeconds: minutes === null ? null : minutes * 60,
+                  overtimeSeconds,
                 },
               })
             }

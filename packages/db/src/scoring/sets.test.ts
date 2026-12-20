@@ -20,9 +20,11 @@ describe("sets: winning a set", () => {
     expect(wonSet(badminton, 17, 15)).toBe(true);
     expect(wonSet(badminton, 20, 19)).toBe(false);
     expect(wonSet(badminton, 21, 20)).toBe(true);
-    // Table tennis has no cap: deuce goes on.
+    // Table tennis caps at 30.
     expect(wonSet(tableTennis, 15, 14)).toBe(false);
     expect(wonSet(tableTennis, 16, 14)).toBe(true);
+    expect(wonSet(tableTennis, 29, 28)).toBe(false);
+    expect(wonSet(tableTennis, 30, 29)).toBe(true);
   });
 
   test("a set ends on its own and the next rally starts the next set", () => {
@@ -102,6 +104,37 @@ describe("sets: the match", () => {
     const state = run(valorant, log);
     expect(state.decided).toBe(true);
     expect(state.participants[1]?.detail).toEqual({ parts: [15], won: 1 });
+  });
+
+  test("game event awards a full set win (e.g. Valorant 1-map forfeit) and undo restores it", () => {
+    const bo3Valorant: SetsConfig = { ...valorant, setsToWin: 2 };
+    const log = eventLog();
+    const forfeitMap1 = log.game("a");
+    let state = run(bo3Valorant, log);
+    expect(state).toMatchObject({ period: 2, decided: false });
+    expect(state.participants.map((p) => p.score)).toEqual([1, 0]);
+    expect(state.participants[0]?.detail).toEqual({ parts: [0, 0], won: 1 });
+    expect(state.timeline.at(-1)).toMatchObject({
+      text: "ชนะแผนที่ที่ 1 (ปรับแพ้)",
+      participantId: "a",
+      period: 1,
+    });
+
+    log.rally("a", 13);
+    state = run(bo3Valorant, log);
+    expect(state.decided).toBe(true);
+    expect(state.participants.map((p) => [p.score, p.outcome])).toEqual([
+      [2, "win"],
+      [0, "loss"],
+    ]);
+    expect(state.participants[0]?.detail).toEqual({ parts: [0, 13], won: 2 });
+
+    // Voiding the forfeited map rewinds to map 1 played normally.
+    log.void(forfeitMap1);
+    state = run(bo3Valorant, log);
+    expect(state.decided).toBe(false);
+    expect(state.participants.map((p) => p.score)).toEqual([1, 0]);
+    expect(state.participants[0]?.detail).toEqual({ parts: [13, 0], won: 1 });
   });
 
   test("undo of the set point reopens the set", () => {

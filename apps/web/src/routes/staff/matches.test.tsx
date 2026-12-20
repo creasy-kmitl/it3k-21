@@ -221,6 +221,12 @@ describe("/staff/matches", () => {
     fireEvent.click(await view.findByRole("button", { name: /สร้างแมตช์/ }));
     expect(await view.findByRole("dialog", { name: "สร้างแมตช์" })).toBeTruthy();
   });
+
+  test("switching to กลุ่มและอันดับ shows the groups and placements panel", async () => {
+    const { view } = await setup([], true);
+    fireEvent.click(await view.findByRole("button", { name: /กลุ่มและอันดับ/ }));
+    expect(await view.findByText("เลือกประเภทกีฬา")).toBeTruthy();
+  });
 });
 
 describe("bracketPreset", () => {

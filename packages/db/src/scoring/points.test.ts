@@ -137,14 +137,20 @@ describe("points: overtime and shootouts", () => {
     expect(state.participants[1]?.detail?.parts).toEqual([2, 0, 0, 0, 3, 1]);
   });
 
-  test("chairball: overtime, then a shootout counted apart from the score", () => {
+  test("chairball: one overtime period, then shootout automatically if still level", () => {
     const log = eventLog();
     log.score("a", 2);
     log.score("b", 2);
     log.period(3);
-    log.period(4);
     let state = run(chairball, log);
-    expect(state).toMatchObject({ phase: "overtime", decided: false });
+    expect(state).toMatchObject({ phase: "overtime", decided: false, period: 3 });
+    expect(state.timeline.at(-1)?.text).toBe("เริ่มต่อเวลา 1");
+
+    log.period(4);
+    state = run(chairball, log);
+    expect(state).toMatchObject({ phase: "shootout", decided: false, period: 4 });
+    expect(state.timeline.at(-1)?.text).toBe("เริ่มยิงโทษ");
+    expect(state.participants[0]?.detail?.parts).toEqual([2, 0, 0]);
 
     log.shootout("a", true);
     log.shootout("b", false);
@@ -168,6 +174,19 @@ describe("points: overtime and shootouts", () => {
     expect(outcomes(state)).toEqual(["win", "loss"]);
     expect(state.participants.map((p) => p.rank)).toEqual([1, 2]);
     expect(state.timeline.at(-1)).toMatchObject({ text: "ยิงโทษไม่เข้า", participantId: "b" });
+  });
+
+  test("chairball: scoring in overtime settles the match without a shootout", () => {
+    const log = eventLog();
+    log.score("a", 2);
+    log.score("b", 2);
+    log.period(3);
+    log.score("b", 2);
+    log.period(4);
+    const state = run(chairball, log);
+    expect(state).toMatchObject({ phase: "overtime", decided: true });
+    expect(outcomes(state)).toEqual(["loss", "win"]);
+    expect(state.participants[1]?.detail?.parts).toEqual([2, 0, 2]);
   });
 
   test("a football knockout settles a draw with penalties", () => {

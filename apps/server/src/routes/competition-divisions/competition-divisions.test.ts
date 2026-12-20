@@ -47,6 +47,7 @@ const settingsBody = (division: Settings) => ({
   checkinOpensMin: division.checkinOpensMin,
   checkinClosesMin: division.checkinClosesMin,
   checkinMinPlayers: division.checkinMinPlayers,
+  allowWalkin: division.allowWalkin,
   awardsMedals: division.awardsMedals,
   version: division.version,
 });
@@ -57,7 +58,14 @@ describe("reading", () => {
     expect(res.status).toBe(200);
     const items = body.items as (Settings & { code: string; teamCount: number })[];
     const football = defined(items.find((item) => item.code === "football"));
-    expect(football).toMatchObject({ teamMinSize: 11, teamMaxSize: 25, teamCount: 0 });
+    expect(football).toMatchObject({
+      teamMinSize: 11,
+      teamMaxSize: 25,
+      teamCount: 0,
+      allowWalkin: false,
+    });
+    const tugOfWar = defined(items.find((item) => item.code === "folk-tug-of-war"));
+    expect(tugOfWar).toMatchObject({ allowWalkin: true });
     expect(football.scoringConfig.engine).toBe("points");
     expect(body.canManage).toBe(false);
   });
@@ -81,11 +89,13 @@ describe("saving", () => {
       ...settingsBody(division),
       scoringConfig: final,
       checkinMode: "manual",
+      allowWalkin: true,
     });
     expect(saved.res.status).toBe(200);
     expect(saved.body.division).toMatchObject({
       version: 2,
       checkinMode: "manual",
+      allowWalkin: true,
       scoringConfig: final,
       scoringIsDefault: false,
     });

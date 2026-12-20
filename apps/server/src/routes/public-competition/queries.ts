@@ -109,6 +109,8 @@ const sideColumns = {
   label: competitionMatchParticipant.label,
   sourceMatchId: competitionMatchParticipant.sourceMatchId,
   sourceResult: competitionMatchParticipant.sourceResult,
+  sourceGroupId: competitionMatchParticipant.sourceGroupId,
+  sourceRank: competitionMatchParticipant.sourceRank,
   score: competitionMatchParticipant.score,
   detail: competitionMatchParticipant.detail,
   resultValue: competitionMatchParticipant.resultValue,
@@ -155,6 +157,8 @@ function publicSide(row: SideRow) {
     // The knockout match this side waits on, for the bracket view.
     sourceMatchId: row.sourceMatchId,
     sourceResult: row.sourceResult,
+    sourceGroupId: row.sourceGroupId,
+    sourceRank: row.sourceRank,
     score: row.score,
     detail: row.detail as ParticipantDetail | null,
     resultValue: row.resultValue,

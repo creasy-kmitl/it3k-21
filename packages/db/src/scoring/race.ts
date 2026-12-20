@@ -103,11 +103,17 @@ export function computeRace({ config, participants, events }: EngineInput<RaceCo
   const byPoints = order(pointsBased ? config.placementPoints !== null : !config.lowerIsBetter);
 
   // Each game: who played it, each side's value in it, and its ranks.
-  type Game = { played: Set<string>; value: Map<string, number>; status: Map<string, RaceStatus> };
+  type Game = {
+    played: Set<string>;
+    value: Map<string, number>;
+    status: Map<string, RaceStatus>;
+    places: Map<string, number[]>;
+  };
   const games: Game[] = Array.from({ length: config.games }, () => ({
     played: new Set(),
     value: new Map(),
     status: new Map(),
+    places: new Map(),
   }));
   for (const [id, list] of results) {
     list.forEach((result, index) => {
@@ -121,11 +127,22 @@ export function computeRace({ config, participants, events }: EngineInput<RaceCo
     const entry = games[game - 1] as Game;
     entry.played.add(participantId);
     entry.value.set(participantId, (entry.value.get(participantId) ?? 0) + placePoints(place));
+    const list = entry.places.get(participantId) ?? [];
+    list.push(place);
+    entry.places.set(participantId, list);
   }
+  const bestPlace = (game: Game, id: string) => {
+    const list = game.places.get(id);
+    return list && list.length > 0 ? Math.min(...list) : Number.POSITIVE_INFINITY;
+  };
   const gameRanks = games.map((game) =>
     rankBy(
       ids,
-      (a, b) => byValue(game.value.get(a) ?? 0, game.value.get(b) ?? 0),
+      (a, b) => {
+        const diff = byValue(game.value.get(a) ?? 0, game.value.get(b) ?? 0);
+        if (diff !== 0 || !byPlacement) return diff;
+        return bestPlace(game, a) - bestPlace(game, b);
+      },
       (id) => game.value.has(id),
     ),
   );
@@ -198,6 +215,13 @@ export function computeRace({ config, participants, events }: EngineInput<RaceCo
               parts: games.map((_, index) => gameScore(index, id) ?? 0),
               ...(showWins ? { won: wins.get(id) ?? 0 } : {}),
               ...(single ? { status: single.status } : {}),
+              ...(byPlacement
+                ? {
+                    placements: games.map((g) =>
+                      [...(g.places.get(id) ?? [])].sort((a, b) => a - b),
+                    ),
+                  }
+                : {}),
             },
             stats.for(id),
           ),

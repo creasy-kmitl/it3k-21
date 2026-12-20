@@ -10,7 +10,7 @@ import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CircleDot, Layers, List, MapPin, Network, Plus, Swords, Trophy } from "lucide-react";
+import { CircleDot, Layers, List, MapPin, Medal, Network, Plus, Swords, Trophy } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -21,6 +21,7 @@ import {
   fromStaffMatch,
 } from "@/components/competition/bracket";
 import { BracketBuilder } from "@/components/competition/bracket-builder";
+import { GroupsPlacementsPanel } from "@/components/competition/groups-placements-panel";
 import { MatchCard } from "@/components/competition/match-card";
 import { EMPTY_SIDE, MatchForm, type MatchPreset } from "@/components/competition/match-form";
 import { divisionSelectItems } from "@/components/competition/division-items";
@@ -64,7 +65,7 @@ export function groupByDay(matches: MatchListItem[]) {
   return [...days.entries()].map(([key, day]) => ({ key, ...day }));
 }
 
-type View = "list" | "bracket";
+type View = "list" | "bracket" | "groups";
 
 /** The new match a bracket's add button asks for. */
 export function bracketPreset(request: BracketAddRequest): MatchPreset {
@@ -177,6 +178,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         segments={[
           { value: "bracket", label: "สายการแข่ง", icon: Network },
           { value: "list", label: "รายการ", icon: List },
+          { value: "groups", label: "กลุ่มและอันดับ", icon: Medal },
         ]}
         value={view}
         onChange={setView}
@@ -184,7 +186,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
 
       <div
         className={
-          view === "bracket" ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-2 lg:grid-cols-4"
+          view === "list" ? "grid grid-cols-2 gap-2 lg:grid-cols-4" : "grid grid-cols-2 gap-2"
         }
       >
         <MatchSelect
@@ -244,7 +246,15 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         )}
       </div>
 
-      {matches.isPending ? (
+      {view === "groups" ? (
+        <GroupsPlacementsPanel
+          divisions={shownDivisions}
+          divisionId={filters.divisionId ?? null}
+          divisionsLoading={divisions.isPending}
+          canManage={canManage}
+          onSelectDivision={(divisionId) => set({ divisionId: divisionId ?? undefined })}
+        />
+      ) : matches.isPending ? (
         <div role="status" className="flex flex-col gap-2">
           <span className="sr-only">กำลังโหลด</span>
           <Skeleton className="h-24 w-full rounded-2xl" />

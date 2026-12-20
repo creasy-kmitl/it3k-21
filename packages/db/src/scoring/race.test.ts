@@ -125,10 +125,13 @@ describe("race: placements", () => {
     log.place("b", 1, 7, "b3");
     state = run(tft, log, "a", "b");
     expect(state.decided).toBe(true);
+    // 18-18 tiebreak: side A has 1st place (vs side B's best 2nd), so side A wins.
     expect(state.participants.map((p) => [p.score, p.detail?.won, p.outcome])).toEqual([
-      [18, 1, "draw"],
-      [18, 1, "draw"],
+      [18, 1, "win"],
+      [18, 0, "loss"],
     ]);
+    expect(state.participants[0]?.detail?.placements).toEqual([[1, 4, 5, 8]]);
+    expect(state.participants[1]?.detail?.placements).toEqual([[2, 3, 6, 7]]);
     // A correction replaces that player's place.
     log.place("b", 1, 8, "b3");
     state = run(tft, log, "a", "b");
@@ -137,6 +140,25 @@ describe("race: placements", () => {
       [17, "loss"],
     ]);
     expect(state.timeline.at(-1)).toMatchObject({ text: "อันดับ 8", registrationId: "b3" });
+  });
+
+  test("TFT 18-18 tiebreak favors whichever side holds 1st place and records sorted placements per game", () => {
+    const bo3: RaceConfig = { ...tft, games: 3 };
+    const log = eventLog();
+    // Game 1: B wins 18-18 by having 1st place (entered out of order to verify sorting).
+    for (const [i, place] of [7, 2, 6, 3].entries()) log.place("a", 1, place, `a${i}`);
+    for (const [i, place] of [8, 5, 1, 4].entries()) log.place("b", 1, place, `b${i}`);
+    // Game 2: A wins outright (20 vs 16).
+    for (const [i, place] of [1, 2, 5, 8].entries()) log.place("a", 2, place, `a${i}`);
+    for (const [i, place] of [3, 4, 6, 7].entries()) log.place("b", 2, place, `b${i}`);
+    const state = run(bo3, log, "a", "b");
+    expect(state.decided).toBe(false);
+    expect(state.participants.map((p) => [p.score, p.detail?.won])).toEqual([
+      [38, 1],
+      [34, 1],
+    ]);
+    expect(state.participants[0]?.detail?.placements).toEqual([[2, 3, 6, 7], [1, 2, 5, 8], []]);
+    expect(state.participants[1]?.detail?.placements).toEqual([[1, 4, 5, 8], [3, 4, 6, 7], []]);
   });
 
   test("best of three lobbies by game wins, decided once out of reach", () => {

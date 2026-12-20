@@ -14,6 +14,7 @@ export const COMPETITION_DEFAULTS = {
   checkinOpensMin: 40,
   checkinClosesMin: 10,
   checkinMinPlayers: null,
+  allowWalkin: false,
   awardsMedals: true,
   competitionVersion: 1,
 } as const;

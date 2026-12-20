@@ -96,4 +96,36 @@ describe("buildBrackets", () => {
     ]);
     expect(brackets.map((b) => b.divisionId).toSorted()).toEqual(["d-basket", "d-football"]);
   });
+
+  test("double elimination 4-team bracket builds one tree without duplicating Upper Final", () => {
+    const brackets = buildBrackets([
+      match("lf", [side(1), side(2)], { stageName: "Lower Final" }),
+      match("uf", [side(1), side(2)], { stageName: "Upper Final" }),
+      match("po", [from(1, "lf", "winner"), from(2, "uf", "loser")], {
+        stageName: "Playoff to Grand Final",
+      }),
+      match("gf", [from(1, "uf", "winner"), from(2, "po", "winner")], {
+        stageName: "Grand Final",
+      }),
+    ]);
+    expect(brackets).toHaveLength(1);
+    expect(brackets[0]?.roots.map(shape)).toEqual([["gf", ["uf", ["po", ["lf"]]]]]);
+    expect(brackets[0]?.loserSourced.has("uf")).toBe(true);
+  });
+
+  test("group-sourced finals without match links still appear in buildBrackets", () => {
+    const brackets = buildBrackets([
+      match("rr1", [side(1), side(2)]),
+      match(
+        "final",
+        [
+          side(1, { sourceGroupId: "g-a", sourceRank: 1, placeholder: true }),
+          side(2, { sourceGroupId: "g-a", sourceRank: 2, placeholder: true }),
+        ],
+        { stageName: "ชิงชนะเลิศ" },
+      ),
+    ]);
+    expect(brackets).toHaveLength(1);
+    expect(brackets[0]?.roots.map(shape)).toEqual(["final"]);
+  });
 });

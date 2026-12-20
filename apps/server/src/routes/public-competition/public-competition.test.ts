@@ -213,6 +213,42 @@ describe("match list", () => {
     const { body } = await get<{ items: Match[] }>("/matches");
     expect(body.items[0]?.sides.map((side) => side.name)).toEqual(["สจล. 1", "สจล. 2"]);
   });
+
+  test("exposes sourceGroupId and sourceRank on public match sides", async () => {
+    const football = await divisionId("football");
+    const [group] = await t.db
+      .insert(competitionGroup)
+      .values({ divisionId: football.id, stageName: "รอบแบ่งกลุ่ม", name: "A" })
+      .returning();
+    const groupId = defined(group).id;
+    const [m] = await t.db
+      .insert(competitionMatch)
+      .values({ divisionId: football.id, stageName: "ชิงชนะเลิศ" })
+      .returning();
+    await t.db.insert(competitionMatchParticipant).values([
+      {
+        matchId: defined(m).id,
+        slot: 1,
+        label: "อันดับ 1 สาย A",
+        sourceGroupId: groupId,
+        sourceRank: 1,
+      },
+      {
+        matchId: defined(m).id,
+        slot: 2,
+        label: "อันดับ 2 สาย A",
+        sourceGroupId: groupId,
+        sourceRank: 2,
+      },
+    ]);
+    const list = await get<{ items: Match[] }>("/matches");
+    expect(
+      defined(list.body.items[0]).sides.map((s) => [s.name, s.sourceGroupId, s.sourceRank]),
+    ).toEqual([
+      ["อันดับ 1 สาย A", groupId, 1],
+      ["อันดับ 2 สาย A", groupId, 2],
+    ]);
+  });
 });
 
 describe("live board", () => {
@@ -409,6 +445,129 @@ describe("standings", () => {
     expect(
       (await get<{ divisions: Json[] }>(`/standings?divisionId=${other.id}`)).body.divisions,
     ).toEqual([]);
+  });
+
+  test("Valorant standings break ties by round differential (pointDiff)", async () => {
+    const valo = await divisionId("esports-valorant");
+    const [a, b, c] = [
+      await team(valo.id, "kmitl"),
+      await team(valo.id, "kmutt"),
+      await team(valo.id, "kmutnb-bangkok"),
+    ];
+    const [group] = await t.db
+      .insert(competitionGroup)
+      .values({ divisionId: valo.id, stageName: "รอบเก็บคะแนน", name: "รวม" })
+      .returning();
+    const groupId = defined(group).id;
+    await t.db.insert(competitionGroupTeam).values([
+      { groupId, teamId: a, seed: 1 },
+      { groupId, teamId: b, seed: 2 },
+      { groupId, teamId: c, seed: 3 },
+    ]);
+    const finished = { groupId, status: "finished" as const, outcome: "played" as const };
+    // 3-way tie at 1 win each; pointDiff (round diff): B = +11 - 2 = +9, A = +2 - 5 = -3, C = +5 - 11 = -6.
+    await match(valo.id, [a, b], finished, [
+      { score: 1, detail: { parts: [13], won: 1 }, outcome: "win" },
+      { score: 0, detail: { parts: [11], won: 0 }, outcome: "loss" },
+    ]);
+    await match(valo.id, [b, c], finished, [
+      { score: 1, detail: { parts: [13], won: 1 }, outcome: "win" },
+      { score: 0, detail: { parts: [2], won: 0 }, outcome: "loss" },
+    ]);
+    await match(valo.id, [c, a], finished, [
+      { score: 1, detail: { parts: [13], won: 1 }, outcome: "win" },
+      { score: 0, detail: { parts: [8], won: 0 }, outcome: "loss" },
+    ]);
+
+    const { body } = await get<{
+      divisions: (Json & { groups: (Json & { rows: (Json & { team: Json })[] })[] })[];
+    }>(`/standings?divisionId=${valo.id}`);
+    const rows = defined(body.divisions[0]?.groups[0]).rows;
+    expect(rows.map((r) => [r.team.name, r.points, r.pointDiff, r.rank])).toEqual([
+      ["มจธ.", 1, 9, 1],
+      ["สจล.", 1, -3, 2],
+      ["มจพ. กรุงเทพฯ", 1, -6, 3],
+    ]);
+  });
+
+  test("TFT standings order matches chronologically for recentGame tiebreak", async () => {
+    const tft = await divisionId("esports-tft");
+    const [a, b, c] = [
+      await team(tft.id, "kmitl"),
+      await team(tft.id, "kmutt"),
+      await team(tft.id, "kmutnb-bangkok"),
+    ];
+    const [group] = await t.db
+      .insert(competitionGroup)
+      .values({ divisionId: tft.id, stageName: "รอบเก็บคะแนน", name: "รวม" })
+      .returning();
+    const groupId = defined(group).id;
+    await t.db.insert(competitionGroupTeam).values([
+      { groupId, teamId: a, seed: 1 },
+      { groupId, teamId: b, seed: 2 },
+      { groupId, teamId: c, seed: 3 },
+    ]);
+
+    // Insert the LATER match first, then the EARLIER match, to verify DB ordering by startAt.
+    // Both A and B have 1 win, 0 firstPlaces, 2 topFour, identical total score.
+    // Earlier match: A gets best placement 2, B gets 3.
+    // Later match: B gets best placement 2, A gets 3 -> B wins on recentGame!
+    await match(
+      tft.id,
+      [b, c],
+      {
+        groupId,
+        status: "finished",
+        outcome: "played",
+        matchNo: 2,
+        startAt: new Date(MORNING + 2 * HOUR),
+      },
+      [
+        { score: 20, detail: { placements: [[2, 5, 6, 7]] }, outcome: "win" },
+        { score: 16, detail: { placements: [[1, 3, 4, 8]] }, outcome: "loss" },
+      ],
+    );
+    await match(
+      tft.id,
+      [a, c],
+      {
+        groupId,
+        status: "finished",
+        outcome: "played",
+        matchNo: 3,
+        startAt: new Date(MORNING + 3 * HOUR),
+      },
+      [
+        { score: 20, detail: { placements: [[3, 5, 6, 7]] }, outcome: "win" },
+        { score: 16, detail: { placements: [[1, 2, 4, 8]] }, outcome: "loss" },
+      ],
+    );
+    await match(
+      tft.id,
+      [a, b],
+      {
+        groupId,
+        status: "finished",
+        outcome: "played",
+        matchNo: 1,
+        startAt: new Date(MORNING),
+      },
+      [
+        { score: 18, detail: { placements: [[2, 5, 6, 7]] }, outcome: "draw" },
+        { score: 18, detail: { placements: [[3, 5, 6, 7]] }, outcome: "draw" },
+      ],
+    );
+
+    const { body } = await get<{
+      divisions: (Json & { groups: (Json & { rows: (Json & { team: Json })[] })[] })[];
+    }>(`/standings?divisionId=${tft.id}`);
+    const rows = defined(body.divisions[0]?.groups[0]).rows;
+    // B's most recent game (matchNo 2) had best place 2; A's most recent game (matchNo 3) had best place 3.
+    expect(rows.map((r) => [r.team.name, r.points, r.rank])).toEqual([
+      ["มจธ.", 1, 1],
+      ["สจล.", 1, 2],
+      ["มจพ. กรุงเทพฯ", 0, 3],
+    ]);
   });
 });
 

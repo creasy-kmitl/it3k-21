@@ -228,6 +228,11 @@ export const competitionMatchParticipant = sqliteTable(
       onDelete: "set null",
     }),
     sourceResult: text("source_result").$type<SideSource>(),
+    // A knockout side filled by a standing rank from a group once group play ends.
+    sourceGroupId: text("source_group_id").references(() => competitionGroup.id, {
+      onDelete: "set null",
+    }),
+    sourceRank: integer("source_rank"),
     slot: integer("slot").notNull(),
     score: integer("score"),
     detail: text("detail", { mode: "json" }).$type<ParticipantDetail>(),
@@ -244,6 +249,7 @@ export const competitionMatchParticipant = sqliteTable(
       .where(sql`${table.teamId} IS NOT NULL`),
     index("competition_participant_team_idx").on(table.teamId),
     index("competition_participant_source_idx").on(table.sourceMatchId),
+    index("competition_participant_source_group_idx").on(table.sourceGroupId),
     check(
       "competition_participant_side_check",
       sql`${table.teamId} IS NOT NULL OR ${table.label} IS NOT NULL`,

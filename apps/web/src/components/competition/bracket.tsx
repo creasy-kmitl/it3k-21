@@ -6,6 +6,7 @@ import {
   type MatchStatus,
   type ParticipantOutcome,
   type SideSource,
+  THIRD_PLACE_STAGE,
 } from "@it3k/db/competition-rules";
 import type { Institution } from "@it3k/db/profile";
 import type { SportIcon } from "@it3k/db/sport-rules";
@@ -31,6 +32,8 @@ export type BracketSide = {
   lost: boolean;
   sourceMatchId: string | null;
   sourceResult: SideSource | null;
+  sourceGroupId?: string | null;
+  sourceRank?: number | null;
 };
 
 export type BracketMatch = {
@@ -95,6 +98,7 @@ export function buildBrackets(matches: readonly BracketMatch[]): DivisionBracket
     const loserSourced = new Set<string>();
     for (const match of list) {
       for (const side of match.sides) {
+        if (side.sourceGroupId) linked.add(match.id);
         if (!side.sourceMatchId || !byId.has(side.sourceMatchId)) continue;
         linked.add(match.id);
         linked.add(side.sourceMatchId);
@@ -217,10 +221,10 @@ function Tree({
 } & AddProps) {
   const count = node.feeders.length;
   const [first, second] = node.feeders;
-  const canAddNext =
-    !!root &&
-    node.match.status !== "cancelled" &&
-    !node.match.sides.some((s) => s.sourceResult === "loser");
+  const isThirdPlace =
+    node.match.stageName === THIRD_PLACE_STAGE ||
+    (node.match.sides.length >= 2 && node.match.sides.every((s) => s.sourceResult === "loser"));
+  const canAddNext = !!root && node.match.status !== "cancelled" && !isThirdPlace;
   const thirdPlaceFeeders: [BracketMatch, BracketMatch] | null =
     root &&
     count === 2 &&
@@ -341,7 +345,7 @@ function BracketCard({
         >
           {side.institution ? (
             <InstitutionLogo institution={side.institution} />
-          ) : onAdd && open && side.placeholder && !side.sourceMatchId ? (
+          ) : onAdd && open && side.placeholder && !side.sourceMatchId && !side.sourceGroupId ? (
             <button
               type="button"
               aria-label={`เพิ่มแมตช์ก่อนหน้าให้ฝั่ง ${side.slot} ของ ${title}`}
@@ -357,6 +361,16 @@ function BracketCard({
           <span className={cn("min-w-0 flex-1 truncate", side.placeholder && "italic")}>
             {side.name}
           </span>
+          {side.sourceResult === "loser" && (
+            <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+              สายล่าง
+            </span>
+          )}
+          {side.sourceGroupId && side.sourceRank != null && (
+            <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground tabular-nums">
+              #{side.sourceRank}
+            </span>
+          )}
           {side.score !== null && <span className="tabular-nums">{side.score}</span>}
         </span>
       ))}
@@ -412,6 +426,8 @@ export function fromStaffMatch(match: MatchListItem): BracketMatch {
       lost: side.outcome !== null && LOST.includes(side.outcome),
       sourceMatchId: side.sourceMatchId,
       sourceResult: side.sourceResult,
+      sourceGroupId: side.sourceGroupId,
+      sourceRank: side.sourceRank,
     })),
   };
 }
@@ -442,6 +458,8 @@ export function fromPublicMatch(match: PublicMatch): BracketMatch {
       lost: side.outcome !== null && LOST.includes(side.outcome),
       sourceMatchId: side.sourceMatchId,
       sourceResult: side.sourceResult,
+      sourceGroupId: side.sourceGroupId,
+      sourceRank: side.sourceRank,
     })),
   };
 }

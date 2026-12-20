@@ -26,6 +26,9 @@ const row = (rank: number, name: string, points: number) => ({
   setsAgainst: 0,
   pointsFor: 0,
   pointsAgainst: 0,
+  pointDiff: 0,
+  firstPlaces: 0,
+  topFour: 0,
   points,
   rank,
 });
@@ -121,5 +124,64 @@ describe("standings page", () => {
     await act(() => client.refetchQueries());
     expect(screen.getAllByRole("table")).toHaveLength(2);
     expect(screen.queryByText(/ไม่สำเร็จ/)).toBeNull();
+  });
+
+  test("shows round differential for Valorant and 1st/Top 4 columns for TFT", async () => {
+    const esportsStandings: Standings = {
+      divisions: [
+        {
+          id: "d-val",
+          name: "Valorant",
+          sport: { id: "s-e", name: "Esports", icon: "esports" },
+          points: { win: 1, draw: 0, loss: 0, forfeit: 0 },
+          tiebreaks: ["headToHead", "pointDiff"],
+          groups: [
+            {
+              id: "g-val",
+              stageName: "Round Robin",
+              name: "A",
+              rows: [{ ...row(1, "สจล.", 2), pointsFor: 26, pointsAgainst: 18, pointDiff: 8 }],
+            },
+          ],
+        },
+        {
+          id: "d-tft",
+          name: "TFT",
+          sport: { id: "s-e", name: "Esports", icon: "esports" },
+          points: { win: 1, draw: 0, loss: 0, forfeit: 0 },
+          tiebreaks: ["firstPlaces", "topFour", "recentGame"],
+          groups: [
+            {
+              id: "g-tft",
+              stageName: "Round Robin",
+              name: "A",
+              rows: [{ ...row(1, "มจธ.", 3), firstPlaces: 2, topFour: 9 }],
+            },
+          ],
+        },
+      ],
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const apis = fakeApis({
+      publicCompetition: loudFake<PublicCompetitionApi>("publicCompetition", {
+        standings: async () => esportsStandings,
+        medals: async () => medals,
+      }),
+    });
+    await renderAtRoot(() => (
+      <QueryClientProvider client={client}>
+        <ApiProvider value={apis}>
+          <StandingsView />
+        </ApiProvider>
+      </QueryClientProvider>
+    ));
+
+    const tables = await screen.findAllByRole("table");
+    expect(tables).toHaveLength(3);
+    expect(tables[1]?.textContent).toContain("26-18");
+    expect(tables[1]?.textContent).toContain("+8");
+    expect(tables[2]?.textContent).toContain("อันดับ 1");
+    expect(tables[2]?.textContent).toContain("Top 4");
+    expect(tables[2]?.textContent).toContain("9");
   });
 });

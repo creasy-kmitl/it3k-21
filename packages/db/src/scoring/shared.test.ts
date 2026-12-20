@@ -88,6 +88,9 @@ describe("eventProblem", () => {
     expect(
       eventProblem(preset("football"), { type: "clock", action: "start", seconds: 600 }, sides),
     ).toBeNull();
+    expect(
+      eventProblem(preset("esports-valorant"), { type: "game", participantId: "a" }, sides),
+    ).toBeNull();
   });
 });
 

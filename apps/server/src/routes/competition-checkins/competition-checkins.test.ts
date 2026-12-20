@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
+  athlete,
   competitionChange,
+  competitionGroup,
+  competitionGroupTeam,
   competitionLineup,
   competitionMatch,
   competitionMatchCheckin,
+  competitionMatchParticipant,
   competitionTeamMember,
   sportDivision,
-  athlete,
   sportRegistration,
   venue,
 } from "@it3k/db/schema/index";
@@ -287,7 +290,6 @@ describe("reading check-in state", () => {
     ]);
     expect(body).toMatchObject({ canCheckIn: true, canForfeit: false });
   });
-
 });
 
 describe("manual check-in", () => {
@@ -440,6 +442,124 @@ describe("forfeit", () => {
     expect(res.res.status).toBe(403);
     const bad = await send("tech", "POST", path(), { participantIds: ["nope"], version: 1 });
     expect(bad.res.status).toBe(400);
+  });
+
+  test("finishing the last group match by forfeit auto-advances knockout sides", async () => {
+    const [group] = await t.db
+      .insert(competitionGroup)
+      .values({ divisionId: match.divisionId, stageName: "รอบแบ่งกลุ่ม", name: "A" })
+      .returning();
+    const groupId = defined(group).id;
+    const homeTeam = defined(await teamOf(match.home));
+    const awayTeam = defined(await teamOf(match.away));
+    await t.db.insert(competitionGroupTeam).values([
+      { groupId, teamId: homeTeam, seed: 1 },
+      { groupId, teamId: awayTeam, seed: 2 },
+    ]);
+    await t.db
+      .update(competitionMatch)
+      .set({ groupId })
+      .where(eq(competitionMatch.id, match.id));
+    const [final] = await t.db
+      .insert(competitionMatch)
+      .values({ divisionId: match.divisionId, stageName: "ชิงชนะเลิศ" })
+      .returning();
+    const [finalSide] = await t.db
+      .insert(competitionMatchParticipant)
+      .values({
+        matchId: defined(final).id,
+        slot: 1,
+        label: "อันดับ 1 สาย A",
+        sourceGroupId: groupId,
+        sourceRank: 1,
+      })
+      .returning();
+
+    await checkInHome();
+    clock = closed;
+    const { res } = await send("tech", "POST", path(), {
+      participantIds: [match.away],
+      version: 1,
+    });
+    expect(res.status).toBe(200);
+    const [updatedSide] = await t.db
+      .select({ teamId: competitionMatchParticipant.teamId })
+      .from(competitionMatchParticipant)
+      .where(eq(competitionMatchParticipant.id, defined(finalSide).id));
+    expect(updatedSide?.teamId).toBe(homeTeam);
+  });
+});
+
+describe("walk-in check-in", () => {
+  test("scan and manual check-in allow matching institution when allowWalkin is enabled", async () => {
+    await t.seedParticipant("other-uni", "kmutnb-bangkok");
+    await t.seedParticipant("walkin-kmitl-manual", "kmitl");
+
+    // Disabled by default: outsider from matching institution is rejected.
+    expect((await scan("outsider")).res.status).toBe(409);
+    expect(
+      (
+        await send("tech", "POST", `/matches/${match.id}/checkins`, {
+          participantId: match.home,
+          userId: "walkin-kmitl-manual",
+        })
+      ).res.status,
+    ).toBe(400);
+
+    await t.db
+      .update(sportDivision)
+      .set({ allowWalkin: true })
+      .where(eq(sportDivision.id, match.divisionId));
+
+    // Scan succeeds for matching institution (kmitl -> home side).
+    const scanned = await scan("outsider");
+    expect(scanned.res.status).toBe(201);
+    expect(scanned.body).toMatchObject({
+      code: "checked-in",
+      person: { userId: "outsider", institution: "kmitl" },
+      side: { participantId: match.home, checkedIn: 1 },
+    });
+
+    // Scan rejected for institution not in this match.
+    const wrongUni = await scan("other-uni");
+    expect(wrongUni.res.status).toBe(409);
+    expect(wrongUni.body.code).toBe("not-in-match");
+
+    // Manual check-in succeeds for matching institution and rejects mismatched side.
+    const manualWrongSide = await send("tech", "POST", `/matches/${match.id}/checkins`, {
+      participantId: match.away,
+      userId: "walkin-kmitl-manual",
+    });
+    expect(manualWrongSide.res.status).toBe(400);
+
+    const manualOk = await send("tech", "POST", `/matches/${match.id}/checkins`, {
+      participantId: match.home,
+      userId: "walkin-kmitl-manual",
+    });
+    expect(manualOk.res.status).toBe(201);
+    expect(manualOk.body).toMatchObject({
+      userId: "walkin-kmitl-manual",
+      participantId: match.home,
+      method: "manual",
+      checkedIn: 2,
+    });
+
+    // Walk-in users appear in GET /matches/:matchId roster as strays (listed: false).
+    const detail = await send("tech", "GET", `/matches/${match.id}`);
+    expect(detail.res.status).toBe(200);
+    const homeSide = (
+      detail.body.match as {
+        allowWalkin: boolean;
+        sides: { roster: { userId: string; listed: boolean; checkin: unknown }[] }[];
+      }
+    ).sides[0];
+    expect((detail.body.match as { allowWalkin: boolean }).allowWalkin).toBe(true);
+    expect(
+      defined(homeSide).roster.filter((r) => !r.listed).map((r) => [r.userId, r.checkin !== null]),
+    ).toEqual([
+      ["outsider", true],
+      ["walkin-kmitl-manual", true],
+    ]);
   });
 });
 

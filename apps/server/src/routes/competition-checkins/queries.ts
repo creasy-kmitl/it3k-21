@@ -2,6 +2,7 @@
 // settings, each side's roster (the lineup if it has one, else the team) and
 // who has checked in.
 import type { Database } from "@it3k/db";
+import type { Institution } from "@it3k/db/profile";
 import {
   competitionLineup,
   competitionMatch,
@@ -13,6 +14,7 @@ import {
   sportDivision,
   sportRegistration,
   user,
+  userProfile,
   venue,
 } from "@it3k/db/schema/index";
 import { type SQL, and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -49,6 +51,7 @@ export function selectMatches(db: Database, where?: SQL) {
       checkinOpensMin: sportDivision.checkinOpensMin,
       checkinClosesMin: sportDivision.checkinClosesMin,
       checkinMinPlayers: sportDivision.checkinMinPlayers,
+      allowWalkin: sportDivision.allowWalkin,
       lineupStarters: sportDivision.lineupStarters,
       teamMinSize: sportDivision.teamMinSize,
     })
@@ -390,11 +393,36 @@ export async function teamMatches(db: Database, userId: string, matchIds: string
   return new Set(rows.map((row) => row.matchId));
 }
 
+/**
+ * For a walk-in division (folk games), finds the one side of `matchId`
+ * belonging to `institution`. Returns null when none or several match.
+ */
+export async function walkinSide(db: Database, matchId: string, institution: string) {
+  const rows = await db
+    .select({ participantId: competitionMatchParticipant.id })
+    .from(competitionMatchParticipant)
+    .innerJoin(competitionTeam, eq(competitionTeam.id, competitionMatchParticipant.teamId))
+    .where(
+      and(
+        eq(competitionMatchParticipant.matchId, matchId),
+        eq(competitionTeam.institution, institution as Institution),
+      ),
+    );
+  return rows.length === 1 ? (rows[0]?.participantId ?? null) : null;
+}
+
 /** The athlete as the kiosk shows them: first name, shirt number and picture. */
 export async function athleteFor(db: Database, userId: string, divisionId: string | null) {
   const [account] = await db
-    .select({ id: user.id, name: user.name, image: user.image, institution: user.institution })
+    .select({
+      id: user.id,
+      name: user.name,
+      image: user.image,
+      institution: user.institution,
+      profile: userProfile.values,
+    })
     .from(user)
+    .leftJoin(userProfile, eq(userProfile.userId, user.id))
     .where(eq(user.id, userId));
   if (!account) return null;
   const [registration] = divisionId
@@ -413,11 +441,12 @@ export async function athleteFor(db: Database, userId: string, divisionId: strin
           and(eq(sportRegistration.userId, userId), eq(sportRegistration.divisionId, divisionId)),
         )
     : [];
+  const profileInstitution = account.profile?.institution || null;
   return {
     userId: account.id,
     name: registration?.displayName ?? account.name,
     image: account.image,
-    institution: registration?.institution ?? account.institution,
+    institution: registration?.institution ?? account.institution ?? profileInstitution,
     shirtNumber: registration?.shirtNumber ?? null,
   };
 }

@@ -56,6 +56,7 @@ const settingsColumns = {
   checkinOpensMin: sportDivision.checkinOpensMin,
   checkinClosesMin: sportDivision.checkinClosesMin,
   checkinMinPlayers: sportDivision.checkinMinPlayers,
+  allowWalkin: sportDivision.allowWalkin,
   awardsMedals: sportDivision.awardsMedals,
   version: sportDivision.competitionVersion,
   teamCount: teamCounts,

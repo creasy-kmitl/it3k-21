@@ -97,6 +97,8 @@ export type ParticipantDetail = {
   stats?: Partial<Record<ScoreStat, number>>;
   // Race only.
   status?: RaceStatus;
+  // Placement-based race only: sorted individual places per game, e.g. [[1, 4, 6, 7]].
+  placements?: number[][];
 };
 
 export type ParticipantState = {

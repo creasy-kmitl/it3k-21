@@ -24,6 +24,7 @@ export async function loadMatch(db: Database, matchId: string) {
         sportId: sportDivision.sportId,
         format: sportDivision.format,
         scoringConfig: sportDivision.scoringConfig,
+        standingsConfig: sportDivision.standingsConfig,
         lineupStarters: sportDivision.lineupStarters,
         lineupMaxSubs: sportDivision.lineupMaxSubs,
         checkinMode: sportDivision.checkinMode,
