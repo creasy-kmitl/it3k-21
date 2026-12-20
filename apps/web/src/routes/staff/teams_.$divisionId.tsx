@@ -38,6 +38,7 @@ import { TeamOfficials } from "@/components/competition/team-officials";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { ConfirmDelete, FormDialog, TextField } from "@/components/form-dialog";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -261,7 +262,11 @@ export function DivisionTeamsPage({
         <SegmentedControl
           label="เลือกมหาลัย"
           className="w-max"
-          segments={INSTITUTIONS.map((item) => ({ value: item.id, label: item.short }))}
+          segments={INSTITUTIONS.map((item) => ({
+            value: item.id,
+            label: item.short,
+            icon: <InstitutionLogo institution={item} />,
+          }))}
           value={institution}
           onChange={(next) => onSelect({ institution: next })}
         />
@@ -306,6 +311,7 @@ export function DivisionTeamsPage({
               <TabsList aria-label="ทีม" className="w-max">
                 {teams.map((item) => (
                   <TabsTrigger key={item.id} value={item.id} className="gap-2 px-3">
+                    <InstitutionLogo institution={item.institution} />
                     {item.label}
                     {isDirty(item) && (
                       <>
@@ -349,6 +355,7 @@ export function DivisionTeamsPage({
             >
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <InstitutionLogo institution={team.institution} className="size-5" />
                   {team.label}
                   <TeamIssueBadge count={liveIssues.length} />
                 </h2>

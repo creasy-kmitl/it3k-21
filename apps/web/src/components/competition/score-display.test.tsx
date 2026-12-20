@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ScoringConfig } from "@it3k/db/competition-rules";
+import { INSTITUTIONS } from "@it3k/db/profile";
 import { DIVISION_PRESETS } from "@it3k/db/scoring/presets";
 import { cleanup, render, screen, within } from "@testing-library/react";
 
@@ -88,5 +89,36 @@ describe("ScoreDisplay", () => {
 
   test("part labels", () => {
     expect(partLabels(preset("basketball-5x5-male"), 6)).toEqual(["1", "2", "3", "4", "OT", "OT2"]);
+  });
+
+  test("renders institution logos when provided and omits them when absent", () => {
+    const kmitlLogo = INSTITUTIONS.find((entry) => entry.id === "kmitl")?.logo;
+    const { container, rerender } = render(
+      <ScoreDisplay
+        scoring={preset("football")}
+        status="live"
+        sides={[
+          side("สจล.", { institution: "kmitl", score: 1 }),
+          side("รอผล", { institution: null, score: 0 }),
+        ]}
+      />,
+    );
+    const tableImgs = [...container.querySelectorAll("img")];
+    expect(tableImgs).toHaveLength(1);
+    expect(tableImgs[0]?.getAttribute("src")).toBe(kmitlLogo ?? null);
+
+    rerender(
+      <ScoreDisplay
+        scoring={preset("athletics-100m-male")}
+        status="finished"
+        sides={[
+          side("สจล.", { institution: "kmitl", rank: 1, resultValue: 10_980 }),
+          side("รอผล", { rank: 2, resultValue: 11_420 }),
+        ]}
+      />,
+    );
+    const raceImgs = [...container.querySelectorAll("img")];
+    expect(raceImgs).toHaveLength(1);
+    expect(raceImgs[0]?.getAttribute("src")).toBe(kmitlLogo ?? null);
   });
 });

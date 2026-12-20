@@ -11,6 +11,7 @@ import { cn } from "@it3k/ui/lib/utils";
 import { Check, Timer, TriangleAlert, Trophy, Undo2, X } from "lucide-react";
 import { useState } from "react";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import type { ScoreboardSide } from "@/lib/competition-scores";
 
 import { PlayerPicker } from "./player-picker";
@@ -56,7 +57,10 @@ export function SideControls({
     >
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold sm:text-xl">{side.name}</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold sm:text-xl">
+            <InstitutionLogo institution={side.institution} className="size-5" />
+            <span className="truncate">{side.name}</span>
+          </h2>
           {detail?.parts && detail.parts.length > 1 && (
             <p className="truncate text-sm text-muted-foreground tabular-nums">
               {detail.parts.join(" · ")}

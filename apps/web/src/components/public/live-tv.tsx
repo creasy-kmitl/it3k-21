@@ -1,8 +1,9 @@
 import { cn } from "@it3k/ui/lib/utils";
 import { EyeOff, Radio } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { ScoreDisplay } from "@/components/competition/score-display";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { formatBangkok } from "@/lib/bangkok-time";
 import type { LiveBoard, PublicMatch } from "@/lib/public-competition";
 
@@ -14,6 +15,7 @@ import {
   sidesLabel,
   timeLabel,
 } from "./match-format";
+import { SideNames } from "./side-names";
 
 /** Live matches on one TV screen at a time. */
 export const TV_PAGE_SIZE = 4;
@@ -155,9 +157,7 @@ export function LiveTv({ board }: { board: LiveBoard }) {
                       <span className="text-lg font-semibold tabular-nums">
                         {timeLabel(match.startAt)} · {match.division.name}
                       </span>
-                      <span className="truncate text-white/70">
-                        {match.sides.map((side) => side.name || "รอผล").join(" พบ ")}
-                      </span>
+                      <SideNames sides={match.sides} className="text-white/70" />
                     </li>
                   ))}
                 </ul>
@@ -170,10 +170,22 @@ export function LiveTv({ board }: { board: LiveBoard }) {
                   {board.recent.map((match) => (
                     <li key={match.id} className="flex flex-col rounded-2xl bg-white/5 px-4 py-3">
                       <span className="truncate text-white/70">{match.division.name}</span>
-                      <span className="truncate text-lg font-semibold tabular-nums">
-                        {match.sides
-                          .map((side) => `${side.name} ${side.score ?? "–"}`)
-                          .join("  ·  ")}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-lg font-semibold tabular-nums">
+                        {match.sides.map((side, index) => (
+                          <Fragment key={side.id}>
+                            {index > 0 && (
+                              <span aria-hidden className="text-white/40">
+                                ·
+                              </span>
+                            )}
+                            <span className="inline-flex min-w-0 items-center gap-1.5">
+                              <InstitutionLogo institution={side.team?.institution} />
+                              <span className="truncate">
+                                {side.name || "รอผล"} {side.score ?? "–"}
+                              </span>
+                            </span>
+                          </Fragment>
+                        ))}
                       </span>
                     </li>
                   ))}

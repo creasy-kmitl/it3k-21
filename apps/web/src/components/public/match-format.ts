@@ -21,7 +21,7 @@ export function roundLabel(
 }
 
 /** "สจล. พบ มจธ.", or the sides in order for races. */
-export function sidesLabel(sides: Pick<PublicSide, "name">[]) {
+export function sidesLabel(sides: readonly Pick<PublicSide, "name">[]) {
   const names = sides.map((side) => side.name || "รอผล");
   return names.length === 2 ? `${names[0]} พบ ${names[1]}` : names.join(", ");
 }
@@ -40,6 +40,7 @@ export function scoreSides(sides: PublicSide[]): ScoreDisplaySide[] {
   return sides.map((side) => ({
     id: side.id,
     name: side.name || "รอผล",
+    institution: side.team?.institution ?? null,
     score: side.score,
     detail: side.detail,
     resultValue: side.resultValue,

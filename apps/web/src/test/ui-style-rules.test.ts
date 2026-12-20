@@ -360,11 +360,6 @@ const BUTTON_WITHOUT_ICON_ALLOWLIST: ReadonlyArray<{
     reason: "Radio-style match outcome picker buttons.",
   },
   {
-    rel: "components/competition/scorer/result-dialogs.tsx",
-    bodyMatches: /^\{side\.name\}$/,
-    reason: "Radio-style winning-side picker buttons.",
-  },
-  {
     rel: "components/competition/scorer/side-controls.tsx",
     bodyMatches: /^\+\{(?:points)\}$/,
     reason: "Large numeric score tap buttons (+1, +2, +3) on the live court scorer.",

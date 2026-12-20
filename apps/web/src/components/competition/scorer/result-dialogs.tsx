@@ -15,6 +15,7 @@ import { Input } from "@it3k/ui/components/input";
 import { ArrowLeft, Flag, Save, X } from "lucide-react";
 import { useState } from "react";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
 import type { MatchResultBody, ScoreboardSide } from "@/lib/competition-scores";
 
@@ -151,6 +152,7 @@ export function ResultDialog({
                 aria-pressed={winner === side.id}
                 onClick={() => setWinner(side.id)}
               >
+                <InstitutionLogo institution={side.institution} className="size-5" />
                 {side.name}
               </Button>
             ))}
@@ -161,8 +163,9 @@ export function ResultDialog({
             <legend className="mb-1 text-sm font-medium">อันดับของแต่ละฝ่าย</legend>
             {sides.map((side) => (
               <div key={side.id} className="flex items-center gap-3">
-                <span className="min-w-0 flex-1 truncate" aria-hidden>
-                  {side.name}
+                <span className="inline-flex min-w-0 flex-1 items-center gap-2" aria-hidden>
+                  <InstitutionLogo institution={side.institution} className="size-5" />
+                  <span className="truncate">{side.name}</span>
                 </span>
                 <Input
                   type="number"

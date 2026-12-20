@@ -9,6 +9,7 @@ import {
 } from "@it3k/ui/components/table";
 import { cn } from "@it3k/ui/lib/utils";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import type { Medals } from "@/lib/public-competition";
 
 import { institutionOf } from "./match-format";
@@ -60,9 +61,7 @@ export function MedalTable({ rows }: { rows: Medals["rows"] }) {
                 <TableCell className="text-center tabular-nums">{row.rank}</TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
-                    {institution && (
-                      <img src={institution.logo} alt="" className="size-6 object-contain" />
-                    )}
+                    <InstitutionLogo institution={row.institution} className="size-6" />
                     <span className="font-medium">{institution?.short ?? row.institution}</span>
                   </div>
                 </TableCell>
@@ -107,7 +106,8 @@ export function DivisionResults({ divisions }: { divisions: Medals["divisions"] 
                 <li key={place.team.id} className="flex items-center gap-2">
                   <MedalDot place={place.place} />
                   <span className="w-5 tabular-nums text-muted-foreground">{place.place}</span>
-                  <span>{place.team.name}</span>
+                  <InstitutionLogo institution={place.team.institution} />
+                  <span className="truncate">{place.team.name}</span>
                 </li>
               ))}
             </ol>
