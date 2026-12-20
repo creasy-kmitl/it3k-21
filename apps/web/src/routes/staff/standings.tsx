@@ -2,20 +2,31 @@ import { MEDAL_POINTS, MIN_TEAMS_FOR_MEDALS } from "@it3k/db/competition-rules";
 import { divisionCountsForMedals } from "@it3k/db/medals";
 import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
+import { Input } from "@it3k/ui/components/input";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Award, ExternalLink, Pencil } from "lucide-react";
+import {
+  Award,
+  ExternalLink,
+  FilterX,
+  Medal,
+  Pencil,
+  Search,
+  SearchX,
+  Trophy,
+} from "lucide-react";
 import { useState } from "react";
 
 import { SideDrawer } from "@/components/calendar/side-drawer";
 import { PlacementsEditor } from "@/components/competition/placements-editor";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
+import { IconSelect, type IconSelectItem } from "@/components/icon-select";
 import { PageHeader } from "@/components/page-header";
 import { MedalTable } from "@/components/public/medal-table";
-import { SportArt } from "@/components/sport-art";
+import { SportArt, SportMark } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
 import type { CompetitionDivision } from "@/lib/competition-divisions";
 import { PUBLIC_COMPETITION_KEY, type Medals } from "@/lib/public-competition";
@@ -72,11 +83,41 @@ export function StaffStandingsPage() {
     queryFn: () => apis.competitionDivisions.list(),
   });
   const [editing, setEditing] = useState<EditingDivision | null>(null);
+  const [sportFilter, setSportFilter] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState("");
 
   const canManage = me.data?.sportAccess.permissions.includes("matches.manage") ?? false;
   const medalsByDivision = new Map<string, Medals["divisions"][number]>(
     (medals.data?.divisions ?? []).map((entry) => [entry.id, entry]),
   );
+
+  const allDivisions = divisions.data?.items ?? [];
+  const allGroups = groupBySport(allDivisions);
+  const sportItems: IconSelectItem<string>[] = [
+    { value: null, label: "ทุกกีฬา" },
+    ...allGroups.map((group) => ({
+      value: group.sportId,
+      label: group.sportName,
+      icon: <SportMark icon={group.sportIcon} seed={group.sportId} />,
+    })),
+  ];
+
+  const query = searchText.trim().toLocaleLowerCase("th");
+  const hasFilter = sportFilter !== null || query.length > 0;
+  const visibleGroups = groupBySport(
+    allDivisions.filter((division) => {
+      if (sportFilter !== null && division.sportId !== sportFilter) return false;
+      if (!query) return true;
+      return (
+        division.name.toLocaleLowerCase("th").includes(query) ||
+        division.sportName.toLocaleLowerCase("th").includes(query)
+      );
+    }),
+  );
+  const clearFilters = () => {
+    setSportFilter(null);
+    setSearchText("");
+  };
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -98,7 +139,8 @@ export function StaffStandingsPage() {
       />
 
       <section aria-labelledby="staff-medal-table" className="flex flex-col gap-3">
-        <h2 id="staff-medal-table" className="text-lg font-semibold">
+        <h2 id="staff-medal-table" className="flex items-center gap-2 text-lg font-semibold">
+          <Medal className="size-5 shrink-0 text-primary" aria-hidden />
           ตารางเหรียญรวม
         </h2>
         {medals.isPending ? (
@@ -120,13 +162,52 @@ export function StaffStandingsPage() {
 
       <section aria-labelledby="staff-division-placements" className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <h2 id="staff-division-placements" className="text-lg font-semibold">
+          <h2
+            id="staff-division-placements"
+            className="flex items-center gap-2 text-lg font-semibold"
+          >
+            <Trophy className="size-5 shrink-0 text-primary" aria-hidden />
             อันดับรายประเภท
           </h2>
           <p className="text-xs text-muted-foreground">
             อันดับ 1–4 ได้ {MEDAL_POINTS.join("/")} คะแนน ประเภทที่ไม่ครบ {MIN_TEAMS_FOR_MEDALS}{" "}
             ทีมเป็นนัดกระชับมิตร ไม่นับคะแนน
           </p>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <IconSelect
+            label="กีฬา"
+            searchable
+            items={sportItems}
+            loading={divisions.isPending}
+            loadError={divisions.isError}
+            value={sportFilter}
+            icon={<Trophy aria-hidden className="text-muted-foreground" />}
+            onChange={setSportFilter}
+            className="sm:w-56"
+          />
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              aria-label="ค้นหากีฬาหรือประเภท"
+              placeholder="ค้นหากีฬาหรือประเภท"
+              className="pl-9"
+              maxLength={64}
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+            />
+          </div>
+          {hasFilter && (
+            <Button type="button" variant="ghost" onClick={clearFilters}>
+              <FilterX data-icon="inline-start" aria-hidden />
+              ล้างตัวกรอง
+            </Button>
+          )}
         </div>
 
         {divisions.isPending || medals.isPending ? (
@@ -141,15 +222,21 @@ export function StaffStandingsPage() {
             onRetry={() => divisions.refetch()}
             title="โหลดประเภทกีฬาไม่สำเร็จ"
           />
-        ) : divisions.data.items.length === 0 ? (
+        ) : allDivisions.length === 0 ? (
           <EmptyState
             icon={Award}
             title="ยังไม่มีประเภทกีฬา"
             description="สร้างประเภทกีฬาในหน้าประเภทกีฬาก่อนบันทึกอันดับ"
           />
+        ) : visibleGroups.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title="ไม่พบประเภทกีฬา"
+            description="ลองเปลี่ยนคำค้นหรือตัวกรอง"
+          />
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
-            {groupBySport(divisions.data.items).map((group) => (
+            {visibleGroups.map((group) => (
               <section
                 key={group.sportId}
                 aria-labelledby={`standings-sport-${group.sportId}`}
@@ -195,7 +282,7 @@ export function StaffStandingsPage() {
                                 })
                               }
                             >
-                              <Pencil aria-hidden />
+                              <Pencil data-icon="inline-start" aria-hidden />
                               แก้ไขอันดับ
                             </Button>
                           )}

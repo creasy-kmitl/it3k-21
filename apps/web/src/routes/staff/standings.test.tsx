@@ -8,7 +8,7 @@ import type { CompetitionMatchesApi } from "@/lib/competition-matches";
 import type { CompetitionTeamsApi, Team } from "@/lib/competition-teams";
 import type { Medals, PublicCompetitionApi } from "@/lib/public-competition";
 import type { Me, SportPermission } from "@/lib/users";
-import { defined, fakeApis, fakeUsersApi, loudFake } from "@/test/query";
+import { choose, defined, fakeApis, fakeUsersApi, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
 import { StaffStandingsPage } from "./standings";
@@ -161,6 +161,55 @@ describe("/staff/standings", () => {
 
     expect(view.queryByRole("button", { name: /แก้ไขอันดับ/ })).toBeNull();
     expect(getMedals).toHaveBeenCalledTimes(1);
+    expect(listTeams).not.toHaveBeenCalled();
+    expect(getPlacements).not.toHaveBeenCalled();
+  });
+
+  test("filters divisions by sport combobox and search text, shows empty state, and clears filters without extra fetches", async () => {
+    const { view, getMedals, listDivisions, listTeams, getPlacements } = await setup([
+      "competition.read",
+    ]);
+
+    expect(await view.findByText("ฟุตบอลชาย")).toBeTruthy();
+    expect(view.getByText("แชร์บอลหญิง")).toBeTruthy();
+    expect(view.queryByRole("button", { name: "ล้างตัวกรอง" })).toBeNull();
+
+    const sportSelect = view.getByRole("combobox", { name: "กีฬา" });
+    fireEvent.click(sportSelect);
+    const comboboxSearch = await view.findByRole("combobox", { name: "ค้นหากีฬา" });
+    fireEvent.change(comboboxSearch, { target: { value: "แชร์" } });
+    expect(view.queryByRole("option", { name: "ฟุตบอล" })).toBeNull();
+    const chairballOption = view.getByRole("option", { name: "แชร์บอล" });
+    fireEvent.pointerDown(chairballOption, { pointerType: "mouse" });
+    fireEvent.click(chairballOption);
+
+    await waitFor(() => expect(view.queryByText("ฟุตบอลชาย")).toBeNull());
+    expect(view.getByText("แชร์บอลหญิง")).toBeTruthy();
+    expect(view.getByRole("button", { name: "ล้างตัวกรอง" })).toBeTruthy();
+
+    fireEvent.click(view.getByRole("button", { name: "ล้างตัวกรอง" }));
+    expect(await view.findByText("ฟุตบอลชาย")).toBeTruthy();
+    expect(view.getByText("แชร์บอลหญิง")).toBeTruthy();
+    expect(view.queryByRole("button", { name: "ล้างตัวกรอง" })).toBeNull();
+
+    const searchInput = view.getByRole("searchbox", { name: "ค้นหากีฬาหรือประเภท" });
+    fireEvent.change(searchInput, { target: { value: "ฟุตบอล" } });
+    expect(view.getByText("ฟุตบอลชาย")).toBeTruthy();
+    expect(view.queryByText("แชร์บอลหญิง")).toBeNull();
+
+    fireEvent.change(searchInput, { target: { value: "ฟันดาบ" } });
+    expect(view.queryByText("ฟุตบอลชาย")).toBeNull();
+    expect(view.getByText("ไม่พบประเภทกีฬา")).toBeTruthy();
+
+    await choose(sportSelect, "ฟุตบอล");
+    expect(view.getByText("ไม่พบประเภทกีฬา")).toBeTruthy();
+
+    fireEvent.click(view.getByRole("button", { name: "ล้างตัวกรอง" }));
+    expect(view.getByText("ฟุตบอลชาย")).toBeTruthy();
+    expect(view.getByText("แชร์บอลหญิง")).toBeTruthy();
+
+    expect(getMedals).toHaveBeenCalledTimes(1);
+    expect(listDivisions).toHaveBeenCalledTimes(1);
     expect(listTeams).not.toHaveBeenCalled();
     expect(getPlacements).not.toHaveBeenCalled();
   });

@@ -4,7 +4,7 @@ import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, RotateCcw, Save, Sparkles, Users2 } from "lucide-react";
+import { Info, RotateCcw, Save, Sparkles, Users2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -264,7 +264,7 @@ function PlacementsForm({
                 setSuggestedSource(null);
               }}
             >
-              <RotateCcw aria-hidden />
+              <RotateCcw data-icon="inline-start" aria-hidden />
               ล้างอันดับทั้งหมด
             </Button>
           )}
@@ -315,6 +315,7 @@ function PlacementsForm({
       <div className="flex items-center justify-end gap-2 pt-2">
         {onCancel && (
           <Button type="button" variant="ghost" disabled={save.isPending} onClick={onCancel}>
+            <X data-icon="inline-start" aria-hidden />
             ยกเลิก
           </Button>
         )}
