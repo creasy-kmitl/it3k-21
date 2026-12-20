@@ -24,6 +24,7 @@ import { PlacementsEditor } from "@/components/competition/placements-editor";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { PageHeader } from "@/components/page-header";
 import { MedalTable } from "@/components/public/medal-table";
 import { SportArt, SportMark } from "@/components/sport-art";
@@ -301,6 +302,7 @@ export function StaffStandingsPage() {
                                 <span className="w-5 tabular-nums text-muted-foreground">
                                   {entry.place}
                                 </span>
+                                <InstitutionLogo institution={entry.team.institution} />
                                 <span>{entry.team.name}</span>
                               </li>
                             ))}
