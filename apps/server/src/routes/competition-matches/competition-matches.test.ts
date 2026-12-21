@@ -1056,3 +1056,205 @@ describe("races", () => {
     expect(await t.db.select().from(competitionLineup)).toHaveLength(0);
   });
 });
+
+describe("whiteboard bracket slots", () => {
+  async function seedFourTeamBracket() {
+    const { divisionId, teamIds } = await seedTeams("football", [
+      "kmitl",
+      "kmutt",
+      "kmutnb-bangkok",
+      "kmutnb-prachinburi",
+    ]);
+    const built = await send("tech", "POST", "/bracket", {
+      divisionId,
+      teams: 4,
+      thirdPlace: true,
+    });
+    expect(built.res.status).toBe(201);
+    const [sf1Id, sf2Id, finalId] = built.body.matchIds as [string, string, string];
+    return { divisionId, teamIds: teamIds as [string, string, string, string], sf1Id, sf2Id, finalId };
+  }
+
+  test("places teams, swaps across matches, swaps within one match, and unplaces keeping label", async () => {
+    const { divisionId, teamIds, sf1Id, sf2Id } = await seedFourTeamBracket();
+
+    // Place teams into sf1 (slot 1 & 2) and sf2 (slot 1).
+    const placed = await send("sports-head", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [
+        { matchId: sf1Id, version: 1, slot: 1, teamId: teamIds[0] },
+        { matchId: sf1Id, version: 1, slot: 2, teamId: teamIds[1] },
+        { matchId: sf2Id, version: 1, slot: 1, teamId: teamIds[2] },
+      ],
+    });
+    expect(placed.res.status).toBe(200);
+    expect((placed.body.matchIds as string[]).toSorted()).toEqual([sf1Id, sf2Id].toSorted());
+
+    const sf1AfterPlace = (await send("tech", "GET", `/${sf1Id}`)).body.match as Match;
+    const sf2AfterPlace = (await send("tech", "GET", `/${sf2Id}`)).body.match as Match;
+    expect(sf1AfterPlace.version).toBe(2);
+    expect(sf2AfterPlace.version).toBe(2);
+    expect(sf1AfterPlace.participants.map((p) => p.teamId)).toEqual([teamIds[0], teamIds[1]]);
+    expect(sf2AfterPlace.participants.map((p) => p.teamId)).toEqual([teamIds[2], null]);
+
+    // Swap two teams across two matches atomically.
+    const crossSwap = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [
+        { matchId: sf1Id, version: 2, slot: 1, teamId: teamIds[2] },
+        { matchId: sf2Id, version: 2, slot: 1, teamId: teamIds[0] },
+      ],
+    });
+    expect(crossSwap.res.status).toBe(200);
+    const sf1AfterCross = (await send("tech", "GET", `/${sf1Id}`)).body.match as Match;
+    const sf2AfterCross = (await send("tech", "GET", `/${sf2Id}`)).body.match as Match;
+    expect(sf1AfterCross.version).toBe(3);
+    expect(sf2AfterCross.version).toBe(3);
+    expect(sf1AfterCross.participants.map((p) => p.teamId)).toEqual([teamIds[2], teamIds[1]]);
+    expect(sf2AfterCross.participants.map((p) => p.teamId)).toEqual([teamIds[0], null]);
+
+    // Swap two teams within the same match (must not violate uniqueIndex(matchId, teamId)).
+    const sameMatchSwap = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [
+        { matchId: sf1Id, version: 3, slot: 1, teamId: teamIds[1] },
+        { matchId: sf1Id, version: 3, slot: 2, teamId: teamIds[2] },
+      ],
+    });
+    expect(sameMatchSwap.res.status).toBe(200);
+    const sf1AfterSame = (await send("tech", "GET", `/${sf1Id}`)).body.match as Match;
+    expect(sf1AfterSame.version).toBe(4);
+    expect(sf1AfterSame.participants.map((p) => p.teamId)).toEqual([teamIds[1], teamIds[2]]);
+
+    // Unplace a team back to null: label stays non-null (kept from placeholder).
+    const unplaced = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [{ matchId: sf1Id, version: 4, slot: 1, teamId: null }],
+    });
+    expect(unplaced.res.status).toBe(200);
+    const sf1AfterUnplace = (await send("tech", "GET", `/${sf1Id}`)).body.match as Match;
+    expect(sf1AfterUnplace.version).toBe(5);
+    expect(sf1AfterUnplace.participants[0]?.teamId).toBeNull();
+    expect(sf1AfterUnplace.participants[0]?.label).toBe("ทีมที่ 1");
+
+    // Unplacing a match side that originally had label = null synthesizes a non-null fallback label.
+    const direct = (
+      await send(
+        "tech",
+        "POST",
+        "/",
+        matchBody(divisionId, [
+          { teamId: teamIds[0], label: null },
+          { teamId: teamIds[1], label: null },
+        ]),
+      )
+    ).body.match as Match;
+    const unplacedNoLabel = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [{ matchId: direct.id, version: direct.version, slot: 2, teamId: null }],
+    });
+    expect(unplacedNoLabel.res.status).toBe(200);
+    const directAfter = (await send("tech", "GET", `/${direct.id}`)).body.match as Match;
+    expect(directAfter.participants[1]?.teamId).toBeNull();
+    expect(directAfter.participants[1]?.label).toBe("ทีมที่ 2");
+
+    const actions = (await audit()).filter((row) => row.action === "bracket.slots");
+    expect(actions.length).toBeGreaterThanOrEqual(5);
+  });
+
+  test("rejects sourced sides, started matches, stale versions, duplicates, and non-managers", async () => {
+    const { divisionId, teamIds, sf1Id, finalId } = await seedFourTeamBracket();
+
+    // Non-manager is forbidden.
+    const forbidden = await send("sports-staff", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [{ matchId: sf1Id, version: 1, slot: 1, teamId: teamIds[0] }],
+    });
+    expect(forbidden.res.status).toBe(403);
+
+    // Match-sourced side (final slot 1 waits on winner of sf1) is rejected.
+    const sourced = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [{ matchId: finalId, version: 1, slot: 1, teamId: teamIds[0] }],
+    });
+    expect(sourced.res.status).toBe(400);
+    expect(sourced.body.message).toBe("ฝั่งนี้รอทีมจากสายการแข่งอื่น เปลี่ยนด้วยวิธีลากวางไม่ได้");
+
+    // Group-sourced side is also rejected.
+    const groupId = (
+      await send("tech", "POST", "/groups", {
+        divisionId,
+        stageName: "รอบคัดเลือก",
+        name: "A",
+        teamIds,
+        sortOrder: 0,
+      })
+    ).body.id as string;
+    const groupFed = (
+      await send(
+        "tech",
+        "POST",
+        "/",
+        matchBody(divisionId, [
+          { teamId: null, label: null, groupSource: { groupId, rank: 1 } },
+          { teamId: null, label: "ทีมที่ 2" },
+        ]),
+      )
+    ).body.match as Match;
+    const groupSourced = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [{ matchId: groupFed.id, version: groupFed.version, slot: 1, teamId: teamIds[0] }],
+    });
+    expect(groupSourced.res.status).toBe(400);
+    expect(groupSourced.body.message).toBe("ฝั่งนี้รอทีมจากสายการแข่งอื่น เปลี่ยนด้วยวิธีลากวางไม่ได้");
+
+    // Duplicate team in the same match is rejected.
+    const dupTeam = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [
+        { matchId: sf1Id, version: 1, slot: 1, teamId: teamIds[0] },
+        { matchId: sf1Id, version: 1, slot: 2, teamId: teamIds[0] },
+      ],
+    });
+    expect(dupTeam.res.status).toBe(400);
+    expect(dupTeam.body.message).toBe("ทีมนี้อยู่ในแมตช์นี้แล้ว");
+
+    // Duplicate (matchId, slot) and conflicting versions in one payload are rejected.
+    const dupSlot = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [
+        { matchId: sf1Id, version: 1, slot: 1, teamId: teamIds[0] },
+        { matchId: sf1Id, version: 1, slot: 1, teamId: teamIds[1] },
+      ],
+    });
+    expect(dupSlot.res.status).toBe(400);
+
+    const badVersionMix = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [
+        { matchId: sf1Id, version: 1, slot: 1, teamId: teamIds[0] },
+        { matchId: sf1Id, version: 2, slot: 2, teamId: teamIds[1] },
+      ],
+    });
+    expect(badVersionMix.res.status).toBe(400);
+
+    // Stale version returns 409.
+    const stale = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [{ matchId: sf1Id, version: 99, slot: 1, teamId: teamIds[0] }],
+    });
+    expect(stale.res.status).toBe(409);
+
+    // Started match is rejected.
+    await t.db
+      .update(competitionMatch)
+      .set({ status: "live" })
+      .where(eq(competitionMatch.id, sf1Id));
+    const started = await send("tech", "POST", "/bracket/slots", {
+      divisionId,
+      changes: [{ matchId: sf1Id, version: 1, slot: 1, teamId: teamIds[0] }],
+    });
+    expect(started.res.status).toBe(400);
+    expect(started.body.message).toBe("แมตช์เริ่มแล้ว เปลี่ยนผู้แข่งหรือลบไม่ได้");
+  });
+});

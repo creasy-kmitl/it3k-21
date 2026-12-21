@@ -9,6 +9,7 @@ import {
   type PlannedMatch,
   SIDE_SOURCE_LABELS,
   bracketInput,
+  bracketSlotUpdateInput,
   matchCreateInput,
   matchImageInput,
   matchInput,
@@ -78,6 +79,7 @@ const SOURCE_NOT_FOUND = "ไม่พบแมตช์ที่ส่งผู
 const SOURCE_SELF = "ฝั่งของแมตช์มาจากผลของแมตช์ตัวเองไม่ได้";
 const SOURCE_LOOP = "สายการแข่งวนกลับมาที่แมตช์นี้";
 const FEED_NOT_FOUND = "ไม่พบแมตช์ที่จะส่งผู้ชนะไป";
+const SOURCED_SLOT = "ฝั่งนี้รอทีมจากสายการแข่งอื่น เปลี่ยนด้วยวิธีลากวางไม่ได้";
 
 type MatchRow = typeof competitionMatch.$inferSelect;
 
@@ -551,6 +553,168 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
       }
       return c.json({ matchIds: plan.map((m) => m.id) }, 201);
     })
+
+    // Places, swaps or clears editable bracket slots across one or more matches atomically.
+    .post(
+      "/bracket/slots",
+      allowSport("matches.manage"),
+      validate("json", bracketSlotUpdateInput),
+      async (c) => {
+        const db = c.var.db;
+        const input = c.req.valid("json");
+        if (!(await loadDivision(db, input.divisionId))) {
+          return c.json({ message: MESSAGES.divisionNotFound }, 404);
+        }
+
+        const seenSlots = new Set<string>();
+        const versionsByMatch = new Map<string, number>();
+        for (const change of input.changes) {
+          const slotKey = `${change.matchId}:${change.slot}`;
+          if (seenSlots.has(slotKey)) {
+            return c.json({ message: "ระบุช่องซ้ำกันในคำขอเดียวกัน" }, 400);
+          }
+          seenSlots.add(slotKey);
+          const prevVersion = versionsByMatch.get(change.matchId);
+          if (prevVersion !== undefined && prevVersion !== change.version) {
+            return c.json({ message: "เวอร์ชันของแมตช์เดียวกันไม่ตรงกัน" }, 400);
+          }
+          versionsByMatch.set(change.matchId, change.version);
+        }
+
+        const matchIds = [...versionsByMatch.keys()];
+        const matches = await db
+          .select()
+          .from(competitionMatch)
+          .where(inArray(competitionMatch.id, matchIds));
+        const matchById = new Map(matches.map((row) => [row.id, row]));
+        for (const matchId of matchIds) {
+          const match = matchById.get(matchId);
+          if (!match) return c.json({ message: MESSAGES.matchNotFound }, 404);
+          if (match.divisionId !== input.divisionId || match.parentMatchId !== null) {
+            return c.json({ message: "แมตช์นี้ไม่ได้อยู่ในสายการแข่งของประเภทนี้" }, 400);
+          }
+          if (hasStarted(match)) return c.json({ message: STARTED }, 400);
+        }
+
+        const existingSides = await db
+          .select()
+          .from(competitionMatchParticipant)
+          .where(inArray(competitionMatchParticipant.matchId, matchIds))
+          .orderBy(asc(competitionMatchParticipant.slot));
+        const sidesByMatch = new Map<string, (typeof existingSides)[number][]>();
+        for (const side of existingSides) {
+          sidesByMatch.set(side.matchId, [...(sidesByMatch.get(side.matchId) ?? []), side]);
+        }
+
+        const changeByKey = new Map(
+          input.changes.map((change) => [`${change.matchId}:${change.slot}`, change]),
+        );
+        for (const change of input.changes) {
+          const side = (sidesByMatch.get(change.matchId) ?? []).find(
+            (row) => row.slot === change.slot,
+          );
+          if (!side) return c.json({ message: PARTICIPANT_NOT_FOUND }, 400);
+          if (side.sourceMatchId !== null || side.sourceGroupId !== null) {
+            return c.json({ message: SOURCED_SLOT }, 400);
+          }
+        }
+
+        for (const matchId of matchIds) {
+          const seenTeams = new Set<string>();
+          for (const side of sidesByMatch.get(matchId) ?? []) {
+            const change = changeByKey.get(`${matchId}:${side.slot}`);
+            const nextTeamId = change ? change.teamId : side.teamId;
+            if (nextTeamId === null) continue;
+            if (seenTeams.has(nextTeamId)) {
+              return c.json({ message: TEAM_ALREADY_PLAYING }, 400);
+            }
+            seenTeams.add(nextTeamId);
+          }
+        }
+
+        const uniqueTeamIds = [
+          ...new Set(input.changes.flatMap((change) => (change.teamId ? [change.teamId] : []))),
+        ];
+        const teamProblem = await checkTeams(db, input.divisionId, uniqueTeamIds);
+        if (teamProblem) return c.json({ message: teamProblem }, 400);
+
+        const removedIds: string[] = [];
+        const replacements: {
+          matchId: string;
+          slot: number;
+          teamId: string | null;
+          label: string | null;
+          sourceMatchId: null;
+          sourceResult: null;
+          sourceGroupId: null;
+          sourceRank: null;
+        }[] = [];
+        const auditByMatch = new Map<
+          string,
+          { slot: number; from: string | null; to: string | null }[]
+        >();
+
+        for (const change of input.changes) {
+          const side = (sidesByMatch.get(change.matchId) ?? []).find(
+            (row) => row.slot === change.slot,
+          );
+          if (!side || change.teamId === side.teamId) continue;
+          removedIds.push(side.id);
+          replacements.push({
+            matchId: side.matchId,
+            slot: side.slot,
+            teamId: change.teamId,
+            label: change.teamId === null ? (side.label ?? `ทีมที่ ${side.slot}`) : side.label,
+            sourceMatchId: null,
+            sourceResult: null,
+            sourceGroupId: null,
+            sourceRank: null,
+          });
+          auditByMatch.set(side.matchId, [
+            ...(auditByMatch.get(side.matchId) ?? []),
+            { slot: side.slot, from: side.teamId, to: change.teamId },
+          ]);
+        }
+
+        const distinctMatches = matchIds.map((id) => ({
+          id,
+          asRead: versionsByMatch.get(id) as number,
+        }));
+        const changedMatchIds = [...auditByMatch.keys()];
+
+        try {
+          await db.batch([
+            ...guards(db, c.var.user, {
+              extra: and(...distinctMatches.map((m) => matchAsRead(m.id, m.asRead))),
+              divisionId: input.divisionId,
+              teamIds: uniqueTeamIds,
+            }),
+            ...chunks(removedIds, 1).map((ids) =>
+              db
+                .delete(competitionMatchParticipant)
+                .where(inArray(competitionMatchParticipant.id, ids)),
+            ),
+            ...chunks(replacements, 10).map((rows) =>
+              db.insert(competitionMatchParticipant).values(rows),
+            ),
+            ...changedMatchIds.map((matchId) =>
+              db
+                .update(competitionMatch)
+                .set({ version: sql`${competitionMatch.version} + 1` })
+                .where(eq(competitionMatch.id, matchId)),
+            ),
+            ...changedMatchIds.map((matchId) =>
+              logCompetitionChange(db, c.var.user, "match", matchId, "bracket.slots", {
+                slots: auditByMatch.get(matchId),
+              }),
+            ),
+          ]);
+        } catch (error) {
+          return c.json({ message: staleOr(error) }, 409);
+        }
+        return c.json({ matchIds: changedMatchIds }, 200);
+      },
+    )
 
     .put(
       "/:id",

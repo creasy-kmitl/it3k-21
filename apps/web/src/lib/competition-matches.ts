@@ -1,5 +1,6 @@
 import type {
   BracketInput,
+  BracketSlotUpdateInput,
   MatchCreateInput,
   MatchInput,
   groupInput,
@@ -67,6 +68,11 @@ export function createCompetitionMatchesApi(
     },
     async createBracket(json: BracketInput) {
       const res = await client.bracket.$post({ json });
+      if (!res.ok) throw await toApiError(res);
+      return res.json();
+    },
+    async updateBracketSlots(json: BracketSlotUpdateInput) {
+      const res = await client.bracket.slots.$post({ json });
       if (!res.ok) throw await toApiError(res);
       return res.json();
     },

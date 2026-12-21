@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { type BracketMatch, type BracketNode, type BracketSide, buildBrackets } from "./bracket";
+import {
+  type BracketMatch,
+  type BracketNode,
+  type BracketSide,
+  buildBrackets,
+  detectPagePlayoff,
+} from "./bracket";
 
 function side(slot: number, overrides: Partial<BracketSide> = {}): BracketSide {
   return {
@@ -111,6 +117,21 @@ describe("buildBrackets", () => {
     expect(brackets).toHaveLength(1);
     expect(brackets[0]?.roots.map(shape)).toEqual([["gf", ["uf", ["po", ["lf"]]]]]);
     expect(brackets[0]?.loserSourced.has("uf")).toBe(true);
+    const root = brackets[0]?.roots[0] as BracketNode;
+    const detected = detectPagePlayoff(root);
+    expect(detected?.upper.id).toBe("uf");
+    expect(detected?.lower.id).toBe("lf");
+    expect(detected?.playoff.id).toBe("po");
+    expect(detected?.grandFinal.id).toBe("gf");
+  });
+
+  test("detectPagePlayoff returns null for standard single elimination trees", () => {
+    const brackets = buildBrackets([
+      match("sf1", [side(1), side(2)]),
+      match("sf2", [side(1), side(2)]),
+      match("final", [from(1, "sf1"), from(2, "sf2")]),
+    ]);
+    expect(detectPagePlayoff(brackets[0]?.roots[0] as BracketNode)).toBeNull();
   });
 
   test("group-sourced finals without match links still appear in buildBrackets", () => {
