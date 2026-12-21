@@ -1,12 +1,19 @@
 import { cn } from "@it3k/ui/lib/utils";
-import { Radio } from "lucide-react";
+import { EyeOff, Radio } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ScoreDisplay } from "@/components/competition/score-display";
 import { formatBangkok } from "@/lib/bangkok-time";
 import type { LiveBoard, PublicMatch } from "@/lib/public-competition";
 
-import { periodLabel, placeLabel, roundLabel, scoreSides, timeLabel } from "./match-format";
+import {
+  periodLabel,
+  placeLabel,
+  roundLabel,
+  scoreSides,
+  sidesLabel,
+  timeLabel,
+} from "./match-format";
 
 /** Live matches on one TV screen at a time. */
 export const TV_PAGE_SIZE = 4;
@@ -41,6 +48,7 @@ function useRotation(pageCount: number) {
 
 function TvMatch({ match }: { match: PublicMatch }) {
   const place = placeLabel(match);
+  const hidden = match.hideLiveScore && match.status !== "finished";
   return (
     <div className="flex min-h-0 flex-col justify-between gap-4 rounded-3xl border border-white/10 bg-white/5 p-6 lg:p-8">
       <div className="flex items-start justify-between gap-4">
@@ -58,18 +66,28 @@ function TvMatch({ match }: { match: PublicMatch }) {
               className="size-2.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
               aria-hidden
             />
-            {periodLabel(match) ?? "สด"}
+            {(!hidden && periodLabel(match)) || "สด"}
           </span>
         )}
       </div>
-      <div className="text-2xl lg:text-4xl">
-        <ScoreDisplay
-          sides={scoreSides(match.sides)}
-          scoring={match.scoring}
-          status={match.status}
-          size="lg"
-        />
-      </div>
+      {hidden ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-2xl font-semibold lg:text-4xl">{sidesLabel(match.sides)}</p>
+          <p className="flex items-center gap-2 text-lg text-white/70 lg:text-2xl">
+            <EyeOff className="size-6 shrink-0" aria-hidden />
+            ประกาศผลการแข่งขันหลังจบการแข่งขัน
+          </p>
+        </div>
+      ) : (
+        <div className="text-2xl lg:text-4xl">
+          <ScoreDisplay
+            sides={scoreSides(match.sides)}
+            scoring={match.scoring}
+            status={match.status}
+            size="lg"
+          />
+        </div>
+      )}
       {place && <span className="truncate text-lg text-white/60">{place}</span>}
     </div>
   );

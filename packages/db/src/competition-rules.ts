@@ -282,6 +282,7 @@ export const matchInput = z.strictObject({
   venueId: id.nullable(),
   court: optionalText(40),
   friendly: z.boolean(),
+  hideLiveScore: z.boolean().default(false),
   scoringConfig: scoringConfigSchema.nullable(),
   notes: optionalText(1000),
   participants: z.array(matchParticipantInput).min(1).max(16),

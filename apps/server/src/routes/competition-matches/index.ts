@@ -61,7 +61,7 @@ import {
 } from "./shared";
 
 const version = z.number().int().min(0);
-const matchUpdateInput = matchInput.extend({ version });
+const matchUpdateInput = matchInput.extend({ version, hideLiveScore: z.boolean().optional() });
 const placeholderTeamInput = z.strictObject({ teamId: z.string().min(1), version });
 const participantParam = idParam.extend({ participantId: z.string().min(1) });
 const refereeParam = idParam.extend({ refereeId: z.string().min(1) });
@@ -724,9 +724,13 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
       async (c) => {
         const db = c.var.db;
         const { id } = c.req.valid("param");
-        const { version: asRead, ...input } = c.req.valid("json");
+        const { version: asRead, hideLiveScore, ...rest } = c.req.valid("json");
         const current = await findMatch(db, id);
         if (!current) return c.json({ message: MESSAGES.matchNotFound }, 404);
+        const input: MatchInput = {
+          ...rest,
+          hideLiveScore: hideLiveScore ?? current.hideLiveScore,
+        };
         if (current.divisionId !== input.divisionId) {
           return c.json({ message: "ย้ายแมตช์ไปประเภทอื่นไม่ได้" }, 400);
         }

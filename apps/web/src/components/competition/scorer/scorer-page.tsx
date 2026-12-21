@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   CloudOff,
   CloudUpload,
+  EyeOff,
   Flag,
   OctagonAlert,
   Play,
@@ -171,6 +172,15 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
         <SyncBadge status={scorer.status} />
         <MatchStatusBadge status={match.status} pausedAt={match.pausedAt} />
       </header>
+
+      {match.hideLiveScore && match.status !== "finished" && (
+        <div className="flex items-center">
+          <Badge variant="secondary" role="status" className="gap-1.5 px-3 py-1 text-xs">
+            <EyeOff className="size-3.5 shrink-0" aria-hidden />
+            โหมดประกาศผลหลังจบ (ผู้ชมยังไม่เห็นคะแนน)
+          </Badge>
+        </div>
+      )}
 
       {paused && match.pausedAt !== null && (
         <div

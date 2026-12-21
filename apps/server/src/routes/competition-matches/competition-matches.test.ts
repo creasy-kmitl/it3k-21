@@ -47,6 +47,7 @@ type Match = {
   status: string;
   friendly: boolean;
   groupId?: string | null;
+  hideLiveScore: boolean;
   subOrder: number | null;
   coverImageUrl: string | null;
   scoring?: { engine: string; fromSubMatches?: boolean };
@@ -246,6 +247,48 @@ describe("creating and editing matches", () => {
     expect((await send("tech", "DELETE", `/${match.id}?version=1`)).res.status).toBe(200);
     expect(await t.db.select().from(competitionMatchParticipant)).toHaveLength(0);
     expect((await audit()).map((row) => row.action)).toEqual(["delete"]);
+  });
+
+  test("persists hideLiveScore on create and update, defaulting to false and preserving when omitted", async () => {
+    const { divisionId, teamIds } = await seedTeams("football", ["kmitl", "kmutt"]);
+    const sides = [
+      { teamId: teamIds[0], label: null },
+      { teamId: teamIds[1], label: null },
+    ];
+    const defaultCreated = (
+      await send("tech", "POST", "/", matchBody(divisionId, sides))
+    ).body.match as Match;
+    expect(defaultCreated.hideLiveScore).toBe(false);
+
+    const hiddenCreated = (
+      await send("tech", "POST", "/", matchBody(divisionId, sides, { hideLiveScore: true }))
+    ).body.match as Match;
+    expect(hiddenCreated.hideLiveScore).toBe(true);
+
+    const listed = (await send("tech", "GET", `/?divisionId=${divisionId}`)).body.items as Match[];
+    expect(listed.find((m) => m.id === hiddenCreated.id)?.hideLiveScore).toBe(true);
+
+    // Omitting hideLiveScore on PUT keeps the stored value.
+    const kept = (
+      await send(
+        "tech",
+        "PUT",
+        `/${hiddenCreated.id}`,
+        matchBody(divisionId, sides, { court: "3", version: hiddenCreated.version }),
+      )
+    ).body.match as Match;
+    expect(kept.hideLiveScore).toBe(true);
+
+    // Explicit false turns it back off.
+    const turnedOff = (
+      await send(
+        "tech",
+        "PUT",
+        `/${hiddenCreated.id}`,
+        matchBody(divisionId, sides, { hideLiveScore: false, version: kept.version }),
+      )
+    ).body.match as Match;
+    expect(turnedOff.hideLiveScore).toBe(false);
   });
 });
 

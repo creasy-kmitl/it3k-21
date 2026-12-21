@@ -116,4 +116,36 @@ describe("match page", () => {
     const banner = screen.getByRole("status");
     expect(banner.textContent).toContain("หยุดการแข่งขันชั่วคราวตั้งแต่ 10:15");
   });
+
+  test("shows post-match notice instead of score and timeline when hideLiveScore is active, then reveals them once finished", async () => {
+    const hidden = matchPage({
+      status: "live",
+      hideLiveScore: true,
+      live: null,
+      timeline: [],
+      sides: matchPage().sides.map((side) => ({
+        ...side,
+        score: null,
+        detail: null,
+        resultValue: null,
+        rank: null,
+        outcome: null,
+      })),
+    });
+    await setup({ match: async () => hidden });
+    expect(await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText("ครึ่งที่ 2")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "ไทม์ไลน์" }));
+    expect(screen.getAllByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toHaveLength(2);
+    cleanup();
+
+    await setup({
+      match: async () => matchPage({ status: "finished", hideLiveScore: true }),
+    });
+    expect(await screen.findByRole("table")).toBeTruthy();
+    expect(screen.queryByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeNull();
+    expect(screen.getByText("ประตู")).toBeTruthy();
+  });
 });

@@ -5,7 +5,7 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@it3k/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Clock, MapPin, OctagonAlert, Pencil, Whistle } from "lucide-react";
+import { ArrowLeft, Clock, EyeOff, MapPin, OctagonAlert, Pencil, Whistle } from "lucide-react";
 
 import { MatchStatusBadge } from "@/components/competition/match-status-badge";
 import { ScoreDisplay } from "@/components/competition/score-display";
@@ -127,7 +127,8 @@ export function MatchView({ matchId }: { matchId: string }) {
 
 export function MatchDetail({ match }: { match: MatchPage }) {
   const place = placeLabel(match);
-  const period = match.status === "live" ? periodLabel(match) : null;
+  const hidden = match.hideLiveScore && match.status !== "finished";
+  const period = !hidden && match.status === "live" ? periodLabel(match) : null;
   const cover = match.coverImageUrl ?? match.images.find((image) => image.isCover)?.url ?? null;
   const hasRoster = match.sides.some(
     (side) => side.members.length > 0 || side.officials.length > 0,
@@ -174,12 +175,19 @@ export function MatchDetail({ match }: { match: MatchPage }) {
             <span>หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} น.</span>
           </div>
         )}
-        <ScoreDisplay
-          sides={scoreSides(match.sides)}
-          scoring={match.scoring}
-          status={match.status}
-          size="lg"
-        />
+        {hidden ? (
+          <div className="flex items-center gap-2 rounded-xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+            <EyeOff className="size-4 shrink-0" aria-hidden />
+            <span>ประกาศผลการแข่งขันหลังจบการแข่งขัน</span>
+          </div>
+        ) : (
+          <ScoreDisplay
+            sides={scoreSides(match.sides)}
+            scoring={match.scoring}
+            status={match.status}
+            size="lg"
+          />
+        )}
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {match.startAt !== null && (
             <span className="flex items-center gap-1.5">
@@ -217,7 +225,11 @@ export function MatchDetail({ match }: { match: MatchPage }) {
         </section>
       )}
 
-      <Tabs defaultValue={match.timeline.length > 0 ? "timeline" : hasRoster ? "teams" : "rules"}>
+      <Tabs
+        defaultValue={
+          !hidden && match.timeline.length > 0 ? "timeline" : hasRoster ? "teams" : "rules"
+        }
+      >
         <TabsList className="w-full sm:w-fit">
           <TabsTrigger value="timeline">ไทม์ไลน์</TabsTrigger>
           <TabsTrigger value="teams">รายชื่อ</TabsTrigger>
@@ -225,7 +237,13 @@ export function MatchDetail({ match }: { match: MatchPage }) {
           {match.images.length > 0 && <TabsTrigger value="images">รูปภาพ</TabsTrigger>}
         </TabsList>
         <TabsContent value="timeline" className="pt-2">
-          <MatchTimeline match={match} />
+          {hidden ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              ประกาศผลการแข่งขันหลังจบการแข่งขัน
+            </p>
+          ) : (
+            <MatchTimeline match={match} />
+          )}
         </TabsContent>
         <TabsContent value="teams" className="pt-2">
           {match.sides.length === 0 ? (

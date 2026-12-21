@@ -25,6 +25,7 @@ export function publicMatch(overrides: Partial<PublicMatch> = {}): PublicMatch {
     status: "scheduled",
     outcome: null,
     friendly: false,
+    hideLiveScore: false,
     coverImageUrl: null,
     scoring: {
       engine: "points",

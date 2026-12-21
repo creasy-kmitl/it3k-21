@@ -181,6 +181,8 @@ export const competitionMatch = sqliteTable(
     outcome: text("outcome").$type<MatchOutcome>(),
     // A friendly earns no standings points or medals.
     friendly: integer("friendly", { mode: "boolean" }).notNull().default(false),
+    // Keeps scores, ranks and timeline off public pages until the match finishes.
+    hideLiveScore: integer("hide_live_score", { mode: "boolean" }).notNull().default(false),
     // This round's own scoring settings; null uses the division's.
     scoringConfig: text("scoring_config", { mode: "json" }).$type<ScoringConfig>(),
     // The period, phase and clock as the engine last worked them out.

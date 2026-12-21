@@ -277,6 +277,7 @@ async function scoreboard(db: Database, user: CurrentUser, match: LoadedMatch) {
       matchNo: match.matchNo,
       court: match.court,
       friendly: match.friendly,
+      hideLiveScore: match.hideLiveScore,
       parentMatchId: match.parentMatchId,
       startAt: match.startAt?.getTime() ?? null,
       startedAt: match.startedAt?.getTime() ?? null,

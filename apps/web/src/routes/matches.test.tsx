@@ -120,6 +120,33 @@ describe("matches page", () => {
     expect(screen.queryByText("กำลังแข่งตอนนี้")).toBeNull();
   });
 
+  test("hides live scores until finished when hideLiveScore is enabled", async () => {
+    const matches = mock(async () => ({
+      items: [
+        publicMatch({
+          id: "m-hidden-live",
+          status: "live",
+          hideLiveScore: true,
+          live: null,
+          division: { id: "d-1", code: "football", name: "ฟุตบอลชาย" },
+        }),
+        publicMatch({
+          id: "m-hidden-done",
+          status: "finished",
+          hideLiveScore: true,
+          division: { id: "d-2", code: "football", name: "ฟุตบอลหญิง" },
+          sides: publicMatch().sides.map((side, i) => ({ ...side, score: i === 0 ? 4 : 1 })),
+        }),
+      ],
+    }));
+    await setup({ filters, live: async () => emptyBoard, matches });
+
+    expect(await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeTruthy();
+    expect(screen.getByText("สจล. พบ มจธ.")).toBeTruthy();
+    expect(screen.getByText("4")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
+  });
+
   test("says so when nothing matches", async () => {
     await setup({
       filters,
