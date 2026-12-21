@@ -10,6 +10,7 @@ import {
   LogInIcon,
   type LucideIcon,
   MedalIcon,
+  RadioIcon,
   SearchIcon,
   UserRoundIcon,
   UserRoundPlusIcon,
@@ -26,6 +27,17 @@ export type HomeAction = {
   label: string;
   icon: LucideIcon;
 };
+
+export type PublicCompetitionAction = {
+  to: "/live" | "/standings";
+  label: string;
+  icon: LucideIcon;
+};
+
+export const PUBLIC_COMPETITION_ACTIONS: readonly PublicCompetitionAction[] = [
+  { to: "/live", label: "ดูผลและแมตช์สด", icon: RadioIcon },
+  { to: "/standings", label: "ตารางคะแนนรวม", icon: MedalIcon },
+];
 
 /**
  * What the home page offers, by the highest role the account holds:
@@ -71,7 +83,22 @@ function HomeComponent() {
           </li>
         </ol>
 
-        <HomeActions />
+        <div className="mb-6 flex flex-col gap-3">
+          <nav aria-label="ผลการแข่งขัน" className="flex flex-wrap gap-2">
+            {PUBLIC_COMPETITION_ACTIONS.map(({ to, label, icon: Icon }, index) => (
+              <Link
+                key={to}
+                to={to}
+                className={buttonVariants({ variant: index === 0 ? "default" : "outline" })}
+              >
+                <Icon data-icon="inline-start" aria-hidden />
+                {label}
+              </Link>
+            ))}
+          </nav>
+
+          <HomeActions />
+        </div>
 
         <footer className="flex items-center font-bold">
           <a
@@ -111,7 +138,7 @@ function HomeActions() {
 
   if (session.isPending) {
     return (
-      <div role="status" className="mb-6 flex flex-wrap gap-2">
+      <div role="status" className="flex flex-wrap gap-2">
         <span className="sr-only">กำลังโหลด</span>
         <Skeleton className="h-9 w-36" />
       </div>
@@ -121,12 +148,12 @@ function HomeActions() {
   const user = session.data?.user;
   const actions = homeActions(user?.role, !!user);
   return (
-    <div className="mb-6 flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2">
       {actions.map(({ to, label, icon: Icon }, index) => (
         <Link
           key={to}
           to={to}
-          className={buttonVariants({ variant: index === 0 ? "default" : "outline" })}
+          className={buttonVariants({ variant: index === 0 ? "secondary" : "outline" })}
         >
           <Icon data-icon="inline-start" aria-hidden />
           {label}
