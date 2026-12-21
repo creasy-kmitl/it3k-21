@@ -12,6 +12,7 @@ import {
   type ScoreEventRecord,
   finishMatchInput,
   matchResultInput,
+  pauseMatchInput,
   scoreEventsInput,
 } from "@it3k/db/competition-rules";
 import { INSTITUTIONS } from "@it3k/db/profile";
@@ -52,6 +53,8 @@ import { canSport, sportAccessIsAsRead } from "../../policies/sports";
 const NOT_FOUND = "ไม่พบแมตช์นี้";
 const STALE = "แมตช์นี้ถูกแก้ไขโดยคนอื่นแล้ว โหลดใหม่ก่อนบันทึก";
 const CLOSED = "แมตช์นี้จบหรือถูกยกเลิกแล้ว";
+const PAUSED = "แมตช์ถูกหยุดชั่วคราว กดแข่งต่อก่อนใส่คะแนน";
+const NOT_LIVE = "หยุดชั่วคราวได้เฉพาะแมตช์ที่กำลังแข่ง";
 // Writes that only add or void events retry on their own when another scorer
 // wrote first: the client's ids keep the retry from counting twice.
 const ATTEMPTS = 3;
@@ -277,6 +280,7 @@ async function scoreboard(db: Database, user: CurrentUser, match: LoadedMatch) {
       parentMatchId: match.parentMatchId,
       startAt: match.startAt?.getTime() ?? null,
       startedAt: match.startedAt?.getTime() ?? null,
+      pausedAt: match.pausedAt?.getTime() ?? null,
       finishedAt: match.finishedAt?.getTime() ?? null,
       version: match.version,
       scoreSeq: match.scoreSeq,
@@ -333,6 +337,7 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
           );
           if (fresh.length === 0) return c.json(await scoreboard(db, user, match), 200);
           if (!STARTABLE.has(match.status)) return c.json({ message: CLOSED }, 409);
+          if (match.pausedAt !== null) return c.json({ message: PAUSED }, 409);
 
           const elsewhere = await db
             .select({ id: competitionScoreEvent.id })
@@ -491,6 +496,49 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
             ),
             ...resultStatements(db, { matchId, state, status: "live", startedAt: new Date() }),
             logCompetitionChange(db, user, "match", matchId, "start"),
+          ]);
+        } catch (error) {
+          if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
+          throw error;
+        }
+        const saved = await loadMatch(db, matchId);
+        return c.json(await scoreboard(db, user, saved as LoadedMatch), 200);
+      },
+    )
+
+    .post(
+      "/:matchId/pause",
+      allowSport("matches.score"),
+      validate("param", matchParam),
+      validate("json", pauseMatchInput),
+      async (c) => {
+        const db = c.var.db;
+        const user = c.var.user;
+        const { matchId } = c.req.valid("param");
+        const { paused, version } = c.req.valid("json");
+        const match = await loadMatch(db, matchId);
+        if (!match) return c.json({ message: NOT_FOUND }, 404);
+        if (match.version !== version) return c.json({ message: STALE }, 409);
+        if (match.status !== "live") return c.json({ message: NOT_LIVE }, 409);
+        if (paused === (match.pausedAt !== null)) {
+          return c.json(await scoreboard(db, user, match), 200);
+        }
+        const now = new Date();
+        try {
+          await db.batch([
+            abortUnless(
+              db,
+              user.id,
+              and(sportAccessIsAsRead(user), matchAsRead(matchId, version)) ?? sql`0`,
+            ),
+            db
+              .update(competitionMatch)
+              .set({
+                pausedAt: paused ? now : null,
+                version: sql`${competitionMatch.version} + 1`,
+              })
+              .where(eq(competitionMatch.id, matchId)),
+            logCompetitionChange(db, user, "match", matchId, paused ? "pause" : "resume"),
           ]);
         } catch (error) {
           if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);

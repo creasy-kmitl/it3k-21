@@ -5,7 +5,7 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@it3k/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Clock, MapPin, Pencil, Whistle } from "lucide-react";
+import { ArrowLeft, Clock, MapPin, OctagonAlert, Pencil, Whistle } from "lucide-react";
 
 import { MatchStatusBadge } from "@/components/competition/match-status-badge";
 import { ScoreDisplay } from "@/components/competition/score-display";
@@ -156,7 +156,7 @@ export function MatchDetail({ match }: { match: MatchPage }) {
         className="flex flex-col gap-4 rounded-2xl border bg-card p-4 sm:p-6"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <MatchStatusBadge status={match.status} />
+          <MatchStatusBadge status={match.status} pausedAt={match.pausedAt} />
           {period && <span className="text-sm font-medium">{period}</span>}
           {match.status === "finished" && match.outcome && match.outcome !== "played" && (
             <span className="text-sm text-muted-foreground">
@@ -165,6 +165,15 @@ export function MatchDetail({ match }: { match: MatchPage }) {
           )}
           {match.friendly && <span className="text-sm text-muted-foreground">นัดกระชับมิตร</span>}
         </div>
+        {match.status === "live" && match.pausedAt !== null && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm font-medium text-amber-800 dark:text-amber-200"
+          >
+            <OctagonAlert className="size-4 shrink-0" aria-hidden />
+            <span>หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} น.</span>
+          </div>
+        )}
         <ScoreDisplay
           sides={scoreSides(match.sides)}
           scoring={match.scoring}

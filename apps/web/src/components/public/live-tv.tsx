@@ -48,13 +48,19 @@ function TvMatch({ match }: { match: PublicMatch }) {
           <span className="truncate text-2xl font-semibold lg:text-3xl">{match.division.name}</span>
           <span className="truncate text-lg text-white/60">{roundLabel(match)}</span>
         </div>
-        <span className="flex shrink-0 items-center gap-2 rounded-full bg-red-600 px-3 py-1 text-lg font-semibold">
-          <span
-            className="size-2.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
-            aria-hidden
-          />
-          {periodLabel(match) ?? "สด"}
-        </span>
+        {match.status === "live" && match.pausedAt !== null ? (
+          <span className="flex shrink-0 items-center gap-2 rounded-full bg-amber-500 px-3 py-1 text-lg font-semibold text-neutral-950">
+            หยุดชั่วคราว
+          </span>
+        ) : (
+          <span className="flex shrink-0 items-center gap-2 rounded-full bg-red-600 px-3 py-1 text-lg font-semibold">
+            <span
+              className="size-2.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
+              aria-hidden
+            />
+            {periodLabel(match) ?? "สด"}
+          </span>
+        )}
       </div>
       <div className="text-2xl lg:text-4xl">
         <ScoreDisplay

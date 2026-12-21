@@ -60,6 +60,7 @@ function boardFor(
       parentMatchId: null,
       startAt: null,
       startedAt: 1,
+      pausedAt: null,
       finishedAt: null,
       version: 4,
       scoreSeq: 0,
@@ -88,6 +89,7 @@ function fakeServer(start: Scoreboard) {
     sent,
     voided,
     offline: false,
+    pauseCalls: [] as unknown[],
     finishCalls: [] as unknown[],
     get board() {
       return board;
@@ -132,6 +134,18 @@ function fakeServer(start: Scoreboard) {
     voidEvent: async (_matchId, eventId) => {
       voided.push(eventId);
       return recompute(board.events.map((e) => (e.id === eventId ? { ...e, voided: true } : e)));
+    },
+    pause: async (_matchId, body) => {
+      server.pauseCalls.push(body);
+      board = {
+        ...board,
+        match: {
+          ...board.match,
+          pausedAt: body.paused ? Date.UTC(2026, 11, 25, 3, 45) : null,
+          version: board.match.version + 1,
+        },
+      };
+      return board;
     },
     finish: async (_matchId, body) => {
       server.finishCalls.push(body);
@@ -236,6 +250,41 @@ describe("ScorerPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "ยืนยันจบแมตช์" }));
     await waitFor(() => expect(server.finishCalls).toEqual([{ force: false, version: 4 }]));
     expect(await screen.findByRole("region", { name: "ผลการแข่งขัน" })).toBeTruthy();
+  });
+
+  test("emergency stop pauses scoring with a red banner and resume restores it", async () => {
+    const { server } = await setup(boardFor(preset("basketball-5x5-male")));
+    const home = screen.getByRole("region", { name: "สจล." });
+
+    fireEvent.click(within(home).getByRole("button", { name: "+2" }));
+    fireEvent.click(screen.getByRole("button", { name: "หยุดฉุกเฉิน" }));
+
+    await waitFor(() => expect(server.pauseCalls).toEqual([{ paused: true, version: 4 }]));
+    expect(server.sent).toHaveLength(1);
+
+    const stopHeading = await screen.findByText(/Stop/);
+    const banner = stopHeading.closest('[role="status"]');
+    expect(banner?.textContent).toContain("หยุดการแข่งขันชั่วคราวตั้งแต่ 10:45");
+    expect(screen.getByText("หยุดชั่วคราว")).toBeTruthy();
+
+    for (const btn of within(home).getAllByRole("button")) {
+      expect(btn.hasAttribute("disabled")).toBe(true);
+    }
+    expect(
+      screen.getByRole("button", { name: "ยกเลิกรายการล่าสุด" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.getByRole("button", { name: "จบแมตช์" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "ผลพิเศษ" }).hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "แข่งต่อ" }));
+    await waitFor(() =>
+      expect(server.pauseCalls).toEqual([
+        { paused: true, version: 4 },
+        { paused: false, version: 5 },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByText(/หยุดการแข่งขันชั่วคราวตั้งแต่/)).toBeNull());
+    expect(within(home).getByRole("button", { name: "+2" }).hasAttribute("disabled")).toBe(false);
   });
 
   test("a level knockout shows shootout buttons", async () => {

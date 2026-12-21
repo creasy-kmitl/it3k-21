@@ -191,6 +191,7 @@ export const competitionMatch = sqliteTable(
     notes: text("notes"),
     version: integer("version").notNull().default(1),
     startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     ...timestamps(),

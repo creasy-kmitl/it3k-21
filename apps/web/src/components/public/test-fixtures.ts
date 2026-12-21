@@ -18,6 +18,7 @@ export function publicMatch(overrides: Partial<PublicMatch> = {}): PublicMatch {
     matchNo: 3,
     startAt: MORNING,
     startedAt: null,
+    pausedAt: null,
     finishedAt: null,
     venue: { id: "v-field", name: "สนามฟุตบอล" },
     court: null,

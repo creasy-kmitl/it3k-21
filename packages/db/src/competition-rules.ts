@@ -547,6 +547,11 @@ export const finishMatchInput = z.strictObject({
   version,
 });
 
+export const pauseMatchInput = z.strictObject({
+  paused: z.boolean(),
+  version,
+});
+
 /** A result without play: a walkover, a forfeit, or ranks typed in by hand. */
 export const matchResultInput = z.strictObject({
   outcome: z.enum(["walkover", "forfeit", "no_contest", "played"]),

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { competitionMatch } from "@it3k/db/schema/index";
 import { emptyMatchState } from "@it3k/db/scoring/index";
+import { eq } from "drizzle-orm";
 
 import { createTestContext, defined } from "../testing";
 import { loadMatch } from "./access";
@@ -56,5 +58,21 @@ describe("match results", () => {
       [0, 2, "loss"],
     ]);
     expect(loaded.participants[0]?.detail).toEqual({ parts: [1, 1] });
+  });
+
+  test("resultStatements clears pausedAt when finishing or cancelling a paused match", async () => {
+    for (const status of ["finished", "cancelled"] as const) {
+      const t = createTestContext();
+      const { match, sides } = await seedMatch(t);
+      await t.db
+        .update(competitionMatch)
+        .set({ status: "live", pausedAt: new Date(1_700_000_000_000) })
+        .where(eq(competitionMatch.id, match.id));
+      const state = emptyMatchState(sides.map((side) => side.id));
+      await t.db.batch(resultStatements(t.db, { matchId: match.id, state, status }));
+      const loaded = defined(await loadMatch(t.db, match.id));
+      expect(loaded.status).toBe(status);
+      expect(loaded.pausedAt).toBeNull();
+    }
   });
 });

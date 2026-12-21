@@ -1,0 +1,1 @@
+ALTER TABLE `competition_match` ADD `paused_at` integer;

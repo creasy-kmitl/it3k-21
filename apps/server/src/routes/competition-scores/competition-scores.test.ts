@@ -46,7 +46,13 @@ const goal = (participantId: string, points = 1) =>
   event({ type: "score", participantId, points, registrationId: null });
 
 type Board = {
-  match: { status: string; version: number; scoreSeq: number; startedAt: number | null };
+  match: {
+    status: string;
+    version: number;
+    scoreSeq: number;
+    startedAt: number | null;
+    pausedAt: number | null;
+  };
   sides: {
     id: string;
     name: string;
@@ -271,6 +277,124 @@ describe("start, finish and results", () => {
     expect(again.res.status).toBe(200);
     const log = await t.db.select().from(competitionChange);
     expect(log.map((row) => row.action)).toEqual(["start"]);
+  });
+
+  test("pause halts a live match, blocks new score events, and resume restores scoring", async () => {
+    const { match, sides } = await seedMatch(t);
+    const home = defined(sides[0]).id;
+
+    // Non-live matches cannot be paused.
+    const notLive = await send("tech", "POST", `/${match.id}/pause`, {
+      paused: true,
+      version: match.version,
+    });
+    expect(notLive.res.status).toBe(409);
+
+    const started = board((await send("tech", "POST", `/${match.id}/start`, {})).body);
+    expect(started.match.pausedAt).toBeNull();
+
+    // Unpausing an unpaused live match is idempotent (no version bump, no audit log).
+    const noopResume = await send("tech", "POST", `/${match.id}/pause`, {
+      paused: false,
+      version: started.match.version,
+    });
+    expect(noopResume.res.status).toBe(200);
+    expect(board(noopResume.body).match.version).toBe(started.match.version);
+
+    const paused = await send("tech", "POST", `/${match.id}/pause`, {
+      paused: true,
+      version: started.match.version,
+    });
+    expect(paused.res.status).toBe(200);
+    const pausedBoard = board(paused.body);
+    expect(pausedBoard.match.pausedAt).not.toBeNull();
+    expect(pausedBoard.match.version).toBe(started.match.version + 1);
+
+    // Pausing again is idempotent and leaves version unchanged.
+    const again = await send("tech", "POST", `/${match.id}/pause`, {
+      paused: true,
+      version: pausedBoard.match.version,
+    });
+    expect(again.res.status).toBe(200);
+    expect(board(again.body).match.version).toBe(pausedBoard.match.version);
+    expect(board(again.body).match.pausedAt).toBe(pausedBoard.match.pausedAt);
+
+    // Score events are rejected while paused.
+    const blocked = await send("tech", "POST", `/${match.id}/events`, {
+      events: [goal(home)],
+    });
+    expect(blocked.res.status).toBe(409);
+    expect(blocked.body.message).toBe("แมตช์ถูกหยุดชั่วคราว กดแข่งต่อก่อนใส่คะแนน");
+
+    // Stale version fails with 409.
+    const stale = await send("tech", "POST", `/${match.id}/pause`, {
+      paused: false,
+      version: started.match.version,
+    });
+    expect(stale.res.status).toBe(409);
+
+    // Resuming clears pausedAt and allows scoring again.
+    const resumed = await send("tech", "POST", `/${match.id}/pause`, {
+      paused: false,
+      version: pausedBoard.match.version,
+    });
+    expect(resumed.res.status).toBe(200);
+    const resumedBoard = board(resumed.body);
+    expect(resumedBoard.match.pausedAt).toBeNull();
+    expect(resumedBoard.match.version).toBe(pausedBoard.match.version + 1);
+
+    const scored = await send("tech", "POST", `/${match.id}/events`, {
+      events: [goal(home)],
+    });
+    expect(scored.res.status).toBe(200);
+    expect(board(scored.body).sides[0]?.score).toBe(1);
+
+    const log = await t.db.select().from(competitionChange);
+    expect(log.map((row) => row.action)).toEqual(["start", "pause", "resume"]);
+  });
+
+  test("pause rejects a concurrent version change inside the batch", async () => {
+    const { match } = await seedMatch(t);
+    const started = board((await send("tech", "POST", `/${match.id}/start`, {})).body);
+
+    t.hooks.beforeBatch = () => {
+      t.sqlite.run(`update competition_match set version = version + 1 where id = '${match.id}'`);
+    };
+    const raced = await send("tech", "POST", `/${match.id}/pause`, {
+      paused: true,
+      version: started.match.version,
+    });
+    expect(raced.res.status).toBe(409);
+    const loaded = defined(await loadMatch(t.db, match.id));
+    expect(loaded.pausedAt).toBeNull();
+  });
+
+  test("finishing a paused match clears pausedAt", async () => {
+    const { match, sides } = await seedMatch(t, "basketball-5x5-male");
+    const home = defined(sides[0]).id;
+    const scored = board(
+      (await send("tech", "POST", `/${match.id}/events`, { events: [goal(home, 2)] })).body,
+    );
+    const paused = board(
+      (
+        await send("tech", "POST", `/${match.id}/pause`, {
+          paused: true,
+          version: scored.match.version,
+        })
+      ).body,
+    );
+    expect(paused.match.pausedAt).not.toBeNull();
+
+    const finished = await send("tech", "POST", `/${match.id}/finish`, {
+      force: true,
+      version: paused.match.version,
+    });
+    expect(finished.res.status).toBe(200);
+    const done = board(finished.body);
+    expect(done.match.status).toBe("finished");
+    expect(done.match.pausedAt).toBeNull();
+    const loaded = defined(await loadMatch(t.db, match.id));
+    expect(loaded.pausedAt).toBeNull();
   });
 
   test("finishing needs a decided match unless forced", async () => {

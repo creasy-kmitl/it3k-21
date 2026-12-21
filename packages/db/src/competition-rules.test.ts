@@ -82,7 +82,10 @@ describe("division presets", () => {
       .update(sportDivision)
       .set({ allowWalkin: false, competitionVersion: 2 })
       .where(eq(sportDivision.code, "folk-tug-of-war"));
-    applyMigrations(sqlite, { from: "20261219161049_seed_competition_schedule_fixes" });
+    applyMigrations(sqlite, {
+      from: "20261219161049_seed_competition_schedule_fixes",
+      before: "20261219161050",
+    });
     const divisions = await db.select().from(sportDivision);
     expect(divisions.filter((d) => d.code === "table-tennis-team-male")).toHaveLength(1);
     expect(divisions.filter((d) => d.code === "table-tennis-team-female")).toHaveLength(1);

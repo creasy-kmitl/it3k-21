@@ -874,7 +874,7 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps) =>
             ...guards(db, c.var.user, { extra: matchAsRead(id, asRead) }),
             db
               .update(competitionMatch)
-              .set({ status, version: sql`${competitionMatch.version} + 1` })
+              .set({ status, pausedAt: null, version: sql`${competitionMatch.version} + 1` })
               .where(eq(competitionMatch.id, id)),
             logCompetitionChange(db, c.var.user, "match", id, "status", {
               from: current.status,
