@@ -10,49 +10,45 @@ import { INSTITUTION_IDS } from "@it3k/db/profile";
 import {
   competitionGroup,
   competitionGroupTeam,
-  competitionLineup,
   competitionMatch,
-  competitionMatchImage,
   competitionMatchParticipant,
-  competitionMatchReferee,
   competitionPlacement,
   competitionTeam,
-  competitionTeamMember,
-  competitionTeamOfficial,
   sport,
   sportDivision,
-  sportRegistration,
-  sportRule,
 } from "@it3k/db/schema/index";
 import { computeStandings } from "@it3k/db/standings";
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { LIVE_ROOM, type LiveHubDeps, matchRoom } from "../../competition/live-broadcast";
 import type { RouteDeps } from "../../middleware/current-user";
 import { edgeCache } from "../../middleware/edge-cache";
 import { validate } from "../../middleware/validation";
 import {
   bangkokDayRange,
-  isScoreHidden,
   matchesQuery,
   publicTeam,
-  publicTimeline,
-  redactPublicMatch,
   selectFilterOptions,
   selectMatches,
   teamColumns,
   topLevel,
 } from "./queries";
+import {
+  RECENT_LIMIT,
+  UPCOMING_LIMIT,
+  byStart,
+  readLiveBoard,
+  readPublicMatchPage,
+} from "./reads";
+
+export { RECENT_LIMIT, UPCOMING_LIMIT, readLiveBoard, readPublicMatchPage };
 
 const NOT_FOUND = "ไม่พบแมตช์นี้";
 
 /** More than any day's programme; the list is one page. */
 export const MATCH_LIST_LIMIT = 500;
-export const UPCOMING_LIMIT = 8;
-export const RECENT_LIMIT = 4;
-/** A match that was due this long ago but has not started still counts as coming up. */
-const LATE_GRACE_MS = 2 * 60 * 60 * 1000;
 
 const optionalId = z.string().trim().min(1).max(100).optional();
 
@@ -70,17 +66,44 @@ const listQuery = z.object({
 
 const idParam = z.strictObject({ id: z.string().min(1).max(100) });
 const standingsQuery = z.object({ divisionId: optionalId });
+const wsQuery = z
+  .object({
+    room: z.enum(["live", "match"]),
+    matchId: optionalId,
+  })
+  .superRefine((value, ctx) => {
+    if (value.room === "match" && !value.matchId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["matchId"],
+        message: "matchId is required when room is match",
+      });
+    }
+    if (value.room === "live" && value.matchId !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["matchId"],
+        message: "matchId is not allowed when room is live",
+      });
+    }
+  });
 
-const byStart = [
-  sql`${competitionMatch.startAt} is null`,
-  asc(competitionMatch.startAt),
-  asc(competitionMatch.matchNo),
-  asc(competitionMatch.id),
-];
-
-export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb">) =>
+export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb"> & LiveHubDeps) =>
   new Hono()
     .use(edgeCache())
+
+    // WebSocket push stream backed by the LiveScoreHub Durable Object.
+    .get("/ws", validate("query", wsQuery), async (c) => {
+      if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
+        return c.json({ message: "Expected WebSocket upgrade" }, 426);
+      }
+      if (!deps.live?.connect) {
+        return c.json({ message: "Live WebSocket is unavailable" }, 503);
+      }
+      const { room, matchId } = c.req.valid("query");
+      const target = room === "live" ? LIVE_ROOM : matchRoom(matchId as string);
+      return deps.live.connect(target, c.req.raw);
+    })
 
     // What the filters offer: sports and divisions, venues and days with matches.
     .get("/filters", async (c) => c.json(await selectFilterOptions(deps.getDb()), 200))
@@ -104,167 +127,13 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb">) =>
     })
 
     // The live board: what is on now, what comes next, and what just ended.
-    .get("/live", async (c) => {
-      const db = deps.getDb();
-      const now = Date.now();
-      const [live, upcoming, recent] = await Promise.all([
-        selectMatches(db, and(topLevel, eq(competitionMatch.status, "live")), byStart, 100),
-        selectMatches(
-          db,
-          and(
-            topLevel,
-            inArray(competitionMatch.status, ["scheduled", "checkin"]),
-            gte(competitionMatch.startAt, new Date(now - LATE_GRACE_MS)),
-          ),
-          byStart,
-          UPCOMING_LIMIT,
-        ),
-        selectMatches(
-          db,
-          and(topLevel, eq(competitionMatch.status, "finished")),
-          [desc(competitionMatch.finishedAt), desc(competitionMatch.id)],
-          RECENT_LIMIT,
-        ),
-      ]);
-      return c.json({ now, live, upcoming, recent }, 200);
-    })
+    .get("/live", async (c) => c.json(await readLiveBoard(deps.getDb()), 200))
 
     // One match with everything its page shows.
     .get("/matches/:id", validate("param", idParam), async (c) => {
-      const db = deps.getDb();
-      const { id } = c.req.valid("param");
-      const [match] = await selectMatches(db, eq(competitionMatch.id, id), byStart, 1);
-      if (!match) return c.json({ message: NOT_FOUND }, 404);
-
-      const hidden = isScoreHidden(match);
-      const teamIds = match.sides.flatMap((side) => (side.team ? [side.team.id] : []));
-      const [members, lineup, officials, referees, images, rules, subMatches, state] =
-        await Promise.all([
-          teamIds.length === 0
-            ? []
-            : db
-                .select({
-                  teamId: competitionTeamMember.teamId,
-                  registrationId: competitionTeamMember.registrationId,
-                  name: competitionTeamMember.displayName,
-                  shirtNumber: sportRegistration.shirtNumber,
-                })
-                .from(competitionTeamMember)
-                .innerJoin(
-                  sportRegistration,
-                  eq(sportRegistration.id, competitionTeamMember.registrationId),
-                )
-                .where(inArray(competitionTeamMember.teamId, teamIds))
-                .orderBy(
-                  asc(competitionTeamMember.sortOrder),
-                  asc(sportRegistration.shirtNumber),
-                  asc(competitionTeamMember.displayName),
-                ),
-          db
-            .select({
-              participantId: competitionLineup.participantId,
-              registrationId: competitionLineup.registrationId,
-              role: competitionLineup.role,
-            })
-            .from(competitionLineup)
-            .where(eq(competitionLineup.matchId, id)),
-          teamIds.length === 0
-            ? []
-            : db
-                .select({
-                  teamId: competitionTeamOfficial.teamId,
-                  name: competitionTeamOfficial.name,
-                  position: competitionTeamOfficial.position,
-                  description: competitionTeamOfficial.description,
-                  photoUrl: competitionTeamOfficial.photoUrl,
-                })
-                .from(competitionTeamOfficial)
-                .where(inArray(competitionTeamOfficial.teamId, teamIds))
-                .orderBy(asc(competitionTeamOfficial.sortOrder), asc(competitionTeamOfficial.name)),
-          db
-            .select({ name: competitionMatchReferee.name, role: competitionMatchReferee.role })
-            .from(competitionMatchReferee)
-            .where(eq(competitionMatchReferee.matchId, id))
-            .orderBy(asc(competitionMatchReferee.sortOrder), asc(competitionMatchReferee.name)),
-          db
-            .select({
-              id: competitionMatchImage.id,
-              url: competitionMatchImage.url,
-              caption: competitionMatchImage.caption,
-              isCover: competitionMatchImage.isCover,
-            })
-            .from(competitionMatchImage)
-            .where(eq(competitionMatchImage.matchId, id))
-            .orderBy(desc(competitionMatchImage.isCover), asc(competitionMatchImage.sortOrder)),
-          // The division's own rules, else its sport's.
-          db
-            .select({ divisionId: sportRule.divisionId, markdown: sportRule.markdown })
-            .from(sportRule)
-            .where(
-              or(
-                eq(sportRule.divisionId, match.division.id),
-                eq(sportRule.sportId, match.sport.id),
-              ),
-            ),
-          selectMatches(
-            db,
-            eq(competitionMatch.parentMatchId, id),
-            [asc(competitionMatch.subOrder)],
-            50,
-          ),
-          hidden
-            ? []
-            : db
-                .select({ liveState: competitionMatch.liveState })
-                .from(competitionMatch)
-                .where(eq(competitionMatch.id, id)),
-        ]);
-
-      const roles = new Map(
-        lineup.map((row) => [`${row.participantId}:${row.registrationId}`, row.role]),
-      );
-      const hasLineup = new Set(lineup.map((row) => row.participantId));
-      const athletes = new Map(
-        members.map((row) => [
-          row.registrationId,
-          { name: row.name, shirtNumber: row.shirtNumber },
-        ]),
-      );
-      const sides = match.sides.map((side) => {
-        const teamId = side.team?.id;
-        const roster = members
-          .filter((row) => row.teamId === teamId)
-          .map((row) => ({
-            name: row.name,
-            shirtNumber: row.shirtNumber,
-            role: roles.get(`${side.id}:${row.registrationId}`) ?? null,
-          }))
-          // With a lineup, only the athletes named in it play this match.
-          .filter((row) => !hasLineup.has(side.id) || row.role !== null);
-        return {
-          ...side,
-          members: roster,
-          officials: officials
-            .filter((row) => row.teamId === teamId)
-            .map(({ teamId: _teamId, ...official }) => official),
-        };
-      });
-      const rule =
-        rules.find((row) => row.divisionId === match.division.id) ??
-        rules.find((row) => row.divisionId === null);
-
-      return c.json(
-        {
-          ...match,
-          sides,
-          referees,
-          images,
-          rules: rule?.markdown ?? null,
-          timeline: hidden ? [] : publicTimeline(state[0]?.liveState ?? null, athletes),
-          subMatches: hidden ? subMatches.map(redactPublicMatch) : subMatches,
-        },
-        200,
-      );
+      const page = await readPublicMatchPage(deps.getDb(), c.req.valid("param").id);
+      if (!page) return c.json({ message: NOT_FOUND }, 404);
+      return c.json(page, 200);
     })
 
     // Group tables of every division that keeps one.

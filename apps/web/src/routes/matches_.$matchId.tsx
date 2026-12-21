@@ -3,7 +3,7 @@ import { MATCH_OUTCOME_LABELS } from "@it3k/db/competition-rules";
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@it3k/ui/components/tabs";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, Clock, EyeOff, MapPin, OctagonAlert, Pencil, Whistle } from "lucide-react";
 
@@ -26,6 +26,7 @@ import { useApis } from "@/lib/api-context";
 import { getSessionOrThrow } from "@/lib/auth-client";
 import { formatBangkok } from "@/lib/bangkok-time";
 import { ApiError } from "@/lib/leadership";
+import { LIVE_HEARTBEAT_MS, useLiveSocket } from "@/lib/live-socket";
 import { type MatchPage, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 import { useMe } from "@/lib/users";
 
@@ -44,13 +45,33 @@ function RouteComponent() {
   );
 }
 
-/** A live match polls every 5 s; others refresh now and then in case they start. */
+/** A live match subscribes over WebSocket and falls back to 5 s polling when disconnected. */
 export function MatchView({ matchId }: { matchId: string }) {
   const { publicCompetition: api, users } = useApis();
+  const queryClient = useQueryClient();
+  const queryKey = [...PUBLIC_COMPETITION_KEY, "match", matchId] as const;
+  const cached = queryClient.getQueryData<MatchPage>(queryKey);
+  const { connected } = useLiveSocket({
+    target: { room: "match", matchId },
+    enabled:
+      cached !== undefined && cached.status !== "finished" && cached.status !== "cancelled",
+    onMessage: (message) => {
+      if (message.type !== "match" || message.matchId !== matchId) return;
+      if (message.match) {
+        queryClient.setQueryData(queryKey, message.match);
+      } else {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
+    onReconnect: () => {
+      void queryClient.invalidateQueries({ queryKey });
+    },
+  });
   const query = useQuery({
-    queryKey: [...PUBLIC_COMPETITION_KEY, "match", matchId],
+    queryKey,
     queryFn: () => api.match(matchId),
-    refetchInterval: (q) => (q.state.data?.status === "live" ? 5_000 : 60_000),
+    refetchInterval: (q) =>
+      connected ? LIVE_HEARTBEAT_MS : q.state.data?.status === "live" ? 5_000 : 60_000,
   });
   const session = useQuery({
     queryKey: ["session", "viewed"],

@@ -29,6 +29,7 @@ export function edgeCache(
 
   return async (c, next) => {
     if (c.req.method !== "GET") return next();
+    if (c.req.header("upgrade")?.toLowerCase() === "websocket") return next();
     const store = getStore();
     const key = new Request(c.req.url, { method: "GET" });
 

@@ -1,6 +1,6 @@
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { Radio, Tv } from "lucide-react";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { LiveTv } from "@/components/public/live-tv";
 import { MatchCard } from "@/components/public/match-card";
 import { PublicShell } from "@/components/public/public-shell";
 import { useApis } from "@/lib/api-context";
+import { LIVE_HEARTBEAT_MS, useLiveSocket } from "@/lib/live-socket";
 import { type LiveBoard, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 
 /** As often as the edge cache refreshes. */
@@ -38,12 +39,28 @@ function RouteComponent() {
   return <LiveView tv />;
 }
 
-export function useLiveBoard() {
+export function useLiveBoard(options?: { enabled?: boolean }) {
   const { publicCompetition: api } = useApis();
+  const queryClient = useQueryClient();
+  const enabled = options?.enabled ?? true;
+  const queryKey = [...PUBLIC_COMPETITION_KEY, "live"] as const;
+  const { connected } = useLiveSocket({
+    target: { room: "live" },
+    enabled,
+    onMessage: (message) => {
+      if (message.type === "live") {
+        queryClient.setQueryData(queryKey, message.board);
+      }
+    },
+    onReconnect: () => {
+      void queryClient.invalidateQueries({ queryKey });
+    },
+  });
   return useQuery({
-    queryKey: [...PUBLIC_COMPETITION_KEY, "live"],
+    queryKey,
     queryFn: () => api.live(),
-    refetchInterval: LIVE_POLL_MS,
+    enabled,
+    refetchInterval: connected ? LIVE_HEARTBEAT_MS : LIVE_POLL_MS,
     // A TV left on all day keeps polling even when nobody touches it.
     refetchIntervalInBackground: true,
   });

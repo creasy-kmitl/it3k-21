@@ -35,6 +35,7 @@ import { z } from "zod";
 
 import { type LoadedMatch, loadMatch, matchAsRead, scoreSeqAsRead } from "../../competition/access";
 import { logCompetitionChange } from "../../competition/audit";
+import { type LiveHubDeps, scheduleBroadcast } from "../../competition/live-broadcast";
 import { groupAdvanceStatements, resultStatements } from "../../competition/results";
 import {
   type CurrentUser,
@@ -148,7 +149,12 @@ async function parentUpdate(
   db: Database,
   match: LoadedMatch,
   state: MatchState,
-): Promise<{ asRead: SQL; statements: ReturnType<typeof resultStatements> } | null> {
+): Promise<{
+  parentId: string;
+  nextVersion: number;
+  asRead: SQL;
+  statements: ReturnType<typeof resultStatements>;
+} | null> {
   if (!match.parentMatchId) return null;
   const parent = await loadMatch(db, match.parentMatchId);
   if (parent?.scoring.engine !== "series" || !parent.scoring.fromSubMatches) return null;
@@ -160,6 +166,8 @@ async function parentUpdate(
   const subMatches = await subMatchResults(db, parent, { matchId: match.id, winnerTeamId });
   const parentState = compute(parent, await loadEvents(db, parent.id), subMatches);
   return {
+    parentId: parent.id,
+    nextVersion: parent.version + 1,
     asRead: matchAsRead(parent.id, parent.version),
     statements: resultStatements(db, { matchId: parent.id, state: parentState }),
   };
@@ -302,7 +310,7 @@ async function scoreboard(db: Database, user: CurrentUser, match: LoadedMatch) {
 
 export type Scoreboard = Awaited<ReturnType<typeof scoreboard>>;
 
-export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
+export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
   new Hono<CurrentUserEnv>()
     .use(requireJsonPosts)
     .use(requireUser(deps))
@@ -406,8 +414,12 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
             if (kind === "stale" || kind === "unique") continue;
             throw error;
           }
-          const saved = await loadMatch(db, matchId);
-          return c.json(await scoreboard(db, user, saved as LoadedMatch), 200);
+          const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+          if (deps.live) {
+            const live = deps.live;
+            await scheduleBroadcast(c, () => live.publishMatch(db, matchId, saved.version));
+          }
+          return c.json(await scoreboard(db, user, saved), 200);
         }
         return c.json({ message: STALE }, 409);
       },
@@ -463,8 +475,12 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
             if (constraintError(error) === "stale") continue;
             throw error;
           }
-          const saved = await loadMatch(db, matchId);
-          return c.json(await scoreboard(db, user, saved as LoadedMatch), 200);
+          const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+          if (deps.live) {
+            const live = deps.live;
+            await scheduleBroadcast(c, () => live.publishMatch(db, matchId, saved.version));
+          }
+          return c.json(await scoreboard(db, user, saved), 200);
         }
         return c.json({ message: STALE }, 409);
       },
@@ -502,8 +518,12 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
           if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
           throw error;
         }
-        const saved = await loadMatch(db, matchId);
-        return c.json(await scoreboard(db, user, saved as LoadedMatch), 200);
+        const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishMatch(db, matchId, saved.version));
+        }
+        return c.json(await scoreboard(db, user, saved), 200);
       },
     )
 
@@ -545,8 +565,12 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
           if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
           throw error;
         }
-        const saved = await loadMatch(db, matchId);
-        return c.json(await scoreboard(db, user, saved as LoadedMatch), 200);
+        const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishMatch(db, matchId, saved.version));
+        }
+        return c.json(await scoreboard(db, user, saved), 200);
       },
     )
 
@@ -616,8 +640,15 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
           if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
           throw error;
         }
-        const saved = await loadMatch(db, matchId);
-        return c.json(await scoreboard(db, user, saved as LoadedMatch), 200);
+        const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, async () => {
+            await live.publishMatch(db, matchId, saved.version);
+            if (parent) await live.publishMatch(db, parent.parentId, parent.nextVersion);
+          });
+        }
+        return c.json(await scoreboard(db, user, saved), 200);
       },
     )
 
@@ -693,8 +724,15 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps) =>
           if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
           throw error;
         }
-        const saved = await loadMatch(db, matchId);
-        return c.json(await scoreboard(db, user, saved as LoadedMatch), 200);
+        const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, async () => {
+            await live.publishMatch(db, matchId, saved.version);
+            if (parent) await live.publishMatch(db, parent.parentId, parent.nextVersion);
+          });
+        }
+        return c.json(await scoreboard(db, user, saved), 200);
       },
     );
 

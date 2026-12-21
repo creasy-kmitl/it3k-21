@@ -237,6 +237,7 @@ export const server = Cloudflare.Worker("server", {
     UPLOADS: uploads,
     EMAIL: email,
     EMAIL_QUEUE: emailQueue,
+    LIVE_HUB: Cloudflare.DurableObject("LiveScoreHub"),
     // The web worker is created after this one, so its URL can't be referenced
     // here without a cycle — deriving both from the stage breaks it. Without a
     // stage there is no public hostname yet, so point at the local dev port.
