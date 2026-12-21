@@ -14,6 +14,7 @@ import {
 import { ApiProvider } from "@/lib/api-context";
 import type { CompetitionDivisionsApi } from "@/lib/competition-divisions";
 import type { CompetitionMatchesApi, MatchFilters, MatchListItem } from "@/lib/competition-matches";
+import type { CompetitionTeamsApi } from "@/lib/competition-teams";
 import { choose, fakeApis, fakeVenuesApi, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
@@ -25,12 +26,20 @@ async function setup(items: MatchListItem[], canManage: boolean) {
   const list = mock(async (_filters?: MatchFilters) => ({ items, canManage, canScore: true }));
   const create = mock(async (_input: unknown) => ({ match: detail({ id: "m-new" }) }));
   const createBracket = mock(async (_input: unknown) => ({ matchIds: ["a", "b", "c", "d"] }));
+  const updateBracketSlots = mock(async (_input: unknown) => ({ matchIds: ["m-sf"] }));
+  const createTeam = mock(async (_input: unknown) => ({
+    team: { id: "team-new", label: "สจล. Phoenix" },
+  }));
   const apis = fakeApis({
     competitionMatches: loudFake<CompetitionMatchesApi>("competitionMatches", {
       list: list as unknown as CompetitionMatchesApi["list"],
       setup: async () => matchSetup(),
       create: create as unknown as CompetitionMatchesApi["create"],
       createBracket: createBracket as unknown as CompetitionMatchesApi["createBracket"],
+      updateBracketSlots: updateBracketSlots as unknown as CompetitionMatchesApi["updateBracketSlots"],
+    }),
+    competitionTeams: loudFake<CompetitionTeamsApi>("competitionTeams", {
+      create: createTeam as unknown as CompetitionTeamsApi["create"],
     }),
     competitionDivisions: loudFake<CompetitionDivisionsApi>("competitionDivisions", {
       list: async () =>
@@ -49,7 +58,7 @@ async function setup(items: MatchListItem[], canManage: boolean) {
       </ApiProvider>
     </QueryClientProvider>
   ));
-  return { view, list, create, createBracket };
+  return { view, list, create, createBracket, updateBracketSlots, createTeam };
 }
 
 /** The page opens on the bracket; the day-by-day list is the second tab. */
@@ -189,6 +198,87 @@ describe("/staff/matches", () => {
     await view.findAllByText("สจล.");
     await view.findByRole("region", { name: /ฟุตบอล · ฟุตบอลชาย/ });
     expect(view.queryByRole("button", { name: /ต่อรอบถัดไป|เพิ่มแมตช์ก่อนหน้า|เพิ่มสายการแข่ง/ })).toBeNull();
+    expect(view.queryByRole("complementary", { name: "ถาดทีม" })).toBeNull();
+  });
+
+  test("managers see the team tray, can click-to-place and drag-and-drop onto open slots, auto-fill, and clear", async () => {
+    const { view, updateBracketSlots } = await setup(knockout(), true);
+    const tray = await view.findByRole("complementary", { name: "ถาดทีม" });
+    expect(await view.findByText("วางแล้ว 2/4 ทีม")).toBeTruthy();
+
+    // Click-to-select a team in the tray, then click an open slot in the final.
+    fireEvent.click(within(tray).getByRole("button", { name: /มจพ\. กรุงเทพฯ/ }));
+    fireEvent.click(
+      view.getByRole("button", { name: /วางที่ M2 · ชิงชนะเลิศ ฝั่ง 2/ }),
+    );
+    await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(1));
+    expect(updateBracketSlots.mock.calls[0]?.[0]).toEqual({
+      divisionId: "d-football",
+      changes: [{ matchId: "m-final", version: 7, slot: 2, teamId: "team-bkk" }],
+    });
+
+    // Drag-and-drop a team from the tray onto the open slot.
+    const prachinItem = within(tray).getByText("มจพ. ปราจีนบุรี").closest("li") as HTMLElement;
+    const dropTarget = view.container.querySelector('[data-drop-slot="m-final:2"]') as HTMLElement;
+    fireEvent.dragStart(prachinItem);
+    fireEvent.dragOver(dropTarget);
+    fireEvent.drop(dropTarget);
+    await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(2));
+    expect(updateBracketSlots.mock.calls[1]?.[0]).toEqual({
+      divisionId: "d-football",
+      changes: [{ matchId: "m-final", version: 7, slot: 2, teamId: "team-prachin" }],
+    });
+
+    // Drag-and-drop a placed slot back onto the tray to unplace it.
+    const sf1Handle = view.container.querySelector('[data-drag-slot="m-sf:1"]') as HTMLElement;
+    fireEvent.dragStart(sf1Handle);
+    fireEvent.dragOver(tray);
+    fireEvent.drop(tray);
+    await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(3));
+    expect(updateBracketSlots.mock.calls[2]?.[0]).toEqual({
+      divisionId: "d-football",
+      changes: [{ matchId: "m-sf", version: 4, slot: 1, teamId: null }],
+    });
+
+    // Auto-fill button triggers a batch placement across editable slots.
+    fireEvent.click(view.getByRole("button", { name: /สุ่มวางทีมทั้งหมด/ }));
+    await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(4));
+    const autoPayload = updateBracketSlots.mock.calls[3]?.[0] as {
+      divisionId: string;
+      changes: { matchId: string; slot: number; teamId: string | null }[];
+    };
+    expect(autoPayload.divisionId).toBe("d-football");
+    expect(autoPayload.changes.length).toBeGreaterThan(0);
+
+    // Clear-all button clears currently placed editable slots.
+    fireEvent.click(view.getByRole("button", { name: /ล้างช่องทั้งหมด/ }));
+    await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(5));
+    expect(updateBracketSlots.mock.calls[4]?.[0]).toEqual({
+      divisionId: "d-football",
+      changes: [
+        { matchId: "m-sf", version: 4, slot: 1, teamId: null },
+        { matchId: "m-sf", version: 4, slot: 2, teamId: null },
+      ],
+    });
+  });
+
+  test("managers can create a new team directly from the team tray dialog", async () => {
+    const { view, createTeam } = await setup(knockout(), true);
+    const tray = await view.findByRole("complementary", { name: "ถาดทีม" });
+    fireEvent.click(within(tray).getByRole("button", { name: /สร้างทีม/ }));
+    const dialog = await view.findByRole("dialog", { name: "สร้างทีม" });
+    await choose(within(dialog).getByRole("combobox", { name: "สถาบัน" }), "มจธ.");
+    fireEvent.change(within(dialog).getByLabelText("ชื่อทีม (ไม่บังคับ)"), {
+      target: { value: "มจธ. Phoenix" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "สร้างทีม" }));
+    await waitFor(() => expect(createTeam).toHaveBeenCalledTimes(1));
+    expect(createTeam.mock.calls[0]?.[0]).toEqual({
+      divisionId: "d-football",
+      institution: "kmutt",
+      seq: null,
+      name: "มจธ. Phoenix",
+    });
   });
 
   test("เพิ่มสายการแข่ง builds a whole bracket for the chosen division", async () => {

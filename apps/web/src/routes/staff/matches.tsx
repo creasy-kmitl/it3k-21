@@ -21,6 +21,7 @@ import {
   fromStaffMatch,
 } from "@/components/competition/bracket";
 import { BracketBuilder } from "@/components/competition/bracket-builder";
+import { BracketWhiteboardView } from "@/components/competition/bracket-whiteboard-panel";
 import { GroupsPlacementsPanel } from "@/components/competition/groups-placements-panel";
 import { MatchCard } from "@/components/competition/match-card";
 import { EMPTY_SIDE, MatchForm, type MatchPreset } from "@/components/competition/match-form";
@@ -265,6 +266,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
       ) : view === "bracket" ? (
         <Brackets
           items={matches.data.items}
+          canManage={canManage}
           onAdd={canManage ? (request) => setPreset(bracketPreset(request)) : undefined}
           onBuild={canManage ? () => setBuilding(true) : undefined}
         />
@@ -336,10 +338,12 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
 
 function Brackets({
   items,
+  canManage,
   onAdd,
   onBuild,
 }: {
   items: MatchListItem[];
+  canManage: boolean;
   /** Managers only: the add buttons on cards and the empty state. */
   onAdd?: (request: BracketAddRequest) => void;
   onBuild?: () => void;
@@ -362,6 +366,15 @@ function Brackets({
             </Button>
           )
         }
+      />
+    );
+  }
+  if (canManage) {
+    return (
+      <BracketWhiteboardView
+        brackets={brackets}
+        matchRoute="/staff/matches/$matchId"
+        onAdd={onAdd}
       />
     );
   }
