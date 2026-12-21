@@ -1,4 +1,5 @@
 import { TIEBREAK_LABELS, type Tiebreak } from "@it3k/db/competition-rules";
+import type { SportIcon } from "@it3k/db/sport-rules";
 import {
   Table,
   TableBody,
@@ -8,7 +9,8 @@ import {
   TableRow,
 } from "@it3k/ui/components/table";
 
-import { InstitutionLogo } from "@/components/institution-logo";
+import { SportMark } from "@/components/sport-art";
+import { Crest } from "@/components/site/arena-match";
 import type { StandingsDivision } from "@/lib/public-competition";
 
 type Group = StandingsDivision["groups"][number];
@@ -34,10 +36,10 @@ function GroupTable({
   const columnCount = tft ? 11 : 9;
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">
+      <h3 className="font-semibold text-ci-bone/80">
         {group.stageName} · {group.name}
       </h3>
-      <div className="overflow-x-auto rounded-2xl border bg-card">
+      <div className="overflow-x-auto rounded-2xl border border-ci-bone/10 bg-ci-bone/[0.03]">
         <Table>
           <TableHeader>
             <TableRow>
@@ -96,11 +98,16 @@ function GroupTable({
                 const diff = pointDiff ? row.pointDiff : row.scoreDiff;
                 return (
                   <TableRow key={row.teamId}>
-                    <TableCell className="text-center tabular-nums">{row.rank}</TableCell>
-                    <TableCell className="font-medium">
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <InstitutionLogo institution={row.team.institution} />
-                        <span className="truncate">{row.team.name}</span>
+                    <TableCell className="text-center font-display text-lg font-bold tabular-nums text-ci-bone/60">
+                      {row.rank}
+                    </TableCell>
+                    <TableCell>
+                      <span className="flex items-center gap-2 font-medium">
+                        <Crest
+                          institution={row.team.institution}
+                          className="size-7 p-1 shadow-none"
+                        />
+                        {row.team.name}
                       </span>
                     </TableCell>
                     <TableCell className="text-center tabular-nums">{row.played}</TableCell>
@@ -109,7 +116,9 @@ function GroupTable({
                     <TableCell className="text-center tabular-nums">{row.losses}</TableCell>
                     {tft && (
                       <>
-                        <TableCell className="text-center tabular-nums">{row.firstPlaces}</TableCell>
+                        <TableCell className="text-center tabular-nums">
+                          {row.firstPlaces}
+                        </TableCell>
                         <TableCell className="text-center tabular-nums">{row.topFour}</TableCell>
                       </>
                     )}
@@ -123,7 +132,7 @@ function GroupTable({
                     <TableCell className="text-center tabular-nums">
                       {diff > 0 ? `+${diff}` : diff}
                     </TableCell>
-                    <TableCell className="text-center font-semibold tabular-nums">
+                    <TableCell className="text-center font-display text-lg font-black tabular-nums text-ci-scarlet">
                       {row.points}
                     </TableCell>
                   </TableRow>
@@ -148,24 +157,25 @@ export function DivisionStandings({ division }: { division: StandingsDivision })
     .filter(Boolean);
   return (
     <section aria-labelledby={`division-${division.id}`} className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5">
-        <h2 id={`division-${division.id}`} className="text-lg font-semibold">
-          {division.name}
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          ชนะ {win} · เสมอ {draw} · แพ้ {loss} แต้ม
-          {tiebreaks.length > 0 && ` · แต้มเท่ากันดู${tiebreaks.join(" > ")}`}
-        </p>
+      <div className="flex items-center gap-3">
+        <SportMark
+          icon={division.sport.icon as SportIcon}
+          seed={division.sport.id}
+          className="size-10 rounded-xl"
+        />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 id={`division-${division.id}`} className="text-xl font-bold">
+            {division.name}
+          </h2>
+          <p className="text-sm text-ci-bone/50">
+            ชนะ {win} · เสมอ {draw} · แพ้ {loss} แต้ม
+            {tiebreaks.length > 0 && ` · แต้มเท่ากันดู${tiebreaks.join(" > ")}`}
+          </p>
+        </div>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="flex flex-col gap-6">
         {division.groups.map((group) => (
-          <GroupTable
-            key={group.id}
-            group={group}
-            sets={sets}
-            pointDiff={pointDiff}
-            tft={tft}
-          />
+          <GroupTable key={group.id} group={group} sets={sets} pointDiff={pointDiff} tft={tft} />
         ))}
       </div>
     </section>

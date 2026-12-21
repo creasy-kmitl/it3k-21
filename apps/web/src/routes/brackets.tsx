@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
 import { MatchFiltersBar } from "@/components/public/match-filters";
-import { PublicShell } from "@/components/public/public-shell";
+import { SiteShell } from "@/components/site/site-shell";
 import { useApis } from "@/lib/api-context";
 import {
   type MatchFilters,
@@ -58,9 +58,9 @@ function RouteComponent() {
     [navigate],
   );
   return (
-    <PublicShell>
+    <SiteShell className="max-w-5xl">
       <BracketsView filters={filters} onChange={onChange} />
-    </PublicShell>
+    </SiteShell>
   );
 }
 

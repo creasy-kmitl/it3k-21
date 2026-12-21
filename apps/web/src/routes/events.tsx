@@ -33,7 +33,7 @@ export const Route = createFileRoute("/events")({
 function EventsPage() {
   const { session } = Route.useRouteContext();
   return (
-    <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+    <ParticipantShell userId={session.user.id}>
       <EventsView />
     </ParticipantShell>
   );

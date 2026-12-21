@@ -1,4 +1,81 @@
 @import "@it3k/ui/globals.css";
+/* The CI's display faces, used by the home page. Only the Latin files exist; Thai falls back to Plex. */
+@import "@fontsource-variable/alumni-sans/wght.css";
+@import "@fontsource/cinzel/latin-900.css";
+
+/* The "Villain" CI: blood red, forest green, ink and bone. */
+@theme {
+  --color-ci-red: #7c0504;
+  --color-ci-scarlet: #c00000;
+  --color-ci-green: #315635;
+  --color-ci-ink: #0b0b0b;
+  --color-ci-bone: #ececec;
+  --font-display: "Alumni Sans Variable", "IBM Plex Sans Thai", sans-serif;
+  --font-engraved: "Cinzel", serif;
+}
+
+/*
+ * The CI as the shared tokens, so every shadcn part (cards, inputs, dialogs)
+ * wears it. The root puts `dark ci` on <html> for every page but staff tools
+ * (lib/site-theme.ts); `.ci .dark` beats a nested `dark` from tokens.css.
+ */
+.ci,
+.ci .dark {
+  --background: #0b0b0b;
+  --foreground: #ececec;
+  --card: #141414;
+  --card-foreground: #ececec;
+  --popover: #141414;
+  --popover-foreground: #ececec;
+  --primary: #c00000;
+  --primary-foreground: #ececec;
+  --secondary: #1d1d1d;
+  --secondary-foreground: #ececec;
+  --muted: #1d1d1d;
+  --muted-foreground: #9c9c9c;
+  --accent: #242424;
+  --accent-foreground: #ececec;
+  --destructive: #f04438;
+  --success: #5fa067;
+  --success-foreground: #0b0b0b;
+  --border: rgb(236 236 236 / 10%);
+  --input: rgb(236 236 236 / 15%);
+  --ring: #c00000;
+}
+
+/* Styles for the CI pages only, on parts staff pages share (`ci:font-display`). */
+@custom-variant ci (&:is(.ci *));
+
+/* Thai display text falls back to Plex at 700; never fake a heavier weight. */
+@utility font-display {
+  font-family: var(--font-display);
+  font-synthesis-weight: none;
+}
+
+/* The posters' metal and blood lettering. */
+@utility text-silver {
+  background-image: linear-gradient(180deg, #f5f5f5 0%, #b3b3b3 55%, #6f6f6f 100%);
+  background-clip: text;
+  color: transparent;
+}
+@utility text-blood {
+  background-image: linear-gradient(180deg, #d10a08 0%, #7c0504 70%, #4b0302 100%);
+  background-clip: text;
+  color: transparent;
+}
+
+/* The posters' film grain, laid over a section with `relative`. */
+@utility ci-grain {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.08;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
 
 /* Reserve the scrollbar's space, so short and long pages are the same width. */
 html {
@@ -12,6 +89,28 @@ html {
 
 @theme {
   --animate-navigation-progress: navigation-progress 1.2s ease-in-out infinite;
+  /* A light crossing a live match's panel, like a broadcast's. */
+  --animate-sweep: sweep 4s ease-in-out infinite;
+  /* A reel that slides by half its width, so a list drawn twice loops without a seam. */
+  --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  @keyframes sweep {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(450%);
+    }
+  }
 
   @keyframes navigation-progress {
     from {
@@ -120,4 +219,9 @@ html {
       @apply mt-5 text-lg;
     }
   }
+}
+
+/* A page whose nav already carries the stage badge needs no floating one (components/stage-badge.tsx). */
+html:has([data-stage-badge="nav"]) [data-stage-badge="floating"] {
+  display: none;
 }

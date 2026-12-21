@@ -8,7 +8,7 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 
 import { HOUR, MORNING, publicMatch } from "@/components/public/test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
@@ -76,7 +76,7 @@ describe("matches page", () => {
     expect(screen.getByText("2")).toBeTruthy();
     expect(matches).toHaveBeenCalledWith({ sportId: "s-football" });
     expect(live).not.toHaveBeenCalled();
-    expect(screen.queryByText("กำลังแข่งตอนนี้")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /กำลังแข่ง/ })).toBeNull();
     expect(screen.getByText("โหมดจอทีวี").closest("a")?.getAttribute("href")).toBe("/live?tv=1");
     const links = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
     expect(links).toContain("/matches/m-1");
@@ -101,8 +101,7 @@ describe("matches page", () => {
       matches: async () => ({ items: [liveMatch, scheduledMatch] }),
     });
 
-    expect(await screen.findByText("กำลังแข่งตอนนี้")).toBeTruthy();
-    expect(screen.getByText("กำลังแข่ง 1 แมตช์")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "กำลังแข่ง 1 แมตช์" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: /25 ธันวาคม/ })).toBeTruthy();
     expect(screen.getByRole("heading", { name: /26 ธันวาคม/ })).toBeTruthy();
   });
@@ -117,7 +116,7 @@ describe("matches page", () => {
 
     expect(await screen.findByRole("heading", { name: /25 ธันวาคม/ })).toBeTruthy();
     expect(live).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("กำลังแข่งตอนนี้")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /กำลังแข่ง/ })).toBeNull();
   });
 
   test("hides live scores until finished when hideLiveScore is enabled", async () => {
@@ -141,10 +140,37 @@ describe("matches page", () => {
     }));
     await setup({ filters, live: async () => emptyBoard, matches });
 
-    expect(await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeTruthy();
-    expect(screen.getByText("สจล. พบ มจธ.")).toBeTruthy();
+    const notice = await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน");
+    const held = within(defined(notice.closest("a"), "the held-back card"));
+    expect(held.getByText("สจล.")).toBeTruthy();
+    expect(held.getByText("มจธ.")).toBeTruthy();
+    expect(held.queryByText("–")).toBeNull();
     expect(screen.getByText("4")).toBeTruthy();
     expect(screen.getByText("1")).toBeTruthy();
+  });
+
+  test("a match on now shows its running score and period; a paused one says so", async () => {
+    const running = publicMatch({
+      id: "m-live",
+      status: "live",
+      live: { period: 2, phase: "regular", decided: false, clock: null },
+      sides: publicMatch().sides.map((side, i) => ({ ...side, score: i === 0 ? 3 : 1 })),
+    });
+    await setup({
+      filters,
+      live: async () => emptyBoard,
+      matches: async () => ({
+        items: [running, { ...running, id: "m-paused", pausedAt: MORNING }],
+      }),
+    });
+
+    const card = defined((await screen.findByText("LIVE")).closest("a"), "the live card");
+    expect(card.getAttribute("href")).toBe("/matches/m-live");
+    expect(within(card).getByText("ครึ่งที่ 2")).toBeTruthy();
+    expect(within(card).getByText("3")).toBeTruthy();
+    expect(within(card).getByText("1")).toBeTruthy();
+    const paused = screen.getByText("หยุดชั่วคราว").closest("a");
+    expect(paused?.getAttribute("href")).toBe("/matches/m-paused");
   });
 
   test("says so when nothing matches", async () => {

@@ -8,6 +8,8 @@ import { staffRedirect } from "./staff/route";
 
 // Full-screen scorer for one match, held sideways by the court.
 export const Route = createFileRoute("/score/$matchId")({
+  // A staff tool: the plain theme, not the CI (lib/site-theme.ts).
+  staticData: { theme: "plain" },
   ssr: false,
   beforeLoad: async ({ context, location }) => {
     const session = await getSessionOrThrow();

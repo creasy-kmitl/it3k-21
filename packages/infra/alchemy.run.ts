@@ -349,6 +349,8 @@ export default Alchemy.Stack(
       },
       env: {
         VITE_WEB_URL: webWorker.url.as<string>(),
+        // Only prod's guide may be indexed; see src/lib/deploy-stage.ts.
+        VITE_DEPLOY_ENV: observabilityBindings.DEPLOY_ENV,
       },
       dev: {
         // 3002 is where a second `alchemy dev` lands; 3003 is the email preview.

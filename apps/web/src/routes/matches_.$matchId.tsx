@@ -11,12 +11,18 @@ import { MatchStatusBadge } from "@/components/competition/match-status-badge";
 import { ScoreDisplay } from "@/components/competition/score-display";
 import { ErrorState } from "@/components/error-state";
 import { MarkdownView } from "@/components/markdown-view";
-import { MatchCard } from "@/components/public/match-card";
-import { periodLabel, placeLabel, roundLabel, scoreSides } from "@/components/public/match-format";
+import {
+  periodLabel,
+  placeLabel,
+  roundLabel,
+  scoreHidden,
+  scoreSides,
+} from "@/components/public/match-format";
 import { MatchTimeline } from "@/components/public/match-timeline";
-import { PublicShell } from "@/components/public/public-shell";
 import { SideNames } from "@/components/public/side-names";
 import { TeamRoster } from "@/components/public/team-roster";
+import { TicketMatch } from "@/components/site/arena-match";
+import { SiteShell } from "@/components/site/site-shell";
 import { useApis } from "@/lib/api-context";
 import { getSessionOrThrow } from "@/lib/auth-client";
 import { formatBangkok } from "@/lib/bangkok-time";
@@ -34,9 +40,9 @@ export const Route = createFileRoute("/matches_/$matchId")({
 function RouteComponent() {
   const { matchId } = Route.useParams();
   return (
-    <PublicShell>
+    <SiteShell className="max-w-5xl">
       <MatchView matchId={matchId} />
-    </PublicShell>
+    </SiteShell>
   );
 }
 
@@ -48,8 +54,7 @@ export function MatchView({ matchId }: { matchId: string }) {
   const cached = queryClient.getQueryData<MatchPage>(queryKey);
   const { connected } = useLiveSocket({
     target: { room: "match", matchId },
-    enabled:
-      cached !== undefined && cached.status !== "finished" && cached.status !== "cancelled",
+    enabled: cached !== undefined && cached.status !== "finished" && cached.status !== "cancelled",
     onMessage: (message) => {
       if (message.type !== "match" || message.matchId !== matchId) return;
       if (message.match) {
@@ -143,7 +148,7 @@ export function MatchView({ matchId }: { matchId: string }) {
 
 export function MatchDetail({ match }: { match: MatchPage }) {
   const place = placeLabel(match);
-  const hidden = match.hideLiveScore && match.status !== "finished";
+  const hidden = scoreHidden(match);
   const period = !hidden && match.status === "live" ? periodLabel(match) : null;
   const cover = match.coverImageUrl ?? match.images.find((image) => image.isCover)?.url ?? null;
   const hasRoster = match.sides.some(
@@ -235,9 +240,9 @@ export function MatchDetail({ match }: { match: MatchPage }) {
       {match.subMatches.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="font-semibold">แมตช์ย่อย</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {match.subMatches.map((sub) => (
-              <MatchCard key={sub.id} match={sub} />
+              <TicketMatch key={sub.id} match={sub} />
             ))}
           </div>
         </section>
@@ -267,7 +272,7 @@ export function MatchDetail({ match }: { match: MatchPage }) {
           {match.sides.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">ยังไม่มีรายชื่อ</p>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {match.sides.map((side) => (
                 <TeamRoster key={side.id} side={side} />
               ))}

@@ -7,9 +7,13 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { ConnectionStatus } from "../components/connection-status";
 import { NavigationProgress } from "../components/navigation-progress";
 import NotFound from "../components/not-found";
+import { PolicyNotice } from "../components/site/policy-notice";
+import { StageBadge } from "../components/stage-badge";
 import { ViewModeBanner } from "../components/view-mode-banner";
 import { getOrigin } from "../functions/get-origin";
+import { robotsMeta } from "../lib/deploy-stage";
 import { type PageOg, loadPageOg } from "../lib/og";
+import { useCiTheme } from "../lib/site-theme";
 
 import appCss from "../index.css?url";
 
@@ -101,6 +105,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
           og: loaderData?.og ?? null,
         }),
         { name: "theme-color", content: "#c10007" },
+        ...robotsMeta(),
       ],
       links: [
         {
@@ -121,21 +126,25 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootDocument() {
+  // On <html>, so dialogs and menus, which open outside the page, wear it too.
+  const ci = useCiTheme();
   return (
-    <html lang="th">
+    <html lang="th" className={ci ? "dark ci" : undefined}>
       <head>
         <HeadContent />
       </head>
       <body>
+        <StageBadge placement="floating" />
         <NavigationProgress />
         {/* min-h, not h: pages taller than the screen must grow the layout, not overflow it. */}
         <div className="flex min-h-svh text-foreground bg-background">
           {/*<Header />*/}
           <Outlet />
         </div>
-        <Toaster richColors />
+        <Toaster richColors theme={ci ? "dark" : "light"} />
         <ConnectionStatus />
         <ViewModeBanner />
+        {ci && <PolicyNotice />}
         <TanStackRouterDevtools position="bottom-left" />
         <Scripts />
       </body>

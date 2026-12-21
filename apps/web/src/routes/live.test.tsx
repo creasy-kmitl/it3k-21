@@ -105,7 +105,9 @@ describe("live page", () => {
 
     await setup({ now: Date.now(), live: [hiddenLive], upcoming: [], recent: [] }, false);
     expect(await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeTruthy();
-    expect(screen.getByText("สจล. พบ มจธ.")).toBeTruthy();
+    expect(screen.getByText("สจล.")).toBeTruthy();
+    expect(screen.getByText("มจธ.")).toBeTruthy();
+    expect(screen.getByText("VS")).toBeTruthy();
     cleanup();
 
     await setup({ now: Date.now(), live: [hiddenLive], upcoming: [], recent: [] }, true);

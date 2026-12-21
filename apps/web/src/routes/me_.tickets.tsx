@@ -51,7 +51,7 @@ export const Route = createFileRoute("/me_/tickets")({
 function TicketsPage() {
   const { session } = Route.useRouteContext();
   return (
-    <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+    <ParticipantShell userId={session.user.id}>
       <TicketsView />
     </ParticipantShell>
   );
@@ -131,7 +131,9 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
       </div>
       <CardHeader>
         {ticket.ticketType && (
-          <p className="text-xs font-semibold tracking-wide text-primary">{ticket.ticketType.name}</p>
+          <p className="text-xs font-semibold tracking-wide text-primary">
+            {ticket.ticketType.name}
+          </p>
         )}
         <CardTitle>{ticket.event.name}</CardTitle>
         <CardDescription className="flex flex-col gap-1">
