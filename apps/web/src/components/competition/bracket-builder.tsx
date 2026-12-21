@@ -202,6 +202,7 @@ export function BracketBuilder({
           <MatchSelect
             id="bracket-group"
             label="สายรอบแบ่งกลุ่ม"
+            icon={<Layers aria-hidden className="text-muted-foreground" />}
             placeholder={groups.length === 0 ? "ยังไม่มีสายในประเภทนี้" : "เลือกสาย"}
             disabled={divisionId === null}
             loading={needsSetup && setup.isPending}

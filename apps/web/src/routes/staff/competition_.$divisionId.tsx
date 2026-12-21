@@ -479,6 +479,7 @@ function SettingsForm({
           <CheckboxField
             id="checkin-walkin"
             label="อนุญาต walk-in หน้าสนาม"
+            icon={UserPlus}
             hint="ให้นักกีฬาจากสถาบันที่แข่งในแมตช์นี้เช็คอินหน้าสนามได้โดยไม่ต้องมีชื่อในทีมล่วงหน้า"
             checked={form.allowWalkin}
             onChange={(checked) => set("allowWalkin", checked)}

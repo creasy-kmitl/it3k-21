@@ -357,7 +357,7 @@ function GroupDialog({
                     checked={checked}
                     onCheckedChange={(next) => toggleTeam(team.id, next === true)}
                   />
-                  <FormLabel htmlFor={`group-team-${team.id}`} className="font-normal">
+                  <FormLabel htmlFor={`group-team-${team.id}`} icon={Users} className="font-normal">
                     {team.name}
                   </FormLabel>
                 </Field>
@@ -516,6 +516,7 @@ function PlacementsSection({
             <div className="flex-1">
               <MatchSelect
                 label={PLACE_LABELS[row.place] ?? `อันดับ ${row.place}`}
+                icon={<Medal aria-hidden className="text-muted-foreground" />}
                 items={teamItems.filter(
                   (item) => item.value === null || !takenByOther(index, item.value),
                 )}

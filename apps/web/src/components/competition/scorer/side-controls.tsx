@@ -168,6 +168,7 @@ export function SideControls({
             disabled={closed}
             onClick={() => onSend({ type: "game", participantId: side.id })}
           >
+            <Trophy data-icon="inline-start" aria-hidden />
             ชนะ{scoring.setLabel}นี้ (ปรับแพ้)
           </Button>
         )}
