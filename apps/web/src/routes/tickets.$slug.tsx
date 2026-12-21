@@ -31,7 +31,7 @@ function TicketPage() {
   const { session } = Route.useRouteContext();
   const { slug } = Route.useParams();
   return (
-    <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+    <ParticipantShell userId={session.user.id}>
       <TicketView eventRef={slug} />
     </ParticipantShell>
   );
@@ -94,7 +94,11 @@ export function TicketView({ eventRef }: { eventRef: string }) {
             <li key={ticket.id}>
               <TicketStub
                 ticket={ticket}
-                number={held.data.tickets.length > 1 ? { index: index + 1, total: held.data.tickets.length } : null}
+                number={
+                  held.data.tickets.length > 1
+                    ? { index: index + 1, total: held.data.tickets.length }
+                    : null
+                }
               />
             </li>
           ))}

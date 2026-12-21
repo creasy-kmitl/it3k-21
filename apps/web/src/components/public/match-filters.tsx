@@ -2,7 +2,16 @@ import { MATCH_STATUSES, MATCH_STATUS_LABELS } from "@it3k/db/competition-rules"
 import { Button } from "@it3k/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@it3k/ui/components/input-group";
 import type { SportIcon } from "@it3k/db/sport-rules";
-import { CalendarDays, CircleDot, Layers, MapPin, Search, Trophy, X } from "lucide-react";
+import {
+  CalendarDays,
+  CircleDot,
+  Layers,
+  type LucideIcon,
+  MapPin,
+  Search,
+  Trophy,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { MATCH_STATUS_DOT } from "@/components/competition/match-status-badge";
@@ -14,6 +23,18 @@ import type { FilterOptions, MatchFilters } from "@/lib/public-competition";
 const ALL = "all";
 
 type Option = IconSelectItem<string> & { value: string };
+
+/** A sport-mark-sized red tile, for the "every sport" and "every division" choices beside the sports' own marks. */
+function AllMark({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span
+      aria-hidden
+      className="grid size-5 shrink-0 place-items-center rounded-md bg-ci-red/30 text-ci-scarlet"
+    >
+      <Icon className="size-3.5" />
+    </span>
+  );
+}
 
 function FilterSelect({
   label,
@@ -121,7 +142,7 @@ export function MatchFiltersBar({
         <FilterSelect
           label="กีฬา"
           allLabel="ทุกกีฬา"
-          icon={<Trophy aria-hidden className="text-muted-foreground" />}
+          icon={<AllMark icon={Trophy} />}
           {...choices}
           options={sports.map((s) => ({
             value: s.id,
@@ -134,7 +155,7 @@ export function MatchFiltersBar({
         <FilterSelect
           label="ประเภท"
           allLabel="ทุกประเภท"
-          icon={<Layers aria-hidden className="text-muted-foreground" />}
+          icon={<AllMark icon={Layers} />}
           {...choices}
           options={divisions}
           value={value.divisionId}

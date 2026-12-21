@@ -1,183 +1,104 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  Outlet,
-  RouterProvider,
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-} from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 
-import { defined } from "@/test/query";
+import { ApiProvider } from "@/lib/api-context";
+import type { FilterOptions, PublicCompetitionApi } from "@/lib/public-competition";
+import { fakeApis, loudFake } from "@/test/query";
+import { renderAtRoot } from "@/test/router";
 
-import { homeActions, Route } from "./index";
+// jsdom has no WebGL, so the campus map is a placeholder.
+mock.module("@/components/site/campus-map-view", () => ({
+  CampusMapView: ({ label }: { label: string }) => <p>แผนที่ {label}</p>,
+}));
 
-const HomeComponent = defined(Route.options.component, "route component");
+const { Route, matchDaysLabel } = await import("./index");
 
 afterEach(cleanup);
 
-type SessionState = "pending" | null | { user: { role: string } };
-
-async function renderHome(session: SessionState) {
-  const client = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        enabled: false,
-        staleTime: Number.POSITIVE_INFINITY,
-      },
-    },
+async function renderHome(options: FilterOptions) {
+  const query = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  if (session !== "pending") {
-    client.setQueryData(["session", "viewed"], session);
-  }
-  const root = createRootRoute({ component: Outlet });
-  const router = createRouter({
-    routeTree: root.addChildren([
-      createRoute({
-        getParentRoute: () => root,
-        path: "/",
-        component: () => (
-          <QueryClientProvider client={client}>
-            <HomeComponent />
-          </QueryClientProvider>
-        ),
-      }),
-      createRoute({
-        getParentRoute: () => root,
-        path: "/matches",
-        component: () => <p>matches page</p>,
-      }),
-      createRoute({
-        getParentRoute: () => root,
-        path: "/standings",
-        component: () => <p>standings page</p>,
-      }),
-      createRoute({ getParentRoute: () => root, path: "/login", component: () => <p>login</p> }),
-      createRoute({ getParentRoute: () => root, path: "/signup", component: () => <p>signup</p> }),
-      createRoute({ getParentRoute: () => root, path: "/events", component: () => <p>events</p> }),
-      createRoute({ getParentRoute: () => root, path: "/sports", component: () => <p>sports</p> }),
-      createRoute({ getParentRoute: () => root, path: "/me", component: () => <p>me</p> }),
-      createRoute({
-        getParentRoute: () => root,
-        path: "/staff/dashboard",
-        component: () => <p>staff</p>,
-      }),
-    ]),
-    history: createMemoryHistory({ initialEntries: ["/"] }),
+  query.setQueryData(["session", "viewed"], null);
+  const publicCompetition = loudFake<PublicCompetitionApi>("publicCompetition", {
+    filters: async () => options,
   });
-  await act(() => router.load());
-  const view = render(<RouterProvider router={router} />);
-  return { ...view, router };
+  const Page = Route.options.component as () => React.JSX.Element;
+  return renderAtRoot(() => (
+    <QueryClientProvider client={query}>
+      <ApiProvider value={fakeApis({ publicCompetition })}>
+        <Page />
+      </ApiProvider>
+    </QueryClientProvider>
+  ));
 }
 
-const labels = (role: string | null, signedIn = true) =>
-  homeActions(role, signedIn).map(({ label, to }) => `${label} ${to}`);
-
-describe("homeActions", () => {
-  test("someone signed out is asked to sign in", () => {
-    expect(labels(null, false)).toEqual(["เข้าสู่ระบบ /login"]);
+describe("home page details", () => {
+  test("tells when, where and what from the published schedule", async () => {
+    await renderHome({
+      sports: [
+        {
+          id: "s-1",
+          name: "ฟุตบอล",
+          icon: "football",
+          divisions: [
+            { id: "d-1", name: "ชาย" },
+            { id: "d-2", name: "หญิง" },
+          ],
+        },
+        {
+          id: "s-2",
+          name: "บาสเกตบอล",
+          icon: "basketball",
+          divisions: [{ id: "d-3", name: "ผสม" }],
+        },
+      ],
+      venues: [{ id: "v-1", name: "สนามกีฬากลาง" }],
+      days: ["2027-02-13", "2027-02-14"],
+    });
+    expect(await screen.findByText("2 วัน")).toBeTruthy();
+    expect(screen.getByText("1 สนาม")).toBeTruthy();
+    expect(screen.getByText("สนามกีฬากลาง")).toBeTruthy();
+    expect(screen.getByText("2 ชนิดกีฬา")).toBeTruthy();
+    expect(screen.getByText("3 ประเภทการแข่งขัน")).toBeTruthy();
+    // The reel repeats the list for its loop; only the first copy is read out.
+    const reel = screen.getByRole("list", { name: "ชนิดกีฬา" });
+    expect(within(reel).getByRole("heading", { name: "ฟุตบอล" })).toBeTruthy();
+    expect(within(reel).getByText("ชาย · หญิง")).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: "ฟุตบอล" })).toHaveLength(1);
   });
 
-  test("a guest registers", () => {
-    expect(labels("guest")).toEqual(["ลงทะเบียนเข้าร่วม /signup"]);
-    expect(labels(null)).toEqual(["ลงทะเบียนเข้าร่วม /signup"]);
-  });
-
-  test("a participant finds events or signs up as an athlete", () => {
-    expect(labels("participant")).toEqual(["ค้นหากิจกรรม /events", "สมัครนักกีฬา /sports"]);
-  });
-
-  test("an athlete goes to their profile", () => {
-    expect(labels("athlete")).toEqual(["โปรไฟล์ /me"]);
-  });
-
-  test("staff and admins go to the staff system, whatever else they hold", () => {
-    for (const role of ["staff", "admin", "staff,athlete", "participant,staff"])
-      expect(labels(role)).toEqual(["ระบบทีมงาน /staff/dashboard"]);
+  test("says the schedule is coming before any match is published", async () => {
+    await renderHome({ sports: [], venues: [], days: [] });
+    expect(await screen.findByText(/โปรแกรมการแข่งขันจะประกาศเร็ว ๆ นี้/)).toBeTruthy();
+    expect(screen.queryByText(/ชนิดกีฬา$/)).toBeNull();
   });
 });
 
-describe("HomeComponent", () => {
-  test("renders public competition links immediately while session is loading", async () => {
-    await renderHome("pending");
+describe("home page campus map", () => {
+  test("pins the host campus, links directions and says the activity map is coming", async () => {
+    await renderHome({ sports: [], venues: [], days: [] });
+    expect(await screen.findByText("แผนที่ สจล.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "ทางไป สจล." })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /นำทางด้วย Google Maps/ }).getAttribute("href")).toBe(
+      "https://www.google.com/maps/dir/?api=1&destination=13.7299,100.7782",
+    );
+    const activities = screen.getByRole("button", { name: /ดูสถานที่แต่ละกิจกรรม/ });
+    expect(activities.hasAttribute("disabled")).toBe(true);
+  });
+});
 
-    expect(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }).getAttribute("href")).toBe(
-      "/matches",
+describe("matchDaysLabel", () => {
+  test("one day reads as that date, several as a range", () => {
+    const one = matchDaysLabel(["2027-02-13"]);
+    expect(one).toContain("13");
+    expect(matchDaysLabel(["2027-02-13", "2027-02-14"])).toBe(
+      `${one} – ${matchDaysLabel(["2027-02-14"])}`,
     );
-    expect(screen.getByRole("link", { name: "ตารางคะแนนรวม" }).getAttribute("href")).toBe(
-      "/standings",
-    );
-    expect(screen.getByRole("status")).toBeTruthy();
   });
 
-  test("renders public competition links alongside account actions for every visitor state", async () => {
-    const cases: {
-      name: string;
-      session: Exclude<SessionState, "pending">;
-      accountLinks: [string, string][];
-    }[] = [
-      {
-        name: "signed out",
-        session: null,
-        accountLinks: [["เข้าสู่ระบบ", "/login"]],
-      },
-      {
-        name: "guest",
-        session: { user: { role: "guest" } },
-        accountLinks: [["ลงทะเบียนเข้าร่วม", "/signup"]],
-      },
-      {
-        name: "participant",
-        session: { user: { role: "participant" } },
-        accountLinks: [
-          ["ค้นหากิจกรรม", "/events"],
-          ["สมัครนักกีฬา", "/sports"],
-        ],
-      },
-      {
-        name: "athlete",
-        session: { user: { role: "athlete" } },
-        accountLinks: [["โปรไฟล์", "/me"]],
-      },
-      {
-        name: "staff",
-        session: { user: { role: "staff" } },
-        accountLinks: [["ระบบทีมงาน", "/staff/dashboard"]],
-      },
-    ];
-
-    for (const entry of cases) {
-      await renderHome(entry.session);
-
-      expect(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }).getAttribute("href")).toBe(
-        "/matches",
-      );
-      expect(screen.getByRole("link", { name: "ตารางคะแนนรวม" }).getAttribute("href")).toBe(
-        "/standings",
-      );
-
-      for (const [label, href] of entry.accountLinks) {
-        expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
-      }
-
-      cleanup();
-    }
-  });
-
-  test("navigates to /matches and /standings when clicking the public competition links", async () => {
-    const matchesView = await renderHome(null);
-    fireEvent.click(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }));
-    expect(await screen.findByText("matches page")).toBeTruthy();
-    expect(matchesView.router.state.location.pathname).toBe("/matches");
-
-    cleanup();
-
-    const standingsView = await renderHome(null);
-    fireEvent.click(screen.getByRole("link", { name: "ตารางคะแนนรวม" }));
-    expect(await screen.findByText("standings page")).toBeTruthy();
-    expect(standingsView.router.state.location.pathname).toBe("/standings");
+  test("no days, no label", () => {
+    expect(matchDaysLabel([])).toBeNull();
   });
 });

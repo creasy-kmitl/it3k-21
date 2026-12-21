@@ -1,5 +1,4 @@
 import { MATCH_STATUSES } from "@it3k/db/competition-rules";
-import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
@@ -11,19 +10,20 @@ import { BusyRegion } from "@/components/busy-region";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
-import { MatchCard } from "@/components/public/match-card";
 import { MatchFiltersBar } from "@/components/public/match-filters";
 import { groupByDay } from "@/components/public/match-format";
-import { PublicShell } from "@/components/public/public-shell";
+import { TicketMatch } from "@/components/site/arena-match";
+import { LiveMatches } from "@/components/site/scoreboard";
+import { ciButton } from "@/components/site/site-header";
+import { SiteShell } from "@/components/site/site-shell";
 import { useApis } from "@/lib/api-context";
 import {
   type MatchFilters,
   type PublicMatch,
   PUBLIC_COMPETITION_KEY,
 } from "@/lib/public-competition";
+import { useLiveBoard } from "@/lib/public-competition-queries";
 import { isRefreshing } from "@/lib/query-state";
-
-import { useLiveBoard } from "./live";
 
 const id = z.string().trim().min(1).max(100).optional().catch(undefined);
 
@@ -89,9 +89,9 @@ function RouteComponent() {
     [navigate],
   );
   return (
-    <PublicShell>
+    <SiteShell className="max-w-5xl">
       <MatchesView filters={filters} onChange={onChange} />
-    </PublicShell>
+    </SiteShell>
   );
 }
 
@@ -133,18 +133,17 @@ export function MatchesView({
           title="แมตช์และผลสด"
           description="ผลสด โปรแกรม และผลการแข่งขัน"
         />
-        <Button
-          variant="outline"
-          size="sm"
-          render={<Link to="/live" search={{ tv: 1 }} />}
-          nativeButton={false}
-        >
+        <Link to="/live" search={{ tv: 1 }} className={ciButton.quiet}>
           <Tv data-icon="inline-start" aria-hidden />
           โหมดจอทีวี
-        </Button>
+        </Link>
       </div>
 
-      {liveMatches.length > 0 && <LiveNowSection matches={liveMatches} />}
+      {liveMatches.length > 0 && (
+        <div aria-live="polite">
+          <LiveMatches title={`กำลังแข่ง ${liveMatches.length} แมตช์`} matches={liveMatches} />
+        </div>
+      )}
 
       <MatchFiltersBar
         options={options.data}
@@ -179,26 +178,6 @@ export function MatchesView({
   );
 }
 
-function LiveNowSection({ matches }: { matches: PublicMatch[] }) {
-  return (
-    <section aria-labelledby="live-now" aria-live="polite" className="flex flex-col gap-3">
-      <h2 id="live-now" className="flex items-center gap-2 text-sm font-semibold">
-        <span
-          className="size-2 animate-pulse rounded-full bg-destructive motion-reduce:animate-none"
-          aria-hidden
-        />
-        <span>กำลังแข่งตอนนี้</span>
-        <span className="font-normal text-muted-foreground">กำลังแข่ง {matches.length} แมตช์</span>
-      </h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {matches.map((match) => (
-          <MatchCard key={match.id} match={match} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function DayMatches({ items }: { items: PublicMatch[] }) {
   return (
     <div className="flex flex-col gap-6">
@@ -206,16 +185,18 @@ function DayMatches({ items }: { items: PublicMatch[] }) {
         <section key={day.key} aria-labelledby={`day-${day.key}`} className="flex flex-col gap-3">
           <h2
             id={`day-${day.key}`}
-            className="sticky top-14 z-10 -mx-4 bg-background/95 px-4 py-1 text-sm font-semibold text-muted-foreground backdrop-blur"
+            className="sticky top-16 z-10 -mx-4 flex items-baseline gap-3 border-b border-ci-bone/10 bg-ci-ink/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6"
           >
-            {day.label}
-            <span className="ml-2 font-normal">{day.items.length} แมตช์</span>
+            <span className="font-display text-xl font-bold sm:text-2xl">{day.label}</span>
+            <span className="text-sm text-ci-bone/50">{day.items.length} แมตช์</span>
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {day.items.map((match) => (
-              <MatchCard key={match.id} match={match} />
+              <li key={match.id}>
+                <TicketMatch match={match} />
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       ))}
     </div>

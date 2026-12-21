@@ -13,6 +13,7 @@ import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { SessionBoundary } from "@/components/session-boundary";
+import { StageBadge } from "@/components/stage-badge";
 import { NotificationBell } from "@/components/calendar/notification-bell";
 import { getSessionOrThrow } from "@/lib/auth-client";
 import { clearCacheOnUserChange } from "@/lib/query-cache";
@@ -55,6 +56,8 @@ export function staffRedirect(user: { role?: string | null } | undefined, href: 
 }
 
 export const Route = createFileRoute("/staff")({
+  // A staff tool: the plain theme, not the CI (lib/site-theme.ts).
+  staticData: { theme: "plain" },
   ssr: false,
   component: AuthLayout,
   beforeLoad: async ({ context, location }) => {
@@ -100,6 +103,7 @@ function AuthLayout() {
                     </BreadcrumbList>
                   </Breadcrumb>
                 )}
+                <StageBadge placement="nav" />
                 <NotificationBell />
               </div>
             </header>

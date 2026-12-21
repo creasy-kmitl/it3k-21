@@ -20,6 +20,11 @@ export function roundLabel(
     .join(" · ");
 }
 
+/** Whether the organisers hold this match's score back until the final whistle. */
+export function scoreHidden(match: Pick<PublicMatch, "hideLiveScore" | "status">) {
+  return match.hideLiveScore && match.status !== "finished";
+}
+
 /** "สจล. พบ มจธ.", or the sides in order for races. */
 export function sidesLabel(sides: readonly Pick<PublicSide, "name">[]) {
   const names = sides.map((side) => side.name || "รอผล");

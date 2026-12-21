@@ -105,7 +105,7 @@ function RouteComponent() {
     void navigate({ search: {}, replace: true });
   }, [error, navigate]);
   return (
-    <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+    <ParticipantShell userId={session.user.id}>
       <DiscordInviteDialog open={discord === "linked"} onClose={closeInvite} />
       <SportsRegistrationPage userId={session.user.id} />
     </ParticipantShell>

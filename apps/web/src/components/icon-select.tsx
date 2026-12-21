@@ -51,6 +51,9 @@ type Group<T extends string> = {
   items: IconSelectItem<T>[];
 };
 
+/** The list is at least as wide as its trigger and grows to fit its longest choice. */
+const POPUP_WIDTH = "w-max min-w-(--anchor-width) max-w-(--available-width)";
+
 /** More choices than this get a search box. */
 export const SEARCH_THRESHOLD = 7;
 
@@ -199,7 +202,7 @@ export function IconSelect<T extends string>({
         >
           <ComboboxValue>{(item: IconSelectItem<T> | null) => trigger(item)}</ComboboxValue>
         </ComboboxSelectTrigger>
-        <ComboboxContent className="min-w-(--anchor-width)">
+        <ComboboxContent className={POPUP_WIDTH}>
           <ComboboxInput
             aria-label={`ค้นหา${label}`}
             placeholder={searchPlaceholder}
@@ -260,7 +263,7 @@ export function IconSelect<T extends string>({
           {(current: T | null) => trigger(items.find((entry) => entry.value === current) ?? null)}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className={POPUP_WIDTH}>
         {groups.map((group) => (
           <SelectGroup key={group.value}>
             {group.value && (

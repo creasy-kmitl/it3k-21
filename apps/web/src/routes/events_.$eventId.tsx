@@ -55,7 +55,7 @@ function EventPage() {
   const { session } = Route.useRouteContext();
   const { eventId } = Route.useParams();
   return (
-    <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+    <ParticipantShell userId={session.user.id}>
       <EventView eventId={eventId} />
     </ParticipantShell>
   );
@@ -275,9 +275,7 @@ function TicketAction({ item }: { item: EventDetail }) {
           </Button>
         )
       ) : types.length === 0 ? (
-        held.length === 0 && (
-          <p className="text-sm text-muted-foreground">ยังไม่มีตั๋วที่เปิดให้คุณรับ</p>
-        )
+        held.length === 0 && <p className="text-sm text-muted-foreground">ยังไม่มีตั๋วที่เปิดให้คุณรับ</p>
       ) : (
         <>
           {item.capacity !== null && types.length > 1 && (

@@ -1,13 +1,14 @@
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Medal, Table2 } from "lucide-react";
+import { Medal, Table2, Trophy } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
 import { DivisionResults, MedalTable } from "@/components/public/medal-table";
-import { PublicShell } from "@/components/public/public-shell";
+import { BlockTitle } from "@/components/site/scoreboard";
+import { SiteShell } from "@/components/site/site-shell";
 import { DivisionStandings } from "@/components/public/standings-table";
 import { useApis } from "@/lib/api-context";
 import { PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
@@ -20,9 +21,9 @@ export const Route = createFileRoute("/standings")({
 
 function RouteComponent() {
   return (
-    <PublicShell>
+    <SiteShell className="max-w-5xl">
       <StandingsView />
-    </PublicShell>
+    </SiteShell>
   );
 }
 
@@ -52,10 +53,10 @@ export function StandingsView() {
     <>
       <PageHeader icon={Medal} title="ตารางคะแนน" description="ตารางเหรียญรวมและตารางคะแนนในสาย" />
 
-      <section aria-labelledby="medal-table" className="flex flex-col gap-3">
-        <h2 id="medal-table" className="text-lg font-semibold">
+      <section aria-labelledby="medal-table" className="flex flex-col gap-4">
+        <BlockTitle as="h2" id="medal-table" icon={Trophy}>
           ตารางเหรียญ
-        </h2>
+        </BlockTitle>
         {medals.isPending ? (
           loading
         ) : medals.isError && !medals.data ? (
@@ -72,7 +73,7 @@ export function StandingsView() {
 
       {medals.data && <DivisionResults divisions={medals.data.divisions} />}
 
-      <section aria-labelledby="group-tables" className="flex flex-col gap-6">
+      <section aria-labelledby="group-tables" className="flex flex-col gap-10">
         <h2 id="group-tables" className="sr-only">
           ตารางคะแนนในสาย
         </h2>

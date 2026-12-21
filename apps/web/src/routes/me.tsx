@@ -90,13 +90,13 @@ function MePage() {
   });
   if (me.isPending)
     return (
-      <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+      <ParticipantShell userId={session.user.id}>
         <Skeleton className="h-96 w-full" />
       </ParticipantShell>
     );
   if (me.isError)
     return (
-      <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+      <ParticipantShell userId={session.user.id}>
         <ErrorState error={me.error} onRetry={me.refetch} title="โหลดโปรไฟล์ไม่สำเร็จ" />
       </ParticipantShell>
     );
@@ -136,7 +136,7 @@ function MePage() {
       ]
     : [];
   return (
-    <ParticipantShell userId={session.user.id} role={account.role}>
+    <ParticipantShell userId={session.user.id}>
       <DiscordInviteDialog open={discord === "linked"} onClose={closeInvite} />
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

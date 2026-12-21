@@ -25,6 +25,8 @@ import { clearCacheOnUserChange } from "@/lib/query-cache";
 import { staffRedirect } from "./staff/route";
 
 export const Route = createFileRoute("/kiosk/matches/$matchId")({
+  // A staff tool: the plain theme, not the CI (lib/site-theme.ts).
+  staticData: { theme: "plain" },
   ssr: false,
   beforeLoad: async ({ context, location }) => {
     const session = await getSessionOrThrow();

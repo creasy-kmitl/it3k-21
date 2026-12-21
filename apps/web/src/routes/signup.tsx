@@ -28,7 +28,7 @@ function SignupPage() {
   const navigate = useNavigate();
   const client = useQueryClient();
   return (
-    <ParticipantShell userId={session.user.id} role={session.user.role ?? "guest"}>
+    <ParticipantShell userId={session.user.id}>
       <SignupEditor
         userId={session.user.id}
         onComplete={async () => {

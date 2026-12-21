@@ -106,7 +106,7 @@ export function LiveTv({ board }: { board: LiveBoard }) {
   const shown = pages[page] ?? [];
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col gap-6 overflow-hidden bg-neutral-950 p-6 text-white lg:p-10">
+    <div className="fixed inset-0 z-50 flex flex-col gap-6 overflow-hidden bg-ci-ink p-6 text-white lg:p-10">
       <header className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="text-3xl font-bold tracking-tight text-red-500 lg:text-4xl">
