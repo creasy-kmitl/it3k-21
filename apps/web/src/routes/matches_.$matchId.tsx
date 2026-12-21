@@ -1,10 +1,11 @@
+import { isMember } from "@it3k/auth/permissions";
 import { MATCH_OUTCOME_LABELS } from "@it3k/db/competition-rules";
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@it3k/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Clock, MapPin, Whistle } from "lucide-react";
+import { ArrowLeft, Clock, MapPin, Pencil, Whistle } from "lucide-react";
 
 import { MatchStatusBadge } from "@/components/competition/match-status-badge";
 import { ScoreDisplay } from "@/components/competition/score-display";
@@ -22,9 +23,11 @@ import { MatchTimeline } from "@/components/public/match-timeline";
 import { PublicShell } from "@/components/public/public-shell";
 import { TeamRoster } from "@/components/public/team-roster";
 import { useApis } from "@/lib/api-context";
+import { getSessionOrThrow } from "@/lib/auth-client";
 import { formatBangkok } from "@/lib/bangkok-time";
 import { ApiError } from "@/lib/leadership";
 import { type MatchPage, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
+import { useMe } from "@/lib/users";
 
 // Public, read signed out.
 export const Route = createFileRoute("/matches_/$matchId")({
@@ -43,12 +46,21 @@ function RouteComponent() {
 
 /** A live match polls every 5 s; others refresh now and then in case they start. */
 export function MatchView({ matchId }: { matchId: string }) {
-  const { publicCompetition: api } = useApis();
+  const { publicCompetition: api, users } = useApis();
   const query = useQuery({
     queryKey: [...PUBLIC_COMPETITION_KEY, "match", matchId],
     queryFn: () => api.match(matchId),
     refetchInterval: (q) => (q.state.data?.status === "live" ? 5_000 : 60_000),
   });
+  const session = useQuery({
+    queryKey: ["session", "viewed"],
+    queryFn: async () => (await getSessionOrThrow()).data ?? null,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const member = isMember(session.data?.user.role);
+  const { data: me } = useMe(users, { enabled: member });
+  const canManage = member && (me?.sportAccess.permissions.includes("matches.manage") ?? false);
 
   const back = (
     <Button
@@ -61,6 +73,23 @@ export function MatchView({ matchId }: { matchId: string }) {
       <ArrowLeft data-icon="inline-start" aria-hidden />
       โปรแกรมและผล
     </Button>
+  );
+
+  const toolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {back}
+      {canManage && (
+        <Button
+          variant="outline"
+          size="sm"
+          render={<Link to="/staff/matches/$matchId" params={{ matchId }} />}
+          nativeButton={false}
+        >
+          <Pencil data-icon="inline-start" aria-hidden />
+          จัดการแมตช์
+        </Button>
+      )}
+    </div>
   );
 
   if (query.isPending) {
@@ -90,7 +119,7 @@ export function MatchView({ matchId }: { matchId: string }) {
   }
   return (
     <div className="flex flex-col gap-5">
-      {back}
+      {toolbar}
       <MatchDetail match={query.data} />
     </div>
   );

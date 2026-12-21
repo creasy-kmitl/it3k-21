@@ -45,7 +45,11 @@ async function renderHome(session: SessionState) {
           </QueryClientProvider>
         ),
       }),
-      createRoute({ getParentRoute: () => root, path: "/live", component: () => <p>live page</p> }),
+      createRoute({
+        getParentRoute: () => root,
+        path: "/matches",
+        component: () => <p>matches page</p>,
+      }),
       createRoute({
         getParentRoute: () => root,
         path: "/standings",
@@ -100,7 +104,9 @@ describe("HomeComponent", () => {
   test("renders public competition links immediately while session is loading", async () => {
     await renderHome("pending");
 
-    expect(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }).getAttribute("href")).toBe("/live");
+    expect(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }).getAttribute("href")).toBe(
+      "/matches",
+    );
     expect(screen.getByRole("link", { name: "ตารางคะแนนรวม" }).getAttribute("href")).toBe(
       "/standings",
     );
@@ -146,7 +152,9 @@ describe("HomeComponent", () => {
     for (const entry of cases) {
       await renderHome(entry.session);
 
-      expect(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }).getAttribute("href")).toBe("/live");
+      expect(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }).getAttribute("href")).toBe(
+        "/matches",
+      );
       expect(screen.getByRole("link", { name: "ตารางคะแนนรวม" }).getAttribute("href")).toBe(
         "/standings",
       );
@@ -159,11 +167,11 @@ describe("HomeComponent", () => {
     }
   });
 
-  test("navigates to /live and /standings when clicking the public competition links", async () => {
-    const liveView = await renderHome(null);
+  test("navigates to /matches and /standings when clicking the public competition links", async () => {
+    const matchesView = await renderHome(null);
     fireEvent.click(screen.getByRole("link", { name: "ดูผลและแมตช์สด" }));
-    expect(await screen.findByText("live page")).toBeTruthy();
-    expect(liveView.router.state.location.pathname).toBe("/live");
+    expect(await screen.findByText("matches page")).toBeTruthy();
+    expect(matchesView.router.state.location.pathname).toBe("/matches");
 
     cleanup();
 

@@ -29,13 +29,13 @@ export type HomeAction = {
 };
 
 export type PublicCompetitionAction = {
-  to: "/live" | "/standings";
+  to: "/matches" | "/standings";
   label: string;
   icon: LucideIcon;
 };
 
 export const PUBLIC_COMPETITION_ACTIONS: readonly PublicCompetitionAction[] = [
-  { to: "/live", label: "ดูผลและแมตช์สด", icon: RadioIcon },
+  { to: "/matches", label: "ดูผลและแมตช์สด", icon: RadioIcon },
   { to: "/standings", label: "ตารางคะแนนรวม", icon: MedalIcon },
 ];
 

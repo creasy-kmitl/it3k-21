@@ -1,11 +1,11 @@
 import { cn } from "@it3k/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, type LucideIcon, Medal, Radio } from "lucide-react";
+import { CalendarDays, type LucideIcon, Medal, Network } from "lucide-react";
 import type { ReactNode } from "react";
 
-const LINKS: { to: "/matches" | "/live" | "/standings"; label: string; icon: LucideIcon }[] = [
-  { to: "/matches", label: "โปรแกรมและผล", icon: CalendarDays },
-  { to: "/live", label: "กำลังแข่ง", icon: Radio },
+const LINKS: { to: "/matches" | "/brackets" | "/standings"; label: string; icon: LucideIcon }[] = [
+  { to: "/matches", label: "แมตช์", icon: CalendarDays },
+  { to: "/brackets", label: "สายการแข่ง", icon: Network },
   { to: "/standings", label: "ตารางคะแนน", icon: Medal },
 ];
 
