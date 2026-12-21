@@ -3,7 +3,7 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
-import { CircleCheck, LogOut, ScanBarcode } from "lucide-react";
+import { ArrowLeft, CircleCheck, LogOut, ScanBarcode } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { CheckinCamera, ScanForm, focusOnDesk } from "@/components/checkin/scan-checkin";
@@ -82,6 +82,7 @@ export function MatchKioskPage({
           บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk รายงานตัวแข่งขัน
         </p>
         <Button render={<Link to="/staff" />} nativeButton={false} variant="outline">
+          <ArrowLeft data-icon="inline-start" aria-hidden />
           กลับ
         </Button>
       </main>

@@ -1,5 +1,6 @@
 import { cn } from "@it3k/ui/lib/utils";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchPage } from "@/lib/public-competition";
 
@@ -9,16 +10,18 @@ export function MatchTimeline({ match }: { match: Pick<MatchPage, "timeline" | "
     return <p className="py-6 text-center text-sm text-muted-foreground">ยังไม่มีเหตุการณ์</p>;
   }
   const slots = new Map(match.sides.map((side, index) => [side.id, index]));
-  const names = new Map(match.sides.map((side) => [side.id, side.name]));
+  const sidesById = new Map(match.sides.map((side) => [side.id, side]));
   const twoSided = match.sides.length === 2;
   const entries = [...match.timeline].reverse();
   return (
     <ol className="flex flex-col gap-2">
       {entries.map((entry) => {
+        const side = entry.sideId ? sidesById.get(entry.sideId) : undefined;
         const away = twoSided && entry.sideId !== null && slots.get(entry.sideId) === 1;
         const who = entry.athlete
           ? `${entry.athlete.shirtNumber === null ? "" : `#${entry.athlete.shirtNumber} `}${entry.athlete.name}`
           : null;
+        const subtitle = [side?.name, who].filter(Boolean).join(" · ");
         return (
           <li
             key={entry.id}
@@ -29,9 +32,17 @@ export function MatchTimeline({ match }: { match: Pick<MatchPage, "timeline" | "
             </span>
             <div className="flex min-w-0 flex-col rounded-xl bg-muted px-3 py-1.5">
               <span className="font-semibold">{entry.text}</span>
-              <span className="truncate text-xs text-muted-foreground">
-                {[entry.sideId ? names.get(entry.sideId) : null, who].filter(Boolean).join(" · ")}
-              </span>
+              {subtitle && (
+                <span
+                  className={cn(
+                    "inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
+                    away && "flex-row-reverse",
+                  )}
+                >
+                  <InstitutionLogo institution={side?.team?.institution} className="size-3.5" />
+                  <span className="truncate">{subtitle}</span>
+                </span>
+              )}
             </div>
           </li>
         );

@@ -2,8 +2,8 @@ import { MATCH_STATUSES, MATCH_STATUS_LABELS } from "@it3k/db/competition-rules"
 import { Button } from "@it3k/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@it3k/ui/components/input-group";
 import type { SportIcon } from "@it3k/db/sport-rules";
-import { CalendarDays, MapPin, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CalendarDays, CircleDot, Layers, MapPin, Search, Trophy, X } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { MATCH_STATUS_DOT } from "@/components/competition/match-status-badge";
 import { IconSelect, type IconSelectItem, StatusDot } from "@/components/icon-select";
@@ -18,6 +18,7 @@ type Option = IconSelectItem<string> & { value: string };
 function FilterSelect({
   label,
   allLabel,
+  icon,
   options,
   value,
   onChange,
@@ -26,6 +27,7 @@ function FilterSelect({
 }: {
   label: string;
   allLabel: string;
+  icon: ReactNode;
   options: Option[];
   value: string | undefined;
   onChange: (value: string | undefined) => void;
@@ -36,6 +38,8 @@ function FilterSelect({
   return (
     <IconSelect
       label={label}
+      icon={icon}
+      searchable
       items={items}
       value={value ?? ALL}
       onChange={(next) => onChange(!next || next === ALL ? undefined : next)}
@@ -117,6 +121,7 @@ export function MatchFiltersBar({
         <FilterSelect
           label="กีฬา"
           allLabel="ทุกกีฬา"
+          icon={<Trophy aria-hidden className="text-muted-foreground" />}
           {...choices}
           options={sports.map((s) => ({
             value: s.id,
@@ -129,6 +134,7 @@ export function MatchFiltersBar({
         <FilterSelect
           label="ประเภท"
           allLabel="ทุกประเภท"
+          icon={<Layers aria-hidden className="text-muted-foreground" />}
           {...choices}
           options={divisions}
           value={value.divisionId}
@@ -139,6 +145,7 @@ export function MatchFiltersBar({
             <FilterSelect
               label="วัน"
               allLabel="ทุกวัน"
+              icon={<CalendarDays aria-hidden className="text-muted-foreground" />}
               {...choices}
               options={(options?.days ?? []).map((day) => ({
                 value: day,
@@ -151,6 +158,7 @@ export function MatchFiltersBar({
             <FilterSelect
               label="สนาม"
               allLabel="ทุกสนาม"
+              icon={<MapPin aria-hidden className="text-muted-foreground" />}
               {...choices}
               options={(options?.venues ?? []).map((v) => ({
                 value: v.id,
@@ -163,6 +171,7 @@ export function MatchFiltersBar({
             <FilterSelect
               label="สถานะ"
               allLabel="ทุกสถานะ"
+              icon={<CircleDot aria-hidden className="text-muted-foreground" />}
               options={MATCH_STATUSES.map((status) => ({
                 value: status,
                 label: MATCH_STATUS_LABELS[status],

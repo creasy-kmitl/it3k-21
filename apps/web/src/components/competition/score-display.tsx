@@ -10,9 +10,12 @@ import type {
 import { RACE_STATUS_LABELS, formatRaceValue } from "@it3k/db/scoring/race";
 import { cn } from "@it3k/ui/lib/utils";
 
+import { InstitutionLogo } from "@/components/institution-logo";
+
 export type ScoreDisplaySide = {
   id: string;
   name: string;
+  institution?: string | null;
   score: number | null;
   detail: ParticipantDetail | null;
   resultValue: number | null;
@@ -84,12 +87,18 @@ export function ScoreDisplay({ sides, scoring, status, size = "sm" }: ScoreDispl
                 <th
                   scope="row"
                   className={cn(
-                    "max-w-40 truncate text-start font-normal",
+                    "max-w-44 text-start font-normal",
                     won && "font-semibold",
                     size === "lg" && "text-base",
                   )}
                 >
-                  {side.name}
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-2">
+                    <InstitutionLogo
+                      institution={side.institution}
+                      className={size === "lg" ? "size-5" : "size-4"}
+                    />
+                    <span className="truncate">{side.name}</span>
+                  </span>
                 </th>
                 {showParts &&
                   labels.map((label, i) => (
@@ -146,8 +155,17 @@ function RaceDisplay({
             >
               {side.rank ?? "–"}
             </span>
-            <span className={cn("min-w-0 flex-1 truncate", side.rank === 1 && "font-semibold")}>
-              {side.name}
+            <span
+              className={cn(
+                "inline-flex min-w-0 flex-1 items-center gap-2",
+                side.rank === 1 && "font-semibold",
+              )}
+            >
+              <InstitutionLogo
+                institution={side.institution}
+                className={size === "lg" ? "size-5" : "size-4"}
+              />
+              <span className="truncate">{side.name}</span>
             </span>
             <span className={cn("font-semibold tabular-nums", size === "lg" ? "text-2xl" : "")}>
               {result}

@@ -21,7 +21,7 @@ import {
 } from "@it3k/ui/components/alert-dialog";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldError } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,13 +30,26 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BadgeCheck,
+  Building2,
   ClipboardList,
+  Clock,
+  Equal,
+  Flag,
+  type LucideIcon,
   Medal,
   Plus,
   QrCode,
+  Save,
   Settings2,
+  SlidersHorizontal,
+  Table2,
   Trophy,
   Undo2,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  UserRound,
   Users2,
   X,
 } from "lucide-react";
@@ -45,7 +58,7 @@ import { toast } from "sonner";
 
 import { ScoringConfigFields } from "@/components/competition/scoring-config-fields";
 import { ErrorState } from "@/components/error-state";
-import { issuesOf } from "@/components/form-dialog";
+import { FormLabel, issuesOf } from "@/components/form-dialog";
 import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -299,6 +312,7 @@ function SettingsForm({
             <NumberField
               id="max-teams"
               label="ทีมต่อมหาลัย"
+              icon={Building2}
               value={form.maxTeamsPerInstitution}
               onChange={(value) => set("maxTeamsPerInstitution", value)}
               error={issues.maxTeamsPerInstitution}
@@ -306,6 +320,7 @@ function SettingsForm({
             <NumberField
               id="team-min"
               label="นักกีฬาขั้นต่ำ"
+              icon={UserMinus}
               value={form.teamMinSize}
               onChange={(value) => set("teamMinSize", value)}
               error={issues.teamMinSize}
@@ -314,6 +329,7 @@ function SettingsForm({
             <NumberField
               id="team-max"
               label="นักกีฬาสูงสุด"
+              icon={Users2}
               value={form.teamMaxSize}
               onChange={(value) => set("teamMaxSize", value)}
               error={issues.teamMaxSize}
@@ -322,6 +338,7 @@ function SettingsForm({
             <NumberField
               id="gender-male"
               label="ชายอย่างน้อย"
+              icon={UserRound}
               value={form.genderMale}
               onChange={(value) => set("genderMale", value)}
               error={issues.genderMinimums}
@@ -330,6 +347,7 @@ function SettingsForm({
             <NumberField
               id="gender-female"
               label="หญิงอย่างน้อย"
+              icon={UserRound}
               value={form.genderFemale}
               onChange={(value) => set("genderFemale", value)}
               optional
@@ -337,6 +355,7 @@ function SettingsForm({
             <NumberField
               id="max-officials"
               label="เจ้าหน้าที่ทีมสูงสุด"
+              icon={BadgeCheck}
               value={form.maxOfficials}
               onChange={(value) => set("maxOfficials", value)}
               error={issues.maxOfficials}
@@ -352,6 +371,7 @@ function SettingsForm({
             <NumberField
               id="lineup-starters"
               label="ตัวจริง"
+              icon={UserCheck}
               value={form.lineupStarters}
               onChange={(value) => set("lineupStarters", value)}
               error={issues.lineupStarters}
@@ -360,6 +380,7 @@ function SettingsForm({
             <NumberField
               id="lineup-subs"
               label="ตัวสำรองสูงสุด"
+              icon={UserPlus}
               value={form.lineupMaxSubs}
               onChange={(value) => set("lineupMaxSubs", value)}
               error={issues.lineupMaxSubs}
@@ -375,6 +396,7 @@ function SettingsForm({
           <CheckboxField
             id="scoring-custom"
             label="กำหนดการนับคะแนนเอง"
+            icon={SlidersHorizontal}
             hint="ไม่เลือก: ใช้ค่าตั้งต้นของประเภทนี้"
             checked={form.scoringCustom}
             onChange={(checked) => set("scoringCustom", checked)}
@@ -393,6 +415,7 @@ function SettingsForm({
           <CheckboxField
             id="standings-on"
             label="มีตารางคะแนนรอบแบ่งกลุ่ม"
+            icon={Table2}
             checked={form.standings !== null}
             onChange={(checked) =>
               set("standings", checked ? (division.standingsConfig ?? DEFAULT_STANDINGS) : null)
@@ -408,6 +431,7 @@ function SettingsForm({
           <CheckboxField
             id="awards-medals"
             label="มอบเหรียญและคะแนนรวม"
+            icon={Medal}
             hint="ประเภทที่มีไม่ถึง 3 ทีมเป็นการแข่งขันกระชับมิตร"
             checked={form.awardsMedals}
             onChange={(checked) => set("awardsMedals", checked)}
@@ -429,6 +453,7 @@ function SettingsForm({
             <NumberField
               id="checkin-opens"
               label="เปิดก่อนแข่ง (นาที)"
+              icon={Clock}
               value={form.checkinOpensMin}
               onChange={(value) => set("checkinOpensMin", value)}
               error={issues.checkinOpensMin}
@@ -436,6 +461,7 @@ function SettingsForm({
             <NumberField
               id="checkin-closes"
               label="ปิดก่อนแข่ง (นาที)"
+              icon={Clock}
               value={form.checkinClosesMin}
               onChange={(value) => set("checkinClosesMin", value)}
               error={issues.checkinClosesMin}
@@ -443,6 +469,7 @@ function SettingsForm({
             <NumberField
               id="checkin-min"
               label="ต้องมาอย่างน้อย (คน)"
+              icon={UserCheck}
               value={form.checkinMinPlayers}
               onChange={(value) => set("checkinMinPlayers", value)}
               error={issues.checkinMinPlayers}
@@ -452,6 +479,7 @@ function SettingsForm({
           <CheckboxField
             id="checkin-walkin"
             label="อนุญาต walk-in หน้าสนาม"
+            icon={UserPlus}
             hint="ให้นักกีฬาจากสถาบันที่แข่งในแมตช์นี้เช็คอินหน้าสนามได้โดยไม่ต้องมีชื่อในทีมล่วงหน้า"
             checked={form.allowWalkin}
             onChange={(checked) => set("allowWalkin", checked)}
@@ -478,6 +506,7 @@ function SettingsForm({
             </Button>
             <LoadingButton
               type="submit"
+              icon={Save}
               className="h-11 flex-1 sm:h-9 sm:flex-none"
               loading={save.isPending}
             >
@@ -503,6 +532,7 @@ function SettingsForm({
                 setDiscarding(false);
               }}
             >
+              <Undo2 data-icon="inline-start" aria-hidden />
               ยกเลิกการแก้ไข
             </Button>
           </AlertDialogFooter>
@@ -535,6 +565,7 @@ function Section({
 function NumberField({
   id,
   label,
+  icon,
   value,
   onChange,
   error,
@@ -542,6 +573,7 @@ function NumberField({
 }: {
   id: string;
   label: string;
+  icon: LucideIcon;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -549,7 +581,9 @@ function NumberField({
 }) {
   return (
     <Field data-invalid={!!error}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FormLabel htmlFor={id} icon={icon}>
+        {label}
+      </FormLabel>
       <Input
         id={id}
         type="number"
@@ -568,12 +602,14 @@ function NumberField({
 function CheckboxField({
   id,
   label,
+  icon,
   hint,
   checked,
   onChange,
 }: {
   id: string;
   label: string;
+  icon: LucideIcon;
   hint?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -582,9 +618,9 @@ function CheckboxField({
     <Field orientation="horizontal">
       <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
       <div className="flex flex-col gap-0.5">
-        <FieldLabel htmlFor={id} className="font-normal">
+        <FormLabel htmlFor={id} icon={icon} className="font-normal">
           {label}
-        </FieldLabel>
+        </FormLabel>
         {hint && <FieldDescription>{hint}</FieldDescription>}
       </div>
     </Field>
@@ -616,24 +652,28 @@ function StandingsFields({
         <NumberField
           id="points-win"
           label="ชนะ"
+          icon={Trophy}
           value={text(value.win)}
           onChange={(v) => points("win", v)}
         />
         <NumberField
           id="points-draw"
           label="เสมอ"
+          icon={Equal}
           value={text(value.draw)}
           onChange={(v) => points("draw", v)}
         />
         <NumberField
           id="points-loss"
           label="แพ้"
+          icon={X}
           value={text(value.loss)}
           onChange={(v) => points("loss", v)}
         />
         <NumberField
           id="points-forfeit"
           label="ปรับแพ้"
+          icon={Flag}
           value={text(value.forfeit)}
           onChange={(v) => points("forfeit", v)}
         />

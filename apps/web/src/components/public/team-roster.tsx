@@ -1,6 +1,7 @@
 import { LINEUP_ROLE_LABELS } from "@it3k/db/competition-rules";
 import { Avatar, AvatarFallback, AvatarImage } from "@it3k/ui/components/avatar";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import type { MatchPageSide } from "@/lib/public-competition";
 
 type Member = MatchPageSide["members"][number];
@@ -39,7 +40,10 @@ export function TeamRoster({ side }: { side: MatchPageSide }) {
   const unassigned = side.members.filter((m) => m.role === null);
   return (
     <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
-      <h3 className="font-semibold">{side.name || "รอผล"}</h3>
+      <h3 className="flex items-center gap-2 font-semibold">
+        <InstitutionLogo institution={side.team?.institution} className="size-5" />
+        <span className="truncate">{side.name || "รอผล"}</span>
+      </h3>
       {side.members.length === 0 ? (
         <p className="text-sm text-muted-foreground">ยังไม่มีรายชื่อนักกีฬา</p>
       ) : (

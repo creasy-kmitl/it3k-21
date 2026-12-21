@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   CalendarClock,
   Check,
+  CircleDot,
   ClipboardPen,
   ImagePlus,
   MapPin,
@@ -27,6 +28,7 @@ import {
   Star,
   Swords,
   Trash2,
+  Type,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -48,7 +50,9 @@ import {
   issuesOf,
 } from "@/components/form-dialog";
 import { ImageUrlField } from "@/components/image-url-field";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
+import { SideNames } from "@/components/public/side-names";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchDetail, MatchDetailResponse } from "@/lib/competition-matches";
@@ -275,16 +279,19 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
               <div className="flex items-center justify-between gap-2">
                 <span
                   className={cn(
-                    "min-w-0 truncate font-medium",
+                    "inline-flex min-w-0 items-center gap-2 font-medium",
                     side.teamId === null && "text-muted-foreground italic",
                   )}
                 >
-                  {side.name}
-                  {side.teamId !== null && side.label && (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      ({side.label})
-                    </span>
-                  )}
+                  <InstitutionLogo institution={side.institution} className="size-5" />
+                  <span className="truncate">
+                    {side.name}
+                    {side.teamId !== null && side.label && (
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        ({side.label})
+                      </span>
+                    )}
+                  </span>
                 </span>
                 <span className="text-lg font-semibold tabular-nums">{side.score ?? "–"}</span>
               </div>
@@ -370,9 +377,11 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
                     params={{ matchId: sub.id }}
                     className="flex items-center justify-between gap-2 rounded-2xl border p-3 hover:bg-muted/50"
                   >
-                    <span className="min-w-0 truncate">
-                      คู่ที่ {sub.subOrder} · {sub.stageName} ·{" "}
-                      {sub.participants.map((p) => p.name).join(" พบ ")}
+                    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span>
+                        คู่ที่ {sub.subOrder} · {sub.stageName} ·
+                      </span>
+                      <SideNames sides={sub.participants} />
                     </span>
                     <MatchStatusBadge status={sub.status} />
                   </Link>
@@ -577,6 +586,7 @@ export function StatusControl({
       <span className="text-sm font-medium sm:w-24">สถานะ</span>
       <MatchSelect<ManualStatus>
         label="เปลี่ยนสถานะเป็น"
+        icon={<CircleDot aria-hidden className="text-muted-foreground" />}
         className="sm:max-w-56"
         items={[
           ...(current === null ? [{ value: null, label: MATCH_STATUS_LABELS[status] }] : []),
@@ -621,9 +631,14 @@ function AssignTeam({
     <div className="flex flex-col gap-2 sm:flex-row">
       <MatchSelect
         label="ทีมที่เข้ามาแทน"
+        icon={<Users aria-hidden className="text-muted-foreground" />}
         items={[
           { value: null, label: "เลือกทีมที่ได้สิทธิ์" },
-          ...teams.map((team) => ({ value: team.id, label: team.name })),
+          ...teams.map((team) => ({
+            value: team.id,
+            label: team.name,
+            icon: <InstitutionLogo institution={team.institution} />,
+          })),
         ]}
         value={teamId}
         onChange={setTeamId}
@@ -788,6 +803,7 @@ function ImageDialog({
       <TextField
         id="match-image-caption"
         label="คำบรรยาย"
+        icon={Type}
         value={caption}
         onChange={setCaption}
         error={issues.caption}

@@ -107,6 +107,7 @@ export function QrZipPanel({
         <OptionSelect
           id="zip-design"
           label="ดีไซน์"
+          icon={Palette}
           hint={
             presets.isPending
               ? "กำลังโหลด preset ของทีม…"
@@ -121,6 +122,7 @@ export function QrZipPanel({
         <OptionSelect
           id="zip-format"
           label="ชนิดไฟล์"
+          icon={FileImage}
           options={FORMATS}
           value={format}
           onChange={setFormat}

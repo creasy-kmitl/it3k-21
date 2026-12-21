@@ -27,6 +27,7 @@ import {
   Underline,
   Undo2,
   Unlink,
+  X,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -161,6 +162,7 @@ export function LinkButton({ editor, active }: { editor: Editor; active: boolean
               </Button>
             )}
             <Button type="submit" size="sm">
+              <Link2 data-icon="inline-start" aria-hidden />
               ใส่ลิงก์
             </Button>
           </div>
@@ -421,6 +423,7 @@ export function RichTextEditor({
           <span className="truncate">กำลังอัปโหลด {upload.name}</span>
           <Progress value={upload.progress} className="max-w-40 flex-1" />
           <Button type="button" variant="ghost" size="xs" onClick={() => abort.current?.abort()}>
+            <X data-icon="inline-start" aria-hidden />
             ยกเลิก
           </Button>
         </div>

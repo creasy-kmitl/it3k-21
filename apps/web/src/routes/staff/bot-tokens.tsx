@@ -243,6 +243,7 @@ export function BotTokensPage() {
               <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
               <LoadingButton
                 variant="destructive"
+                icon={Ban}
                 loading={revoke.isPending}
                 onClick={() => revoke.mutate(dialog.token.id)}
               >

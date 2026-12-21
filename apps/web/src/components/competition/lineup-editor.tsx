@@ -4,7 +4,7 @@ import { type LineupRole, LINEUP_ROLE_LABELS } from "@it3k/db/competition-rules"
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Lock } from "lucide-react";
+import { ClipboardList, Lock, Save } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -172,6 +172,7 @@ function LineupForm({
       {editable && (
         <LoadingButton
           type="button"
+          icon={Save}
           className="h-11 sm:h-9 sm:self-end"
           loading={save.isPending}
           disabled={saved}

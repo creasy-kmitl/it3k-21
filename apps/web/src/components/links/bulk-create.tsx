@@ -1,12 +1,14 @@
 import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
-import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription } from "@it3k/ui/components/field";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  Check,
   CircleCheck,
+  ClipboardPaste,
   Download,
   FileSpreadsheet,
   ListChecks,
@@ -16,6 +18,8 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+
+import { FormLabel } from "@/components/form-dialog";
 
 import { useApis } from "@/lib/api-context";
 import { csvBlob } from "@/lib/csv";
@@ -175,6 +179,7 @@ export function BulkCreate({
             ดาวน์โหลดรายการ (Excel)
           </Button>
           <Button variant="ghost" onClick={onDone}>
+            <Check data-icon="inline-start" aria-hidden />
             เสร็จแล้ว
           </Button>
         </div>
@@ -255,7 +260,9 @@ export function BulkCreate({
         />
       </div>
       <Field>
-        <FieldLabel htmlFor="bulk-text">หรือวางจาก Google Sheets หรือ Excel</FieldLabel>
+        <FormLabel htmlFor="bulk-text" icon={ClipboardPaste}>
+          หรือวางจาก Google Sheets หรือ Excel
+        </FormLabel>
         <Textarea
           id="bulk-text"
           rows={8}

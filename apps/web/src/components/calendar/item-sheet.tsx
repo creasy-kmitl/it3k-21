@@ -1,5 +1,5 @@
 import { Button } from "@it3k/ui/components/button";
-import { Field, FieldLabel } from "@it3k/ui/components/field";
+import { Field } from "@it3k/ui/components/field";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
@@ -24,9 +24,12 @@ import {
   Trash2,
   User,
   UserRound,
+  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+
+import { FormLabel } from "@/components/form-dialog";
 
 import { LoadingButton } from "@/components/loading-button";
 import { DepartmentBadge, DepartmentIcon } from "@/components/department-icon";
@@ -329,9 +332,9 @@ function Actions({
         }}
       >
         <Field>
-          <FieldLabel htmlFor="calendar-cancel-reason">
+          <FormLabel htmlFor="calendar-cancel-reason" icon={MessageSquareText}>
             เหตุผลที่ยกเลิก{!cancelNeedsReason && " (ไม่บังคับ)"}
-          </FieldLabel>
+          </FormLabel>
           <Textarea
             id="calendar-cancel-reason"
             value={reason}
@@ -341,6 +344,7 @@ function Actions({
         </Field>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(undefined)}>
+            <X data-icon="inline-start" aria-hidden />
             ไม่ยกเลิก
           </Button>
           <LoadingButton
@@ -366,6 +370,7 @@ function Actions({
         </p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(undefined)}>
+            <X data-icon="inline-start" aria-hidden />
             ไม่ลบ
           </Button>
           <LoadingButton

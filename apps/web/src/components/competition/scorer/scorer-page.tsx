@@ -11,6 +11,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  ArrowRight,
+  ClipboardPen,
   CloudOff,
   CloudUpload,
   EyeOff,
@@ -24,6 +26,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
@@ -289,6 +292,7 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
         )}
         <div className="ms-auto flex flex-wrap gap-2">
           <Button variant="ghost" size="lg" onClick={() => setRecording(true)}>
+            <ClipboardPen data-icon="inline-start" aria-hidden />
             ผลพิเศษ
           </Button>
           {!finished && (
@@ -310,11 +314,20 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
             {state.timeline
               .slice(-8)
               .reverse()
-              .map((line) => (
-                <li key={`${line.eventId}-${line.text}`}>
-                  {sides.find((side) => side.id === line.participantId)?.name ?? ""} {line.text}
-                </li>
-              ))}
+              .map((line) => {
+                const side = sides.find((s) => s.id === line.participantId);
+                return (
+                  <li
+                    key={`${line.eventId}-${line.text}`}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <InstitutionLogo institution={side?.institution} className="size-3.5" />
+                    <span>
+                      {side?.name ?? ""} {line.text}
+                    </span>
+                  </li>
+                );
+              })}
           </ol>
         </section>
       )}
@@ -432,6 +445,7 @@ function PeriodBar({
         <div className="ms-auto flex flex-wrap gap-2">
           {manualShootoutLabel && (
             <Button variant="secondary" size="lg" disabled={disabled} onClick={onEnterShootout}>
+              <ArrowRight data-icon="inline-start" aria-hidden />
               {manualShootoutLabel}
             </Button>
           )}
@@ -442,6 +456,7 @@ function PeriodBar({
               disabled={disabled}
               onClick={() => onSend({ type: "period", period: next.period })}
             >
+              <ArrowRight data-icon="inline-start" aria-hidden />
               {next.text}
             </Button>
           )}

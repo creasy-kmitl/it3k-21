@@ -20,7 +20,7 @@ import {
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, CalendarRange, CircleCheck, Ticket as TicketIcon } from "lucide-react";
+import { ArrowLeft, CalendarRange, CircleCheck, Ticket as TicketIcon, TicketX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -158,6 +158,7 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
         </Button>
         {!checkedIn && (
           <Button variant="ghost" className="h-11 sm:h-9" onClick={() => setConfirming(true)}>
+            <TicketX data-icon="inline-start" aria-hidden />
             ยกเลิกตั๋ว
           </Button>
         )}
@@ -195,6 +196,7 @@ function CancelDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void
           <AlertDialogCancel disabled={cancel.isPending}>ไม่ยกเลิก</AlertDialogCancel>
           <LoadingButton
             variant="destructive"
+            icon={TicketX}
             loading={cancel.isPending}
             onClick={() => cancel.mutate()}
           >

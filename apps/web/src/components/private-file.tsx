@@ -10,7 +10,7 @@ import { Label } from "@it3k/ui/components/label";
 import { Spinner } from "@it3k/ui/components/spinner";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { GlobeIcon, LockIcon } from "lucide-react";
+import { GlobeIcon, LockIcon, Save } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ROLE_BADGES } from "@/components/role-badge";
@@ -209,6 +209,7 @@ export function FileAccessControl({
         type="button"
         size="sm"
         variant="outline"
+        icon={Save}
         loading={save.isPending}
         disabled={!changed}
         onClick={() => save.mutate({ access, allowRoles: roles })}

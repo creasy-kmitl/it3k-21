@@ -29,14 +29,19 @@ import {
   ArrowRight,
   IdCard,
   ImagePlus,
+  Link2,
   Lock,
   Medal,
   MessageCircle,
   Pencil,
   Plus,
+  Save,
   Search,
   Trash2,
+  Unlink,
+  UserPlus,
   UserRoundPlus,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -359,6 +364,7 @@ function DivisionRow({
           aria-label={`สมัคร ${division.name}`}
           onClick={onRegister}
         >
+          <UserPlus data-icon="inline-start" aria-hidden />
           สมัคร
         </Button>
       )}
@@ -476,6 +482,7 @@ function DiscordBar({ discord }: { discord: MyRegistrations["discord"] }) {
           <LoadingButton
             variant="ghost"
             size="sm"
+            icon={Unlink}
             title="จะเปลี่ยนบัญชี ให้ยกเลิกแล้วเชื่อมใหม่"
             loading={unlink.isPending}
             onClick={() => unlink.mutate(linked.accountId)}
@@ -485,6 +492,7 @@ function DiscordBar({ discord }: { discord: MyRegistrations["discord"] }) {
         ) : (
           <LoadingButton
             size="sm"
+            icon={Link2}
             loading={link.isPending || link.isSuccess}
             onClick={() => link.mutate()}
           >
@@ -588,6 +596,7 @@ function RegistrationDialog({
                 <LoadingButton
                   type="button"
                   size="sm"
+                  icon={Link2}
                   loading={link.isPending || link.isSuccess}
                   onClick={() => link.mutate()}
                 >
@@ -670,9 +679,15 @@ function RegistrationDialog({
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={save.isPending} onClick={onClose}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
-            <LoadingButton type="submit" loading={save.isPending} disabled={needsDiscord}>
+            <LoadingButton
+              type="submit"
+              icon={registration ? Save : UserPlus}
+              loading={save.isPending}
+              disabled={needsDiscord}
+            >
               {registration ? "บันทึก" : "สมัคร"}
             </LoadingButton>
           </DialogFooter>
@@ -711,6 +726,7 @@ function WithdrawDialog({
           <AlertDialogCancel disabled={withdraw.isPending}>ยกเลิก</AlertDialogCancel>
           <LoadingButton
             variant="destructive"
+            icon={Trash2}
             loading={withdraw.isPending}
             onClick={() => withdraw.mutate()}
           >

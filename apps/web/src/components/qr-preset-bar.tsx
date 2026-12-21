@@ -1,12 +1,14 @@
 import { Button } from "@it3k/ui/components/button";
-import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@it3k/ui/components/popover";
 import { PRESET_NAME_MAX, type PresetDesign } from "@it3k/db/qr-preset-rules";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, Palette, PencilLine, Save, Sparkles, Trash2 } from "lucide-react";
+import { BookmarkPlus, Palette, PencilLine, Save, Sparkles, Tag, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+
+import { FormLabel } from "@/components/form-dialog";
 
 import { LoadingButton } from "@/components/loading-button";
 import { FormSection, type Option, OptionSelect } from "@/components/qr-design-form";
@@ -46,7 +48,9 @@ function SaveAsNew({
       <PopoverContent align="start" className="w-72 p-3">
         <form onSubmit={submit} className="flex flex-col gap-3">
           <Field>
-            <FieldLabel htmlFor="qr-preset-name">ชื่อ preset</FieldLabel>
+            <FormLabel htmlFor="qr-preset-name" icon={Tag}>
+              ชื่อ preset
+            </FormLabel>
             <Input
               id="qr-preset-name"
               value={name}
@@ -141,6 +145,7 @@ export function QrPresetBar({
         <OptionSelect
           id="qr-preset"
           label="ใช้ดีไซน์ที่ทีมบันทึกไว้"
+          icon={Sparkles}
           hint="เลือกแล้วรูปทรง สี โลโก้ และขนาดไฟล์จะเปลี่ยนตาม preset ทันที ปรับต่อได้ตามสบาย"
           options={options}
           value={matching?.id ?? CUSTOM}

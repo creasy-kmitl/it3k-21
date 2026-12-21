@@ -9,9 +9,10 @@ import type {
 import { RACE_STATUS_LABELS, formatRaceValue } from "@it3k/db/scoring/race";
 import { Button } from "@it3k/ui/components/button";
 import { Input } from "@it3k/ui/components/input";
-import { Undo2 } from "lucide-react";
+import { Save, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import type { ScoreboardSide } from "@/lib/competition-scores";
 
 /** "10.98" or "1:02.35" as ms; "6.45" metres as mm. Null when it does not read. */
@@ -107,7 +108,10 @@ export function RaceControls({
                 <span className="w-8 text-center text-2xl font-semibold tabular-nums">
                   {participant?.rank ?? "–"}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-medium">{side.name}</span>
+                <span className="inline-flex min-w-0 flex-1 items-center gap-2 font-medium">
+                  <InstitutionLogo institution={side.institution} className="size-5" />
+                  <span className="truncate">{side.name}</span>
+                </span>
                 {bestPlace !== null && (
                   <span className="text-xs text-muted-foreground tabular-nums">
                     ดีสุดที่ {bestPlace}
@@ -211,6 +215,7 @@ function ResultRow({
         disabled={disabled}
       />
       <Button type="submit" size="lg" disabled={disabled || value === null}>
+        <Save data-icon="inline-start" aria-hidden />
         บันทึก
       </Button>
       {(["dns", "dnf", "dq"] as const).map((status) => (

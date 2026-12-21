@@ -7,6 +7,8 @@ import {
   DialogTitle,
 } from "@it3k/ui/components/dialog";
 
+import { UserX } from "lucide-react";
+
 import type { ScoreboardPlayer } from "@/lib/competition-scores";
 
 /** Big shirt-number buttons for who scored; "ไม่ระบุ" scores without a name. */
@@ -47,6 +49,7 @@ export function PlayerPicker({
             </Button>
           ))}
           <Button variant="ghost" className="h-auto rounded-2xl py-3" onClick={() => onPick(null)}>
+            <UserX data-icon="inline-start" aria-hidden />
             ไม่ระบุ
           </Button>
         </div>

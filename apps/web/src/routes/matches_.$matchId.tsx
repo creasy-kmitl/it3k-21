@@ -12,15 +12,10 @@ import { ScoreDisplay } from "@/components/competition/score-display";
 import { ErrorState } from "@/components/error-state";
 import { MarkdownView } from "@/components/markdown-view";
 import { MatchCard } from "@/components/public/match-card";
-import {
-  periodLabel,
-  placeLabel,
-  roundLabel,
-  scoreSides,
-  sidesLabel,
-} from "@/components/public/match-format";
+import { periodLabel, placeLabel, roundLabel, scoreSides } from "@/components/public/match-format";
 import { MatchTimeline } from "@/components/public/match-timeline";
 import { PublicShell } from "@/components/public/public-shell";
+import { SideNames } from "@/components/public/side-names";
 import { TeamRoster } from "@/components/public/team-roster";
 import { useApis } from "@/lib/api-context";
 import { getSessionOrThrow } from "@/lib/auth-client";
@@ -170,7 +165,9 @@ export function MatchDetail({ match }: { match: MatchPage }) {
           {match.sport.name} · {roundLabel(match)}
         </p>
         <h1 className="text-2xl font-semibold tracking-tight">{match.division.name}</h1>
-        <p className="text-muted-foreground">{sidesLabel(match.sides)}</p>
+        <p className="text-muted-foreground">
+          <SideNames sides={match.sides} />
+        </p>
       </header>
 
       <section

@@ -249,6 +249,7 @@ export function DiscordCard() {
               <AlertDialogCancel>ไม่ใช่ตอนนี้</AlertDialogCancel>
               <LoadingButton
                 variant="destructive"
+                icon={Unlink}
                 loading={unlink.isPending}
                 onClick={() => unlink.mutate(linked.accountId)}
               >

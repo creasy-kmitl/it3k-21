@@ -2,7 +2,16 @@ import { teamOfficialInput } from "@it3k/db/competition-rules";
 import { Avatar, AvatarFallback, AvatarImage } from "@it3k/ui/components/avatar";
 import { Button } from "@it3k/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
-import { BadgeCheck, ImageIcon, Pencil, Plus, Trash2, UserRound } from "lucide-react";
+import {
+  BadgeCheck,
+  Briefcase,
+  ImageIcon,
+  Pencil,
+  Plus,
+  TextAlignStart,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -196,6 +205,7 @@ function OfficialDialog({
       <TextField
         id="official-name"
         label="ชื่อ-นามสกุล"
+        icon={UserRound}
         value={name}
         onChange={setName}
         error={issues.name}
@@ -205,6 +215,7 @@ function OfficialDialog({
       <TextField
         id="official-position"
         label="ตำแหน่ง"
+        icon={Briefcase}
         value={position}
         onChange={setPosition}
         error={issues.position}
@@ -214,6 +225,7 @@ function OfficialDialog({
       <TextAreaField
         id="official-description"
         label="รายละเอียด"
+        icon={TextAlignStart}
         value={description}
         onChange={setDescription}
         error={issues.description}

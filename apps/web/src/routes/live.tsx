@@ -2,7 +2,7 @@ import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
-import { Radio, Tv } from "lucide-react";
+import { CalendarDays, Radio, Tv } from "lucide-react";
 import { z } from "zod";
 
 import { EmptyState } from "@/components/empty-state";
@@ -132,6 +132,7 @@ export function LiveSections({ board }: { board: LiveBoard }) {
           description="ดูแมตช์ถัดไปด้านล่าง หรือโปรแกรมทั้งหมด"
           action={
             <Button variant="outline" render={<Link to="/matches" />} nativeButton={false}>
+              <CalendarDays data-icon="inline-start" aria-hidden />
               โปรแกรมและผล
             </Button>
           }

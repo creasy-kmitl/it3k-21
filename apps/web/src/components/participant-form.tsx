@@ -346,6 +346,7 @@ export function ParticipantForm({
                         <IconSelect<(typeof PREFIXES)[number]>
                           id="prefix"
                           label="คำนำหน้า"
+                          icon={<IdCard aria-hidden className="text-muted-foreground" />}
                           placeholder="เลือกคำนำหน้า"
                           items={PREFIXES.map((value) => ({ value, label: value }))}
                           value={field.state.value || null}
@@ -408,6 +409,7 @@ export function ParticipantForm({
                         <IconSelect<(typeof INSTITUTIONS)[number]["id"]>
                           id="institution"
                           label="มหาวิทยาลัย/สถาบัน"
+                          icon={<GraduationCap aria-hidden className="text-muted-foreground" />}
                           placeholder="เลือกมหาวิทยาลัย/สถาบัน"
                           items={INSTITUTIONS.map((item) => ({
                             value: item.id,

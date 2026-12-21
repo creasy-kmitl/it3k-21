@@ -8,6 +8,7 @@ import {
   TableRow,
 } from "@it3k/ui/components/table";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import type { StandingsDivision } from "@/lib/public-competition";
 
 type Group = StandingsDivision["groups"][number];
@@ -96,7 +97,12 @@ function GroupTable({
                 return (
                   <TableRow key={row.teamId}>
                     <TableCell className="text-center tabular-nums">{row.rank}</TableCell>
-                    <TableCell className="font-medium">{row.team.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <InstitutionLogo institution={row.team.institution} />
+                        <span className="truncate">{row.team.name}</span>
+                      </span>
+                    </TableCell>
                     <TableCell className="text-center tabular-nums">{row.played}</TableCell>
                     <TableCell className="text-center tabular-nums">{row.wins}</TableCell>
                     <TableCell className="text-center tabular-nums">{row.draws}</TableCell>

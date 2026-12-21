@@ -537,6 +537,7 @@ function DivisionWhiteboard({
               <div className="flex flex-col gap-2 text-xs text-muted-foreground">
                 <span>โหลดรายชื่อทีมไม่สำเร็จ</span>
                 <Button type="button" variant="outline" size="sm" onClick={() => void setup.refetch()}>
+                  <RotateCcw data-icon="inline-start" aria-hidden />
                   ลองใหม่
                 </Button>
               </div>
@@ -721,6 +722,7 @@ function CreateTeamDialog({
         <MatchSelect<Institution>
           id="whiteboard-team-institution"
           label="สถาบัน"
+          icon={<Building2 aria-hidden className="text-muted-foreground" />}
           items={INSTITUTIONS.map((item) => ({
             value: item.id,
             label: item.short,

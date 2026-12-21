@@ -8,9 +8,10 @@ import type {
 } from "@it3k/db/competition-rules";
 import { Button } from "@it3k/ui/components/button";
 import { cn } from "@it3k/ui/lib/utils";
-import { Undo2 } from "lucide-react";
+import { Check, Timer, TriangleAlert, Trophy, Undo2, X } from "lucide-react";
 import { useState } from "react";
 
+import { InstitutionLogo } from "@/components/institution-logo";
 import type { ScoreboardSide } from "@/lib/competition-scores";
 
 import { PlayerPicker } from "./player-picker";
@@ -56,7 +57,10 @@ export function SideControls({
     >
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold sm:text-xl">{side.name}</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold sm:text-xl">
+            <InstitutionLogo institution={side.institution} className="size-5" />
+            <span className="truncate">{side.name}</span>
+          </h2>
           {detail?.parts && detail.parts.length > 1 && (
             <p className="truncate text-sm text-muted-foreground tabular-nums">
               {detail.parts.join(" · ")}
@@ -100,6 +104,7 @@ export function SideControls({
               disabled={closed}
               onClick={() => onSend({ type: "shootout", participantId: side.id, scored: true })}
             >
+              <Check data-icon="inline-start" aria-hidden />
               เข้า
             </Button>
             <Button
@@ -108,6 +113,7 @@ export function SideControls({
               disabled={closed}
               onClick={() => onSend({ type: "shootout", participantId: side.id, scored: false })}
             >
+              <X data-icon="inline-start" aria-hidden />
               ไม่เข้า
             </Button>
           </>
@@ -123,6 +129,7 @@ export function SideControls({
             disabled={closed}
             onClick={() => onSend({ type: "game", participantId: side.id })}
           >
+            <Trophy data-icon="inline-start" aria-hidden />
             ชนะ{scoring.gameLabel}นี้
           </Button>
         )}
@@ -161,6 +168,7 @@ export function SideControls({
             disabled={closed}
             onClick={() => onSend({ type: "game", participantId: side.id })}
           >
+            <Trophy data-icon="inline-start" aria-hidden />
             ชนะ{scoring.setLabel}นี้ (ปรับแพ้)
           </Button>
         )}
@@ -174,6 +182,7 @@ export function SideControls({
                 onSend({ type: "stat", participantId: side.id, stat: "foul", registrationId: null })
               }
             >
+              <TriangleAlert data-icon="inline-start" aria-hidden />
               ฟาวล์{detail?.stats?.foul ? ` (${detail.stats.foul})` : ""}
             </Button>
             <Button
@@ -189,6 +198,7 @@ export function SideControls({
                 })
               }
             >
+              <Timer data-icon="inline-start" aria-hidden />
               เวลานอก{detail?.stats?.timeout ? ` (${detail.stats.timeout})` : ""}
             </Button>
           </>

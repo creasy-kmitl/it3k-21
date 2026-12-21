@@ -3,7 +3,7 @@ import { Button } from "@it3k/ui/components/button";
 import { Field, FieldDescription, FieldError } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { cn } from "@it3k/ui/lib/utils";
-import { ImagePlus, type LucideIcon, X } from "lucide-react";
+import { ImageIcon, ImagePlus, type LucideIcon, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { FileLibrary } from "@/components/file-library";
@@ -23,7 +23,7 @@ const isPhoto = (type: string) => PHOTO_TYPES.some((allowed) => allowed === type
 export function ImageUrlField({
   id,
   label,
-  icon,
+  icon = ImageIcon,
   value,
   onChange,
   error,

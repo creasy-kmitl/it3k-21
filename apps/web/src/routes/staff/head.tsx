@@ -150,6 +150,7 @@ function DeleteSeatButton({ seat, api }: { seat: LeadershipSummary; api: Leaders
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
           <LoadingButton
             variant="destructive"
+            icon={Trash2}
             loading={remove.isPending}
             onClick={() => remove.mutate()}
           >

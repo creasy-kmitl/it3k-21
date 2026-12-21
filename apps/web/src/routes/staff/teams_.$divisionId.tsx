@@ -16,7 +16,18 @@ import { Tabs, TabsList, TabsTrigger } from "@it3k/ui/components/tabs";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Pencil, Plus, Settings2, Shuffle, Trash2, Undo2, Users2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Pencil,
+  Plus,
+  Save,
+  Settings2,
+  Shuffle,
+  Trash2,
+  Type,
+  Undo2,
+  Users2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -27,6 +38,7 @@ import { TeamOfficials } from "@/components/competition/team-officials";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { ConfirmDelete, FormDialog, TextField } from "@/components/form-dialog";
+import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -250,7 +262,11 @@ export function DivisionTeamsPage({
         <SegmentedControl
           label="เลือกมหาลัย"
           className="w-max"
-          segments={INSTITUTIONS.map((item) => ({ value: item.id, label: item.short }))}
+          segments={INSTITUTIONS.map((item) => ({
+            value: item.id,
+            label: item.short,
+            icon: <InstitutionLogo institution={item} />,
+          }))}
           value={institution}
           onChange={(next) => onSelect({ institution: next })}
         />
@@ -295,6 +311,7 @@ export function DivisionTeamsPage({
               <TabsList aria-label="ทีม" className="w-max">
                 {teams.map((item) => (
                   <TabsTrigger key={item.id} value={item.id} className="gap-2 px-3">
+                    <InstitutionLogo institution={item.institution} />
                     {item.label}
                     {isDirty(item) && (
                       <>
@@ -338,6 +355,7 @@ export function DivisionTeamsPage({
             >
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <InstitutionLogo institution={team.institution} className="size-5" />
                   {team.label}
                   <TeamIssueBadge count={liveIssues.length} />
                 </h2>
@@ -406,6 +424,7 @@ export function DivisionTeamsPage({
             </Button>
             <LoadingButton
               type="button"
+              icon={Save}
               className="h-11 flex-1 sm:h-9 sm:flex-none"
               loading={save.isPending}
               onClick={() => save.mutate()}
@@ -467,6 +486,7 @@ export function DivisionTeamsPage({
                 setDialog(null);
               }}
             >
+              <Undo2 data-icon="inline-start" aria-hidden />
               ยกเลิกการแก้ไข
             </Button>
           </AlertDialogFooter>
@@ -573,6 +593,7 @@ function RenameDialog({
       <TextField
         id="team-name"
         label="ชื่อทีม"
+        icon={Type}
         value={name}
         onChange={setName}
         maxLength={60}
