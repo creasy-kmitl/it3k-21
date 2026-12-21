@@ -322,6 +322,20 @@ export const bracketInput = z.union([
 ]);
 export type BracketInput = z.infer<typeof bracketInput>;
 
+export const bracketSlotChangeInput = z.strictObject({
+  matchId: id,
+  version,
+  slot: z.number().int().min(1).max(16),
+  teamId: id.nullable(),
+});
+export type BracketSlotChange = z.infer<typeof bracketSlotChangeInput>;
+
+export const bracketSlotUpdateInput = z.strictObject({
+  divisionId: id,
+  changes: z.array(bracketSlotChangeInput).min(1).max(32),
+});
+export type BracketSlotUpdateInput = z.infer<typeof bracketSlotUpdateInput>;
+
 export const THIRD_PLACE_STAGE = "ชิงอันดับ 3";
 
 /** A round's name by the teams still in it: 2 is the final. */

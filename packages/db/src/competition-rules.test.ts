@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   SPORT_CHECKIN_CODE_PATTERN,
   bracketInput,
+  bracketSlotUpdateInput,
   divisionCompetitionInput,
   matchInput,
   newSportCheckinCode,
@@ -241,6 +242,25 @@ describe("inputs", () => {
         .success,
     ).toBe(true);
     expect(bracketInput.safeParse({ format: "roundRobin", divisionId: "d" }).success).toBe(false);
+  });
+
+  test("bracketSlotUpdateInput accepts slot changes and rejects empty lists or invalid slots", () => {
+    expect(
+      bracketSlotUpdateInput.safeParse({
+        divisionId: "d",
+        changes: [
+          { matchId: "m1", version: 1, slot: 1, teamId: "t1" },
+          { matchId: "m1", version: 1, slot: 2, teamId: null },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(bracketSlotUpdateInput.safeParse({ divisionId: "d", changes: [] }).success).toBe(false);
+    expect(
+      bracketSlotUpdateInput.safeParse({
+        divisionId: "d",
+        changes: [{ matchId: "m1", version: 1, slot: 0, teamId: "t1" }],
+      }).success,
+    ).toBe(false);
   });
 
   test("score events need a uuid made by the scorer and a known type", () => {
