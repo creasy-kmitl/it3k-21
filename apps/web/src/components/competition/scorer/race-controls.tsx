@@ -218,19 +218,23 @@ function ResultRow({
         <Save data-icon="inline-start" aria-hidden />
         บันทึก
       </Button>
-      {(["dns", "dnf", "dq"] as const).map((status) => (
-        <Button
-          key={status}
-          type="button"
-          variant="outline"
-          size="lg"
-          disabled={disabled}
-          title={RACE_STATUS_LABELS[status]}
-          onClick={() => onSend({ type: "result", participantId: sideId, value: null, status })}
-        >
-          {status.toUpperCase()}
-        </Button>
-      ))}
+      {/* Own line on phones, so the typed value stays readable. */}
+      <div className="flex w-full gap-2 sm:w-auto">
+        {(["dns", "dnf", "dq"] as const).map((status) => (
+          <Button
+            key={status}
+            type="button"
+            variant="outline"
+            size="lg"
+            className="flex-1 sm:flex-none"
+            disabled={disabled}
+            title={RACE_STATUS_LABELS[status]}
+            onClick={() => onSend({ type: "result", participantId: sideId, value: null, status })}
+          >
+            {status.toUpperCase()}
+          </Button>
+        ))}
+      </div>
     </form>
   );
 }
