@@ -1,4 +1,3 @@
-import { MEDAL_POINTS } from "@it3k/db/competition-rules";
 import type { SportIcon } from "@it3k/db/sport-rules";
 import {
   Table,
@@ -38,13 +37,24 @@ function MedalDot({ place, className }: { place: number; className?: string }) {
 }
 
 const count = "text-center font-display text-xl leading-none font-black tabular-nums sm:text-2xl";
-/** Fourth places earn a point but no medal, so phones leave them for the points column. */
-const fourth = "hidden sm:table-cell";
 
-/** The overall table: points, then golds, silvers and bronzes. First place is lit. */
-export function MedalTable({ rows }: { rows: Medals["rows"] }) {
+/**
+ * The overall table, ranked by points, then golds, silvers and bronzes. The
+ * public page shows medals only; staff also get the points behind the rank.
+ * First place is lit once it has points. Shared with /staff, so its text and
+ * borders follow the page's theme.
+ */
+export function MedalTable({
+  rows,
+  withPoints = false,
+}: {
+  rows: Medals["rows"];
+  withPoints?: boolean;
+}) {
+  // Phones fit four numbers: the points, when shown, take fourth place's room.
+  const fourth = withPoints && "hidden sm:table-cell";
   return (
-    <div className="overflow-x-auto rounded-3xl border border-ci-bone/10 bg-ci-bone/[0.03]">
+    <div className="overflow-x-auto rounded-3xl border bg-card">
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -59,13 +69,16 @@ export function MedalTable({ rows }: { rows: Medals["rows"] }) {
               </TableHead>
             ))}
             <TableHead className={cn(fourth, "text-center")}>ที่ 4</TableHead>
-            <TableHead className="text-center font-semibold text-ci-bone">คะแนน</TableHead>
+            {withPoints && (
+              <TableHead className="text-center font-semibold text-foreground">คะแนน</TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => {
             const institution = institutionOf(row.institution);
-            const first = row.rank === 1;
+            // Before any result everyone shares first place, and nobody leads.
+            const first = row.rank === 1 && row.points > 0;
             return (
               <TableRow
                 key={row.institution}
@@ -73,7 +86,7 @@ export function MedalTable({ rows }: { rows: Medals["rows"] }) {
               >
                 <TableCell
                   className={cn(
-                    "text-center font-engraved text-2xl text-ci-bone/40",
+                    "text-center font-engraved text-2xl text-muted-foreground",
                     first && "text-ci-scarlet",
                   )}
                 >
@@ -90,7 +103,7 @@ export function MedalTable({ rows }: { rows: Medals["rows"] }) {
                         {institution?.short ?? row.institution}
                       </span>
                       {institution && (
-                        <span className="hidden max-w-64 truncate text-xs text-ci-bone/50 sm:block">
+                        <span className="hidden max-w-64 truncate text-xs text-muted-foreground sm:block">
                           {institution.name}
                         </span>
                       )}
@@ -102,10 +115,12 @@ export function MedalTable({ rows }: { rows: Medals["rows"] }) {
                     {row[medal.key]}
                   </TableCell>
                 ))}
-                <TableCell className={cn(fourth, count, "text-ci-bone/60 sm:text-xl")}>
+                <TableCell className={cn(count, fourth, "text-muted-foreground sm:text-xl")}>
                   {row.fourth}
                 </TableCell>
-                <TableCell className={cn(count, "text-ci-scarlet")}>{row.points}</TableCell>
+                {withPoints && (
+                  <TableCell className={cn(count, "text-ci-scarlet")}>{row.points}</TableCell>
+                )}
               </TableRow>
             );
           })}
@@ -115,7 +130,7 @@ export function MedalTable({ rows }: { rows: Medals["rows"] }) {
   );
 }
 
-/** Each division's final places; friendlies say they earn nothing. */
+/** Each division's final places; friendlies say they earn no medals. */
 export function DivisionResults({ divisions }: { divisions: Medals["divisions"] }) {
   if (divisions.length === 0) return null;
   return (
@@ -124,9 +139,7 @@ export function DivisionResults({ divisions }: { divisions: Medals["divisions"] 
         <BlockTitle as="h2" id="division-results" icon={Medal}>
           ผลรายประเภท
         </BlockTitle>
-        <p className="text-sm text-ci-bone/50">
-          อันดับ 1–4 ได้ {MEDAL_POINTS.join("/")} คะแนน ประเภทที่ไม่ครบ 3 ทีมเป็นนัดกระชับมิตร ไม่นับคะแนน
-        </p>
+        <p className="text-sm text-ci-bone/50">ประเภทที่ไม่ครบ 3 ทีมเป็นนัดกระชับมิตร ไม่นับเหรียญ</p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {divisions.map((division) => (
@@ -143,7 +156,7 @@ export function DivisionResults({ divisions }: { divisions: Medals["divisions"] 
               <h3 className="min-w-0 flex-1 truncate font-semibold">{division.name}</h3>
               {!division.counted && (
                 <span className="shrink-0 rounded-full bg-ci-bone/10 px-2 py-0.5 text-xs text-ci-bone/60">
-                  ไม่นับคะแนน
+                  ไม่นับเหรียญ
                 </span>
               )}
             </div>

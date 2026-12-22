@@ -157,7 +157,7 @@ export function StaffStandingsPage() {
             size="sm"
           />
         ) : (
-          <MedalTable rows={medals.data.rows} />
+          <MedalTable rows={medals.data.rows} withPoints />
         )}
       </section>
 
