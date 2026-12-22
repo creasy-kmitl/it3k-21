@@ -31,13 +31,11 @@
   --radius-2xl: calc(var(--radius) + 8px);
 }
 
-/* The active page is drawn in the primary colour; the web's sidebars use their
- * own, brighter red for that, which keeps it readable in dark mode. */
-#nd-sidebar {
-  --color-fd-primary: var(--sidebar-primary);
-}
-
+/* Fumadocs writes links and the active page in its primary colour, so give it
+ * the red that reads on ink. */
 html {
+  --color-fd-primary: var(--sidebar-primary);
+  color-scheme: dark;
   scrollbar-gutter: stable;
 }
 
