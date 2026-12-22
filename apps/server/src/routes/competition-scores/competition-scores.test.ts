@@ -918,6 +918,7 @@ describe("live broadcasts", () => {
       ...t.deps,
       live: {
         async publishLive() {},
+        async publishMedals() {},
         async publishMatch(_db, matchId, version) {
           published.push({ matchId, version });
         },
@@ -965,6 +966,7 @@ describe("live broadcasts", () => {
       ...t.deps,
       live: {
         async publishLive() {},
+        async publishMedals() {},
         async publishMatch(_db, matchId, version) {
           published.push({ matchId, version });
         },

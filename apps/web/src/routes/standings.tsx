@@ -12,6 +12,7 @@ import { SiteShell } from "@/components/site/site-shell";
 import { DivisionStandings } from "@/components/public/standings-table";
 import { useApis } from "@/lib/api-context";
 import { PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
+import { useLiveRoom, useMedals } from "@/lib/public-competition-queries";
 
 // Public, read signed out.
 export const Route = createFileRoute("/standings")({
@@ -38,11 +39,8 @@ const loading = (
 /** The medal table first, then each division's group tables. */
 export function StandingsView() {
   const { publicCompetition: api } = useApis();
-  const medals = useQuery({
-    queryKey: [...PUBLIC_COMPETITION_KEY, "medals"],
-    queryFn: () => api.medals(),
-    refetchInterval: 60_000,
-  });
+  useLiveRoom();
+  const medals = useMedals();
   const standings = useQuery({
     queryKey: [...PUBLIC_COMPETITION_KEY, "standings"],
     queryFn: () => api.standings(),

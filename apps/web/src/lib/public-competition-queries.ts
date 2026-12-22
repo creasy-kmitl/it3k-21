@@ -6,25 +6,41 @@ import { PUBLIC_COMPETITION_KEY } from "./public-competition";
 
 /** As often as the edge cache refreshes. */
 export const LIVE_POLL_MS = 5_000;
+/** Medals are pushed when final places are saved; this catches what the push does not cover. */
+export const MEDALS_POLL_MS = 60_000;
+
+const LIVE_KEY = [...PUBLIC_COMPETITION_KEY, "live"] as const;
+const MEDALS_KEY = [...PUBLIC_COMPETITION_KEY, "medals"] as const;
 
 /**
- * What is on now, what comes next and the latest results, pushed over a
- * WebSocket; while that is down it polls every 5 s instead.
+ * Keeps the live board and the medal table up to date from the live room's
+ * WebSocket for as long as the page is open.
  */
-export function useLiveBoard({ enabled = true }: { enabled?: boolean } = {}) {
-  const { publicCompetition: api } = useApis();
+export function useLiveRoom({ enabled = true }: { enabled?: boolean } = {}) {
   const queryClient = useQueryClient();
-  const queryKey = [...PUBLIC_COMPETITION_KEY, "live"] as const;
-  const { connected } = useLiveSocket({
+  return useLiveSocket({
     target: { room: "live" },
     enabled,
     onMessage: (message) => {
-      if (message.type === "live") queryClient.setQueryData(queryKey, message.board);
+      if (message.type === "live") queryClient.setQueryData(LIVE_KEY, message.board);
+      if (message.type === "medals") queryClient.setQueryData(MEDALS_KEY, message.medals);
     },
-    onReconnect: () => void queryClient.invalidateQueries({ queryKey }),
+    onReconnect: () => {
+      void queryClient.invalidateQueries({ queryKey: LIVE_KEY });
+      void queryClient.invalidateQueries({ queryKey: MEDALS_KEY });
+    },
   });
+}
+
+/**
+ * What is on now, what comes next and the latest results, pushed over the live
+ * room; while that is down it polls every 5 s instead.
+ */
+export function useLiveBoard({ enabled = true }: { enabled?: boolean } = {}) {
+  const { publicCompetition: api } = useApis();
+  const { connected } = useLiveRoom({ enabled });
   return useQuery({
-    queryKey,
+    queryKey: LIVE_KEY,
     queryFn: () => api.live(),
     enabled,
     refetchInterval: connected ? LIVE_HEARTBEAT_MS : LIVE_POLL_MS,
@@ -33,11 +49,15 @@ export function useLiveBoard({ enabled = true }: { enabled?: boolean } = {}) {
   });
 }
 
-/** The overall medal table and each division's final places. */
+/**
+ * The overall medal table and each division's final places. Live on a page
+ * that also calls `useLiveBoard` or `useLiveRoom`.
+ */
 export function useMedals() {
   const { publicCompetition: api } = useApis();
   return useQuery({
-    queryKey: [...PUBLIC_COMPETITION_KEY, "medals"],
+    queryKey: MEDALS_KEY,
     queryFn: () => api.medals(),
+    refetchInterval: MEDALS_POLL_MS,
   });
 }

@@ -248,7 +248,7 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
     .use(allowSport("competition.read"))
 
     .route("/groups", createGroupRoutes())
-    .route("/placements", createPlacementRoutes())
+    .route("/placements", createPlacementRoutes(deps))
 
     .get("/", validate("query", listQuery), async (c) => {
       const items = await listMatches(c.var.db, c.req.valid("query"));

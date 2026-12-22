@@ -70,6 +70,42 @@ const medals: Medals = {
 };
 
 describe("standings page", () => {
+  test("lights the leader only once there are points", async () => {
+    const zero = { gold: 0, silver: 0, bronze: 0, fourth: 0, points: 0, rank: 1 };
+    const lit = async (rows: Medals["rows"]) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const apis = fakeApis({
+        publicCompetition: loudFake<PublicCompetitionApi>("publicCompetition", {
+          standings: async () => ({ divisions: [] }),
+          medals: async () => ({ rows, divisions: [] }),
+        }),
+      });
+      await renderAtRoot(() => (
+        <QueryClientProvider client={client}>
+          <ApiProvider value={apis}>
+            <StandingsView />
+          </ApiProvider>
+        </QueryClientProvider>
+      ));
+      const [, ...body] = within(await screen.findByRole("table")).getAllByRole("row");
+      const names = body
+        .filter((tr) => tr.className.includes("bg-ci-red"))
+        .map((tr) => tr.textContent);
+      cleanup();
+      return names;
+    };
+
+    expect(
+      await lit([
+        { institution: "kmitl", ...zero },
+        { institution: "kmutt", ...zero },
+      ]),
+    ).toEqual([]);
+    const [leader, ...others] = await lit(medals.rows);
+    expect(leader).toContain("มจธ.");
+    expect(others).toEqual([]);
+  });
+
   test("shows the medal table, division results and group tables", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const apis = fakeApis({
@@ -93,7 +129,17 @@ describe("standings page", () => {
     expect(within(groupTable).getAllByRole("row")[1]?.textContent).toContain("มจธ.");
     expect(screen.getByText("รอบแบ่งกลุ่ม · สาย A")).toBeTruthy();
     expect(screen.getByText(/ผลการพบกัน > ผลต่างคะแนนได้-เสีย/)).toBeTruthy();
-    expect(screen.getByText("ไม่นับคะแนน")).toBeTruthy();
+    expect(screen.getByText("ไม่นับเหรียญ")).toBeTruthy();
+    // Medals only: the points behind the rank are for staff.
+    const heads = within(medalTable).getAllByRole("columnheader");
+    expect(heads.map((head) => head.textContent)).toEqual([
+      "#",
+      "สถาบัน",
+      "ทอง",
+      "เงิน",
+      "ทองแดง",
+      "ที่ 4",
+    ]);
   });
 
   test("a failed poll keeps the tables that were already shown", async () => {

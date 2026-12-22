@@ -5,14 +5,11 @@
 // Every answer is the same for everyone, so the edge caches it for a few
 // seconds: a crowd on the live board costs one read per URL per 5 s.
 import { MATCH_STATUSES } from "@it3k/db/competition-rules";
-import { computeMedals, divisionCountsForMedals } from "@it3k/db/medals";
-import { INSTITUTION_IDS } from "@it3k/db/profile";
 import {
   competitionGroup,
   competitionGroupTeam,
   competitionMatch,
   competitionMatchParticipant,
-  competitionPlacement,
   competitionTeam,
   sport,
   sportDivision,
@@ -40,6 +37,7 @@ import {
   UPCOMING_LIMIT,
   byStart,
   readLiveBoard,
+  readMedals,
   readPublicMatchPage,
 } from "./reads";
 
@@ -301,66 +299,6 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb"> & L
     })
 
     // The overall medal table, and each division's final places.
-    .get("/medals", async (c) => {
-      const db = deps.getDb();
-      const teamCount = sql<number>`(select count(*) from ${competitionTeam} where ${competitionTeam.divisionId} = ${sportDivision.id})`;
-      const [divisions, placements] = await Promise.all([
-        db
-          .select({
-            id: sportDivision.id,
-            name: sportDivision.name,
-            awardsMedals: sportDivision.awardsMedals,
-            teamCount,
-            sportName: sport.name,
-            sportIcon: sport.icon,
-          })
-          .from(sportDivision)
-          .innerJoin(sport, eq(sport.id, sportDivision.sportId))
-          .orderBy(
-            asc(sport.sortOrder),
-            asc(sport.name),
-            asc(sportDivision.sortOrder),
-            asc(sportDivision.name),
-          ),
-        db
-          .select({
-            divisionId: competitionPlacement.divisionId,
-            place: competitionPlacement.place,
-            ...teamColumns,
-          })
-          .from(competitionPlacement)
-          .innerJoin(competitionTeam, eq(competitionTeam.id, competitionPlacement.teamId))
-          .orderBy(asc(competitionPlacement.place), asc(competitionTeam.institution)),
-      ]);
-
-      const rows = computeMedals({
-        divisions,
-        placements: placements.map((row) => ({
-          divisionId: row.divisionId,
-          institution: row.institution,
-          place: row.place,
-        })),
-        institutions: INSTITUTION_IDS,
-      });
-      const results = divisions.flatMap((division) => {
-        const places = placements
-          .filter((row) => row.divisionId === division.id)
-          .flatMap((row) => {
-            const team = publicTeam(row);
-            return team ? [{ place: row.place, team }] : [];
-          });
-        if (places.length === 0) return [];
-        return [
-          {
-            id: division.id,
-            name: division.name,
-            sport: { name: division.sportName, icon: division.sportIcon },
-            counted: divisionCountsForMedals(division),
-            places,
-          },
-        ];
-      });
-      return c.json({ rows, divisions: results }, 200);
-    });
+    .get("/medals", async (c) => c.json(await readMedals(deps.getDb()), 200));
 
 export type PublicCompetitionRoutes = ReturnType<typeof createPublicCompetitionRoutes>;

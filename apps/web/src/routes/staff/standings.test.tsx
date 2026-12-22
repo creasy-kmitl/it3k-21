@@ -150,6 +150,8 @@ describe("/staff/standings", () => {
 
     const table = await view.findByRole("table");
     expect(within(table).getAllByRole("row")[1]?.textContent).toContain("สจล.");
+    // Staff see the points behind the rank; the public page does not.
+    expect(within(table).getByRole("columnheader", { name: "คะแนน" })).toBeTruthy();
 
     const publicLink = view.getByRole("link", { name: /ดูหน้าตารางคะแนนสาธารณะ/ });
     expect(publicLink.getAttribute("href")).toBe("/standings");

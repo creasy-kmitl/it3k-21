@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ENV } from "../env.public";
-import type { LiveBoard, MatchPage } from "./public-competition";
+import type { LiveBoard, MatchPage, Medals } from "./public-competition";
 
 export const PING_MS = 25_000;
 export const LIVE_HEARTBEAT_MS = 60_000;
@@ -11,6 +11,7 @@ export type LiveTarget = { room: "live" } | { room: "match"; matchId: string };
 
 export type LiveSocketMessage =
   | { type: "live"; board: LiveBoard }
+  | { type: "medals"; medals: Medals }
   | { type: "match"; matchId: string; version: number; match: MatchPage | null };
 
 export type LiveWebSocket = {
@@ -53,7 +54,7 @@ function parseWireMessage(raw: unknown): LiveSocketMessage | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
     const type = (parsed as { type?: unknown }).type;
-    if (type === "live" || type === "match") {
+    if (type === "live" || type === "medals" || type === "match") {
       return parsed as LiveSocketMessage;
     }
     return null;
