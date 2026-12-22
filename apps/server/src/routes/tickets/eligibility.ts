@@ -21,6 +21,9 @@ export type Claimer = {
   sportIds: Set<string>;
 };
 
+/** Someone signed out: judged as the account they would get by signing in, a new guest. */
+export const SIGNED_OUT: Claimer = { roles: ["guest"], institution: null, sportIds: new Set() };
+
 export async function loadClaimer(db: Database, userId: string): Promise<Claimer> {
   const [row] = await db
     .select({ role: user.role, institution: user.institution, profile: userProfile.values })

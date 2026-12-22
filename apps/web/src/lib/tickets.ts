@@ -19,6 +19,10 @@ export type HeldTickets = InferResponseType<Client["events"][":id"]["ticket"]["$
 /** Where a ticket's own page lives: the event's slug, or its id when it has none. */
 export const ticketRef = (event: { id: string; slug: string | null }) => event.slug ?? event.id;
 
+/** An event's own page, as a path to come back to after signing in. */
+export const eventPath = (event: { id: string; slug: string | null }) =>
+  `/events/${encodeURIComponent(ticketRef(event))}`;
+
 /** Every ticket query lives under this key, so a claim or cancel refreshes them all. */
 export const TICKETS_KEY = ["tickets"] as const;
 
@@ -30,6 +34,7 @@ export const CLAIM_REFUSALS = {
   limit: "รับตั๋วประเภทนี้ครบจำนวนแล้ว",
   "not-listed": "เฉพาะนักกีฬาในรายชื่อของกิจกรรมนี้",
   "not-eligible": "ตั๋วประเภทนี้ไม่ได้เปิดให้คุณรับ",
+  "sign-in": "เข้าสู่ระบบก่อนรับตั๋ว",
   missing: "ไม่พบกิจกรรมหรือประเภทตั๋วนี้",
 } as const;
 export type ClaimRefusal = keyof typeof CLAIM_REFUSALS;

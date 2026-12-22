@@ -443,3 +443,63 @@ describe("cancelling", () => {
     expect(await t.db.select().from(eventTicket)).toHaveLength(1);
   });
 });
+
+describe("signed out", () => {
+  type Page = OpenEvent & { signedIn: boolean; tickets: unknown[] };
+  const visit = async <T>(path: string, method = "GET", json?: unknown) => {
+    const res = await app.request(path, t.as(null, { method, json }));
+    return { res, body: (await readJson(res)) as T };
+  };
+
+  test("lists open events, with claiming left to signing in", async () => {
+    await claim("guest", "e-general");
+    const { res, body } = await visit<{ signedIn: boolean; items: OpenEvent[] }>("/events");
+    expect(res.status).toBe(200);
+    expect(body.signedIn).toBe(false);
+    expect(body.items).toMatchObject([
+      {
+        id: "e-general",
+        claimed: false,
+        ticketTypes: [{ id: "tt-general", held: 0, canClaim: false, refusal: "sign-in" }],
+      },
+    ]);
+    const member = await send<{ signedIn: boolean }>("guest", "GET", "/events");
+    expect(member.body.signedIn).toBe(true);
+  });
+
+  test("shows one event, without the types that have rules or anyone's tickets", async () => {
+    await claim("guest", "e-general");
+    await addType("tt-staff", "e-general", { allowedRoles: ["staff"] });
+    await addType("tt-full", "e-general", { capacity: 1 });
+    await claim("guest-2", "e-general", "tt-full");
+    const { res, body } = await visit<Page>("/events/opening");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ signedIn: false, claimed: false, tickets: [] });
+    expect(body.ticketTypes.map((type) => [type.id, type.refusal])).toEqual([
+      ["tt-general", "sign-in"],
+      ["tt-full", "full"],
+    ]);
+  });
+
+  test("an event for some accounts only is not found, and says no one is signed in", async () => {
+    const hidden = await visit<{ signedIn: boolean }>("/events/e-sport");
+    expect(hidden.res.status).toBe(404);
+    expect(hidden.body.signedIn).toBe(false);
+    await addType("tt-fans", "e-sport", {});
+    expect((await visit("/events/e-sport")).res.status).toBe(200);
+  });
+
+  test("tickets still need an account", async () => {
+    for (const path of ["/", "/events/opening/ticket"]) {
+      expect((await visit(path)).res.status).toBe(401);
+    }
+    const claimed = await visit("/events/e-general", "POST", { ticketTypeId: "tt-general" });
+    expect(claimed.res.status).toBe(401);
+    expect(await t.db.select().from(eventTicket)).toEqual([]);
+  });
+
+  test("a banned account is refused, not shown the public page", async () => {
+    await t.seedUser("banned", { role: "guest", banned: true });
+    expect((await send("banned", "GET", "/events")).res.status).toBe(403);
+  });
+});

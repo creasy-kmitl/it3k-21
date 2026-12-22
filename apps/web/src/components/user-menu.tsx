@@ -1,4 +1,4 @@
-import { hasRole, isMember, primaryRole } from "@it3k/auth/permissions";
+import { isMember, primaryRole } from "@it3k/auth/permissions";
 import { Button } from "@it3k/ui/components/button";
 import {
   DropdownMenu,
@@ -11,21 +11,14 @@ import {
 } from "@it3k/ui/components/dropdown-menu";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Link } from "@tanstack/react-router";
-import {
-  BriefcaseBusinessIcon,
-  ChevronDownIcon,
-  LogInIcon,
-  LogOutIcon,
-  MedalIcon,
-  TicketIcon,
-  UserRoundIcon,
-} from "lucide-react";
+import { ChevronDownIcon, LogInIcon, LogOutIcon } from "lucide-react";
 
 import { AccountAvatar, AccountMenuLabel, type SignOutClient, useSignOut } from "./account-menu";
 import { DepartmentBadge } from "./department-icon";
 import { ROLE_BADGES, RoleBadge } from "./role-badge";
 import { useApis } from "@/lib/api-context";
 import { authClient } from "@/lib/auth-client";
+import { accountLinks } from "@/lib/site-nav";
 import { useMe } from "@/lib/users";
 
 export type UserMenuClient = SignOutClient & {
@@ -36,6 +29,31 @@ export type UserMenuClient = SignOutClient & {
     } | null;
   };
 };
+
+/** What an account is here: its role or seat as one label, and as badges. */
+export function useAccountStanding(role: string | null, signedIn: boolean) {
+  const member = isMember(role);
+  // Seats and departments are known only to the members' API.
+  const { data: me } = useMe(useApis().users, { enabled: member && signedIn });
+  const shown = primaryRole(role);
+  const seat = member ? me?.seatRole : null;
+  return {
+    label: seat ? ROLE_BADGES[seat].label : ROLE_BADGES[shown].label,
+    badges: (
+      <span className="flex flex-wrap items-center gap-1">
+        {shown === "admin" && <RoleBadge kind="admin" />}
+        {seat ? (
+          <RoleBadge kind={seat} department={me?.department} />
+        ) : (
+          <>
+            {shown !== "admin" && <RoleBadge kind={shown} />}
+            {member && me?.department && <DepartmentBadge department={me.department} />}
+          </>
+        )}
+      </span>
+    ),
+  };
+}
 
 /**
  * The participant pages' account menu. `role` is the role the page runs as
@@ -51,9 +69,7 @@ export default function UserMenu({
   const { data: session, isPending } = client.useSession();
   const signOut = useSignOut(client);
   const role = viewedRole ?? session?.user.role ?? null;
-  const member = isMember(role);
-  // Seats and departments are known only to the members' API.
-  const { data: me } = useMe(useApis().users, { enabled: member && !!session });
+  const { label: roleLabel, badges } = useAccountStanding(role, !!session);
 
   if (isPending) {
     return <Skeleton className="h-10 w-10 rounded-full sm:w-40" />;
@@ -69,22 +85,6 @@ export default function UserMenu({
   }
 
   const { user } = session;
-  const shown = primaryRole(role);
-  const seat = member ? me?.seatRole : null;
-  const roleLabel = seat ? ROLE_BADGES[seat].label : ROLE_BADGES[shown].label;
-  const badges = (
-    <span className="flex flex-wrap items-center gap-1">
-      {shown === "admin" && <RoleBadge kind="admin" />}
-      {seat ? (
-        <RoleBadge kind={seat} department={me?.department} />
-      ) : (
-        <>
-          {shown !== "admin" && <RoleBadge kind={shown} />}
-          {member && me?.department && <DepartmentBadge department={me.department} />}
-        </>
-      )}
-    </span>
-  );
 
   return (
     <DropdownMenu>
@@ -113,26 +113,12 @@ export default function UserMenu({
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link to="/me" />}>
-            <UserRoundIcon />
-            โปรไฟล์ของฉัน
-          </DropdownMenuItem>
-          <DropdownMenuItem render={<Link to="/me/tickets" />}>
-            <TicketIcon />
-            ตั๋วของฉัน
-          </DropdownMenuItem>
-          {hasRole(role, "athlete") && (
-            <DropdownMenuItem render={<Link to="/sports" />}>
-              <MedalIcon />
-              ระบบนักกีฬา
+          {accountLinks(role).map(({ to, label, icon: Icon }) => (
+            <DropdownMenuItem key={to} render={<Link to={to} />}>
+              <Icon />
+              {label}
             </DropdownMenuItem>
-          )}
-          {member && (
-            <DropdownMenuItem render={<Link to="/staff/dashboard" />}>
-              <BriefcaseBusinessIcon />
-              ระบบทีมงาน
-            </DropdownMenuItem>
-          )}
+          ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={signOut}>

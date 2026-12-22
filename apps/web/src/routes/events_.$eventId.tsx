@@ -13,6 +13,7 @@ import {
   CircleCheck,
   ExternalLink,
   Lock,
+  LogIn,
   type LucideIcon,
   MapPin,
   Tag,
@@ -22,29 +23,30 @@ import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { Seats, useClaimTicket } from "@/components/event-claim";
+import { Seats, SignInToClaim, useClaimTicket } from "@/components/event-claim";
 import { EventDateChip } from "@/components/event-when-where";
 import { LoadingButton } from "@/components/loading-button";
-import { ParticipantShell } from "@/components/participant-shell";
 import { RichTextView } from "@/components/rich-text-view";
+import { SiteShell } from "@/components/site/site-shell";
 import { SportThumbnail } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok, formatRange } from "@/lib/bangkok-time";
 import { ApiError } from "@/lib/leadership";
-import { requireParticipantSession } from "@/lib/participant-auth";
+import { readViewer } from "@/lib/participant-auth";
 import {
   CLAIM_REFUSALS,
   type EventDetail,
   type OpenTicketType,
   TICKETS_KEY,
+  eventPath,
   ticketRef,
 } from "@/lib/tickets";
 
 export const Route = createFileRoute("/events_/$eventId")({
   ssr: false,
-  beforeLoad: async ({ context, location }) => ({
-    session: await requireParticipantSession(context.queryClient, location.href),
-  }),
+  beforeLoad: async ({ context }) => {
+    await readViewer(context.queryClient);
+  },
   head: () => ({
     meta: [{ title: "กิจกรรม · IT3Kings" }, { name: "robots", content: "noindex" }],
   }),
@@ -52,14 +54,20 @@ export const Route = createFileRoute("/events_/$eventId")({
 });
 
 function EventPage() {
-  const { session } = Route.useRouteContext();
   const { eventId } = Route.useParams();
   return (
-    <ParticipantShell userId={session.user.id}>
+    <SiteShell>
       <EventView eventId={eventId} />
-    </ParticipantShell>
+    </SiteShell>
   );
 }
+
+/** Whether a "not found" was told to someone signed out, who may see more once signed in. */
+const missedSignedOut = (error: ApiError) =>
+  !!error.body &&
+  typeof error.body === "object" &&
+  "signedIn" in error.body &&
+  error.body.signedIn === false;
 
 /** One event: details on the left, a sticky card with the ticket action on the right. */
 export function EventView({ eventId }: { eventId: string }) {
@@ -85,7 +93,26 @@ export function EventView({ eventId }: { eventId: string }) {
     return (
       <div className="flex w-full flex-col gap-6">
         <BackToEvents />
-        {detail.error instanceof ApiError && detail.error.status === 404 ? (
+        {detail.error instanceof ApiError &&
+        detail.error.status === 404 &&
+        missedSignedOut(detail.error) ? (
+          <EmptyState
+            icon={CalendarX}
+            title="ยังเปิดกิจกรรมนี้ไม่ได้"
+            description="กิจกรรมนี้อาจเปิดให้เฉพาะบางบัญชี ลองเข้าสู่ระบบก่อน หรืออาจถูกลบไปแล้ว"
+            action={
+              <Button
+                render={
+                  <Link to="/login" search={{ to: eventPath({ id: eventId, slug: null }) }} />
+                }
+                nativeButton={false}
+              >
+                <LogIn data-icon="inline-start" aria-hidden />
+                เข้าสู่ระบบ
+              </Button>
+            }
+          />
+        ) : detail.error instanceof ApiError && detail.error.status === 404 ? (
           <EmptyState
             icon={CalendarX}
             title="ไม่พบกิจกรรมนี้"
@@ -227,6 +254,9 @@ function Fact({
   );
 }
 
+const phoneBar =
+  "fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden";
+
 /** The types a caller sees: those they may claim or already hold. */
 export const shownTypes = (item: EventDetail) =>
   item.ticketTypes.filter((type) => type.eligible || type.held > 0);
@@ -242,6 +272,7 @@ function TicketAction({ item }: { item: EventDetail }) {
   const claimable = item.open ? types.filter((type) => type.canClaim) : [];
   const held = item.tickets;
   const checkedIn = held.filter((ticket) => ticket.checkedInAt).length;
+  const askSignIn = item.open && !item.signedIn;
 
   return (
     <>
@@ -275,7 +306,13 @@ function TicketAction({ item }: { item: EventDetail }) {
           </Button>
         )
       ) : types.length === 0 ? (
-        held.length === 0 && <p className="text-sm text-muted-foreground">ยังไม่มีตั๋วที่เปิดให้คุณรับ</p>
+        held.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            {item.signedIn
+              ? "ยังไม่มีตั๋วที่เปิดให้คุณรับ"
+              : "ตั๋วของกิจกรรมนี้เปิดให้เฉพาะบางบัญชี เข้าสู่ระบบเพื่อดูตั๋วที่คุณรับได้"}
+          </p>
+        )
       ) : (
         <>
           {item.capacity !== null && types.length > 1 && (
@@ -297,13 +334,22 @@ function TicketAction({ item }: { item: EventDetail }) {
               </li>
             ))}
           </ul>
-          <p className="text-xs text-muted-foreground">ยกเลิกตั๋วเองได้ก่อนเช็คอิน ที่นั่งจะคืนให้คนอื่น</p>
+          {item.signedIn && (
+            <p className="text-xs text-muted-foreground">ยกเลิกตั๋วเองได้ก่อนเช็คอิน ที่นั่งจะคืนให้คนอื่น</p>
+          )}
         </>
       )}
+      {/* One for all the types: phones get it in the bar below instead. */}
+      {askSignIn && <SignInToClaim to={eventPath(item)} className="hidden lg:inline-flex" />}
 
-      {/* On phones the card scrolls away, so the one ticket to take stays in reach. */}
+      {/* On phones the card scrolls away, so the one thing to press stays in reach. */}
+      {askSignIn && (
+        <div className={phoneBar}>
+          <SignInToClaim to={eventPath(item)} />
+        </div>
+      )}
       {claimable.length === 1 && held.length === 0 && claimable[0] && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+        <div className={phoneBar}>
           <LoadingButton
             icon={TicketIcon}
             size="lg"
@@ -352,7 +398,7 @@ function TicketTypeRow({
   onClaim: () => void;
 }) {
   const reason =
-    type.refusal && type.refusal !== "limit" && type.refusal !== "full"
+    type.refusal && !["limit", "full", "sign-in"].includes(type.refusal)
       ? CLAIM_REFUSALS[type.refusal]
       : null;
   const body = (
@@ -379,18 +425,20 @@ function TicketTypeRow({
       {type.maxPerUser > 1 && (
         <p className="text-xs text-muted-foreground">รับได้สูงสุด {type.maxPerUser} ใบต่อคน</p>
       )}
-      <LoadingButton
-        icon={TicketIcon}
-        size="lg"
-        variant={type.canClaim ? "default" : "secondary"}
-        className="h-11 w-full"
-        loading={pending}
-        disabled={!type.canClaim || disabled}
-        aria-label={single ? undefined : `รับตั๋ว ${type.name}`}
-        onClick={onClaim}
-      >
-        {type.canClaim ? (type.held > 0 ? "รับเพิ่ม" : "รับตั๋ว") : refusedLabel(type)}
-      </LoadingButton>
+      {type.refusal !== "sign-in" && (
+        <LoadingButton
+          icon={TicketIcon}
+          size="lg"
+          variant={type.canClaim ? "default" : "secondary"}
+          className="h-11 w-full"
+          loading={pending}
+          disabled={!type.canClaim || disabled}
+          aria-label={single ? undefined : `รับตั๋ว ${type.name}`}
+          onClick={onClaim}
+        >
+          {type.canClaim ? (type.held > 0 ? "รับเพิ่ม" : "รับตั๋ว") : refusedLabel(type)}
+        </LoadingButton>
+      )}
       {reason && <p className="text-xs text-muted-foreground">{reason}</p>}
     </>
   );
