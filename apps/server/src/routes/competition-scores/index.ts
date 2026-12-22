@@ -50,6 +50,7 @@ import {
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { canSport, sportAccessIsAsRead } from "../../policies/sports";
+import { chunks } from "../competition-matches/shared";
 
 const NOT_FOUND = "ไม่พบแมตช์นี้";
 const STALE = "แมตช์นี้ถูกแก้ไขโดยคนอื่นแล้ว โหลดใหม่ก่อนบันทึก";
@@ -374,6 +375,18 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
           }));
           const state = compute(match, [...events, ...records], await subMatchResults(db, match));
           const starting = match.status !== "live";
+          const rows = fresh.map((event, index) => ({
+            id: event.id,
+            matchId,
+            seq: match.scoreSeq + index + 1,
+            type: event.payload.type,
+            participantId: "participantId" in event.payload ? event.payload.participantId : null,
+            registrationId: "registrationId" in event.payload ? event.payload.registrationId : null,
+            payload: event.payload,
+            createdBy: user.id,
+            clientCreatedAt: new Date(event.clientAt),
+            createdAt: now,
+          }));
           try {
             await db.batch([
               abortUnless(
@@ -385,22 +398,8 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
                   matchAsRead(matchId, match.version),
                 ) ?? sql`0`,
               ),
-              db.insert(competitionScoreEvent).values(
-                fresh.map((event, index) => ({
-                  id: event.id,
-                  matchId,
-                  seq: match.scoreSeq + index + 1,
-                  type: event.payload.type,
-                  participantId:
-                    "participantId" in event.payload ? event.payload.participantId : null,
-                  registrationId:
-                    "registrationId" in event.payload ? event.payload.registrationId : null,
-                  payload: event.payload,
-                  createdBy: user.id,
-                  clientCreatedAt: new Date(event.clientAt),
-                  createdAt: now,
-                })),
-              ),
+              // 10 columns a row: a full queue of 100 taps is more than one statement may bind.
+              ...chunks(rows, 10).map((part) => db.insert(competitionScoreEvent).values(part)),
               ...resultStatements(db, {
                 matchId,
                 state,
