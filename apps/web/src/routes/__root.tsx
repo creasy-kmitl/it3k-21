@@ -126,10 +126,10 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootDocument() {
-  // On <html>, so dialogs and menus, which open outside the page, wear it too.
+  // Dark is the only mode. On <html>, so dialogs and menus, which open outside the page, wear it too.
   const ci = useCiTheme();
   return (
-    <html lang="th" className={ci ? "dark ci" : undefined}>
+    <html lang="th" className={ci ? "dark ci" : "dark"}>
       <head>
         <HeadContent />
       </head>
@@ -141,7 +141,7 @@ function RootDocument() {
           {/*<Header />*/}
           <Outlet />
         </div>
-        <Toaster richColors theme={ci ? "dark" : "light"} />
+        <Toaster richColors theme="dark" />
         <ConnectionStatus />
         <ViewModeBanner />
         {ci && <PolicyNotice />}

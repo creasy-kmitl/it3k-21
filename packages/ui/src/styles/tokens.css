@@ -1,7 +1,8 @@
 /*
- * The colour tokens of every app: shadcn variables for light (`:root`) and
- * dark (`.dark`). globals.css builds the main web's theme on them, and
- * apps/docs maps Fumadocs onto them, so both sites share one palette.
+ * The colour tokens of every app. globals.css builds the main web's theme on
+ * them, and apps/docs maps Fumadocs onto them, so both sites share one
+ * palette. Both always put `dark` on <html>: there is no light mode, and
+ * `:root` only holds shadcn's defaults.
  */
 :root {
   --background: oklch(1 0 0);
@@ -40,38 +41,40 @@
   --sidebar-ring: oklch(0.705 0.015 286.067);
 }
 
+/* The "Villain" CI's ink, bone and red. Every page of both sites wears it. */
 .dark {
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.444 0.177 26.899);
-  --primary-foreground: oklch(0.971 0.013 17.38);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --success: oklch(0.723 0.192 149.579);
-  --success-foreground: oklch(0.266 0.065 152.934);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.552 0.016 285.938);
+  --background: #0b0b0b;
+  --foreground: #ececec;
+  --card: #141414;
+  --card-foreground: #ececec;
+  --popover: #141414;
+  --popover-foreground: #ececec;
+  --primary: #c00000;
+  --primary-foreground: #ececec;
+  --secondary: #1d1d1d;
+  --secondary-foreground: #ececec;
+  --muted: #1d1d1d;
+  --muted-foreground: #9c9c9c;
+  --accent: #242424;
+  --accent-foreground: #ececec;
+  --destructive: #f04438;
+  --success: #5fa067;
+  --success-foreground: #0b0b0b;
+  --border: rgb(236 236 236 / 10%);
+  --input: rgb(236 236 236 / 15%);
+  --ring: #c00000;
   --chart-1: oklch(0.808 0.114 19.571);
   --chart-2: oklch(0.637 0.237 25.331);
   --chart-3: oklch(0.577 0.245 27.325);
   --chart-4: oklch(0.505 0.213 27.518);
   --chart-5: oklch(0.444 0.177 26.899);
-  --sidebar: oklch(0.21 0.006 285.885);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.637 0.237 25.331);
-  --sidebar-primary-foreground: oklch(0.971 0.013 17.38);
-  --sidebar-accent: oklch(0.274 0.006 286.033);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.552 0.016 285.938);
+  --sidebar: #141414;
+  --sidebar-foreground: #ececec;
+  /* `--primary` is too dark for text on ink; red text uses this one. */
+  --sidebar-primary: #ef4b45;
+  --sidebar-primary-foreground: #ececec;
+  --sidebar-accent: #242424;
+  --sidebar-accent-foreground: #ececec;
+  --sidebar-border: rgb(236 236 236 / 10%);
+  --sidebar-ring: #c00000;
 }

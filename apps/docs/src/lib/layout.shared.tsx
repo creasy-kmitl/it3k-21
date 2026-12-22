@@ -7,6 +7,7 @@ export function baseOptions(): BaseLayoutProps {
     nav: {
       title: appName,
     },
+    themeSwitch: { enabled: false },
     links: [{ text: "ไปที่เว็บไซต์ IT3Kings", url: webUrl, external: true }],
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
   };

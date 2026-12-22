@@ -23,12 +23,13 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   return (
-    <html lang="th" suppressHydrationWarning>
+    // Dark is the only mode, as on the web.
+    <html lang="th" className="dark">
       <head>
         <HeadContent />
       </head>
       <body className="flex min-h-screen flex-col">
-        <RootProvider>
+        <RootProvider theme={{ enabled: false }}>
           <Outlet />
         </RootProvider>
         <Scripts />

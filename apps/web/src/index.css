@@ -14,36 +14,20 @@
   --font-engraved: "Cinzel", serif;
 }
 
-/*
- * The CI as the shared tokens, so every shadcn part (cards, inputs, dialogs)
- * wears it. The root puts `dark ci` on <html> for every page but staff tools
- * (lib/site-theme.ts); `.ci .dark` beats a nested `dark` from tokens.css.
- */
-.ci,
-.ci .dark {
-  --background: #0b0b0b;
-  --foreground: #ececec;
-  --card: #141414;
-  --card-foreground: #ececec;
-  --popover: #141414;
-  --popover-foreground: #ececec;
-  --primary: #c00000;
-  --primary-foreground: #ececec;
-  --secondary: #1d1d1d;
-  --secondary-foreground: #ececec;
-  --muted: #1d1d1d;
-  --muted-foreground: #9c9c9c;
-  --accent: #242424;
-  --accent-foreground: #ececec;
-  --destructive: #f04438;
-  --success: #5fa067;
-  --success-foreground: #0b0b0b;
-  --border: rgb(236 236 236 / 10%);
-  --input: rgb(236 236 236 / 15%);
-  --ring: #c00000;
+/* Red text (`text-primary`) in the red that reads on ink; fills keep `--primary`. */
+@theme inline {
+  --text-color-primary: var(--sidebar-primary);
 }
 
-/* Styles for the CI pages only, on parts staff pages share (`ci:font-display`). */
+/* The browser's own parts (scrollbars, date pickers) follow the dark pages. */
+html {
+  color-scheme: dark;
+}
+
+/*
+ * The posters' lettering, on parts staff pages share (`ci:font-display`). The
+ * root puts `ci` on <html> for every page but staff tools (lib/site-theme.ts).
+ */
 @custom-variant ci (&:is(.ci *));
 
 /* Thai display text falls back to Plex at 700; never fake a heavier weight. */

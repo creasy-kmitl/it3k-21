@@ -2,7 +2,7 @@ import { useMatches } from "@tanstack/react-router";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
-    /** `plain`: the staff tools' light theme instead of the CI's (index.css `.ci`). */
+    /** `plain`: staff tools, which skip the CI's poster lettering (index.css `ci:`). */
     theme?: "plain";
   }
 }

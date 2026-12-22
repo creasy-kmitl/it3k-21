@@ -80,7 +80,8 @@ describe("live page", () => {
       false,
     );
     expect(await screen.findByText("หยุดชั่วคราว")).toBeTruthy();
-    expect(webView.container.querySelector(".animate-pulse")).toBeNull();
+    // Only the page: the header pulses too while it loads the account.
+    expect(webView.container.querySelector("main .animate-pulse")).toBeNull();
     cleanup();
 
     const tvView = await setup({ now: Date.now(), live: [paused], upcoming: [], recent: [] }, true);
