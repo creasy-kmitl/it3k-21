@@ -22,8 +22,13 @@ export interface RouterAppContext {
 }
 
 const SITE_TITLE = "IT3Kings";
+/** The site's own link preview, in the home page's words. */
+const SITE_OG_TITLE = `${SITE_TITLE} ครั้งที่ 21 · สามสถาบัน หนึ่งสนาม`;
 const SITE_DESCRIPTION =
-  "มหกรรมแข่งขันกีฬาสานสัมพันธ์ของนักศึกษาด้านเทคโนโลยีสารสนเทศจาก 3 สถาบันพระจอมเกล้า (มจธ., มจพ. และ สจล.)";
+  "งานกีฬาสานสัมพันธ์ไอทีสามพระจอมฯ กลับมาเป็นครั้งที่ 21 สี่ทีมจาก สจล. มจธ. และ มจพ. โดยมีไอทีลาดกระบังเป็นเจ้าภาพ";
+/** Drawn by scripts/og-image.ts. */
+const SITE_IMAGE = "/og.jpg";
+const SITE_IMAGE_ALT = "IT3K ครั้งที่ 21 สามสถาบัน หนึ่งสนาม ศึกที่ไม่มีใครยอมใคร";
 
 /**
  * Preloads for the fonts the first paint needs. Client-only pages (`ssr:
@@ -55,9 +60,10 @@ export function siteMeta({
   og: PageOg | null;
 }) {
   const title = og ? `${og.title} · ${SITE_TITLE}` : SITE_TITLE;
+  const ogTitle = og ? title : SITE_OG_TITLE;
   const description = og?.description ?? SITE_DESCRIPTION;
   // The site picture is drawn to the preview size; an event's cover is whatever was uploaded.
-  const image = og?.image ?? `${origin}/og.png`;
+  const image = og?.image ?? `${origin}${SITE_IMAGE}`;
   const imageSize = og?.image
     ? []
     : [
@@ -69,15 +75,15 @@ export function siteMeta({
     { name: "description", content: description },
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: SITE_TITLE },
-    { property: "og:title", content: title },
+    { property: "og:title", content: ogTitle },
     { property: "og:description", content: description },
     { property: "og:url", content: og ? `${origin}${path}` : origin },
     { property: "og:image", content: image },
     ...imageSize,
-    { property: "og:image:alt", content: og ? og.title : `${SITE_TITLE} — ${SITE_DESCRIPTION}` },
+    { property: "og:image:alt", content: og ? og.title : SITE_IMAGE_ALT },
     { property: "og:locale", content: "th_TH" },
     { name: "twitter:card", content: "summary_large_image" },
-    { name: "twitter:title", content: title },
+    { name: "twitter:title", content: ogTitle },
     { name: "twitter:description", content: description },
     { name: "twitter:image", content: image },
   ];
