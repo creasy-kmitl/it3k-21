@@ -16,7 +16,8 @@ import { resolve } from "node:path";
 import { findLocalD1 } from "@it3k/db/local-d1";
 import type { ProfileValues } from "@it3k/db/profile";
 import * as s from "@it3k/db/schema/index";
-import { inArray, like, notLike } from "drizzle-orm";
+import { DIVISION_PRESETS } from "@it3k/db/scoring/presets";
+import { and, eq, inArray, like, notLike } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 
 import {
@@ -28,6 +29,7 @@ import {
   emailOf,
   type Persona,
 } from "./personas";
+import { SCORING_DEMOS, type ScoringDemo } from "./scoring-demo";
 import {
   API_URL,
   SESSION_COOKIE,
@@ -1080,6 +1082,101 @@ db.transaction((tx) => {
     ])
     .run();
 });
+
+// ── 5. A match in progress on every kind of scoring screen ─────────────────
+// Inserted here, then played through the API as the sports staff persona, so
+// the scoring engines work out every score, period and rank.
+type DemoMatch = { id: string; play: ScoringDemo["play"]; finish: boolean };
+const demoMatches: DemoMatch[] = [];
+db.transaction((tx) => {
+  for (const demo of SCORING_DEMOS) {
+    const divisionId = division(demo.division).id;
+    const teamIds = demo.institutions.map((institution) => {
+      const existing = tx
+        .select({ id: s.competitionTeam.id })
+        .from(s.competitionTeam)
+        .where(
+          and(
+            eq(s.competitionTeam.divisionId, divisionId),
+            eq(s.competitionTeam.institution, institution),
+            eq(s.competitionTeam.seq, 1),
+          ),
+        )
+        .get();
+      if (existing) return existing.id;
+      const id = `demo-team-score-${demo.key}-${institution}`;
+      tx.insert(s.competitionTeam).values({ id, divisionId, institution, seq: 1 }).run();
+      return id;
+    });
+    const insert = (id: string, extra: Partial<typeof s.competitionMatch.$inferInsert>) => {
+      tx.insert(s.competitionMatch)
+        .values({
+          id,
+          divisionId,
+          stageName: demo.stageName,
+          matchNo: demo.matchNo,
+          roundNo: 1,
+          startAt: at(0, demo.time),
+          venueId: demo.venueId,
+          court: demo.court ?? null,
+          createdBy: techHead.id,
+          ...extra,
+        })
+        .run();
+      tx.insert(s.competitionMatchParticipant)
+        .values(teamIds.map((teamId, i) => ({ id: `${id}-${i + 1}`, matchId: id, slot: i + 1, teamId })))
+        .run();
+    };
+    const id = `demo-score-${demo.key}`;
+    insert(id, {});
+    for (const [i, sub] of (demo.subMatches ?? []).entries()) {
+      const subId = `${id}-sub${i + 1}`;
+      // Rubbers are singles or doubles games, as the sub-match form sets them.
+      insert(subId, {
+        parentMatchId: id,
+        subOrder: i + 1,
+        matchNo: null,
+        stageName: sub.stageName,
+        scoringConfig: DIVISION_PRESETS["table-tennis-singles-male"]?.scoringConfig ?? null,
+      });
+      if (sub.play) demoMatches.push({ id: subId, play: sub.play, finish: true });
+    }
+    demoMatches.push({ id, play: demo.play, finish: false });
+  }
+});
+
+const scorerCookie = await cookieFor(PERSONAS.sportsStaff.id);
+async function scoreApi(path: string, body: unknown) {
+  const res = await fetch(`${API_URL}/api/competition/scores/${path}`, {
+    method: "POST",
+    headers: {
+      cookie: scorerCookie,
+      origin: "http://localhost:3001",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Scoring ${path} failed: ${res.status} ${await res.text()}`);
+  return (await res.json()) as {
+    match: { version: number };
+    sides: { id: string }[];
+  };
+}
+for (const { id, play, finish } of demoMatches) {
+  let board = await scoreApi(`${id}/start`, {});
+  if (play) {
+    const events = play(board.sides.map((side) => side.id)).map((payload) => ({
+      id: crypto.randomUUID(),
+      clientAt: Date.now(),
+      payload,
+    }));
+    // A few at a time: D1 takes at most 100 bound values per statement.
+    for (let i = 0; i < events.length; i += 10) {
+      board = await scoreApi(`${id}/events`, { events: events.slice(i, i + 10) });
+    }
+  }
+  if (finish) await scoreApi(`${id}/finish`, { force: false, version: board.match.version });
+}
 
 writeFileSync(SESSIONS_FILE, `${JSON.stringify(sessions, null, 2)}\n`);
 console.log(`Seeded ${ALL_ACCOUNTS.length} demo accounts into ${file}`);

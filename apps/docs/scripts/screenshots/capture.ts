@@ -75,14 +75,24 @@ async function take(ctx: BrowserContext, shot: Shot, suffix: string) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(800);
   if (shot.act) await shot.act(page);
-  // Hide toasts and the TanStack devtools badges.
+  // Hide toasts, the TanStack devtools badges, the dev-stage badge and the policy notice.
   await page.addStyleTag({
-    content: `[data-sonner-toaster], .tsqd-parent-container, .TanStackRouterDevtools { display: none !important; } ${shot.css ?? ""}`,
+    content: `[data-sonner-toaster], [data-stage-badge], [aria-label="ประกาศคุกกี้และนโยบาย"], .tsqd-parent-container, .TanStackRouterDevtools { display: none !important; } ${shot.css ?? ""}`,
   });
 
   const png = resolve(OUT, `${shot.file}${suffix}.png`);
   mkdirSync(dirname(png), { recursive: true });
   if (shot.sidebar) {
+    // Grow the window until the menu fits, so no item is scrolled out of the picture.
+    const hidden = await page
+      .locator("[data-sidebar='content']")
+      .first()
+      .evaluate((el) => el.scrollHeight - el.clientHeight);
+    if (hidden > 0) {
+      const { width, height } = VIEWPORTS.desktop.viewport;
+      await page.setViewportSize({ width, height: height + hidden });
+      await page.waitForTimeout(400);
+    }
     const sidebar = page.locator("[data-slot='sidebar-container'], [data-sidebar='sidebar']").first();
     await sidebar.screenshot({ path: png });
   } else {
