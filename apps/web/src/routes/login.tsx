@@ -18,7 +18,8 @@ import { profileApi } from "@/lib/profile";
 import { toastError } from "@/lib/errors";
 
 // Better Auth redirects back to `errorCallbackURL` with the failure reason in `?error=`.
-// `to` is the page a signed-out visitor asked for; they return to it after signing in.
+// `to` is the page to go back to after signing in: one that needed an account, or the
+// public page they pressed "sign in" on.
 const searchSchema = z.object({
   error: z.string().optional(),
   error_description: z.string().optional(),
@@ -103,7 +104,9 @@ function RouteComponent() {
             <Wordmark className="text-3xl text-ci-bone" />
             <h1 className="text-silver font-display text-6xl leading-[1.1] font-black">เข้าสู่ระบบ</h1>
             <p className="text-base leading-relaxed text-ci-bone/60">
-              {to ? "ต้องเข้าสู่ระบบก่อนจึงจะดูหน้านี้ได้" : "เข้าสู่ระบบเพื่อลงทะเบียนผู้เข้าร่วมหรือใช้งานระบบทีมงาน"}
+              {to
+                ? "เข้าสู่ระบบแล้วเราจะพาคุณกลับไปหน้าเดิม"
+                : "เข้าสู่ระบบเพื่อลงทะเบียนผู้เข้าร่วมหรือใช้งานระบบทีมงาน"}
             </p>
           </header>
 

@@ -51,6 +51,7 @@ function detail(overrides: Partial<EventDetail> = {}): EventDetail {
     claimed: false,
     ticketTypes: [ticketType()],
     tickets: [],
+    signedIn: true,
     ...overrides,
   };
 }
@@ -163,7 +164,11 @@ describe("/events/$eventId", () => {
           content: {
             type: "doc",
             content: [
-              { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "กำหนดการ" }] },
+              {
+                type: "heading",
+                attrs: { level: 2 },
+                content: [{ type: "text", text: "กำหนดการ" }],
+              },
               {
                 type: "paragraph",
                 content: [{ type: "text", text: "เปิดประตู", marks: [{ type: "bold" }] }],
@@ -171,7 +176,13 @@ describe("/events/$eventId", () => {
             ],
           },
           ticketTypes: [
-            ticketType({ id: "tt-vip", name: "VIP", description: "แถวหน้า", remaining: 2, capacity: 10 }),
+            ticketType({
+              id: "tt-vip",
+              name: "VIP",
+              description: "แถวหน้า",
+              remaining: 2,
+              capacity: 10,
+            }),
             ticketType({ id: "tt-fan", name: "แฟนคลับ", maxPerUser: 3, held: 1 }),
             ticketType({
               id: "tt-sport",
@@ -195,9 +206,9 @@ describe("/events/$eventId", () => {
     expect(view.queryByText("ทีมงาน")).toBeNull();
     // One they could hold but cannot take now says why.
     expect(view.getByText("เฉพาะนักกีฬาในรายชื่อของกิจกรรมนี้")).toBeTruthy();
-    expect(
-      (view.getByRole("button", { name: "รับตั๋ว นักกีฬา" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((view.getByRole("button", { name: "รับตั๋ว นักกีฬา" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect(view.getByText("รับได้สูงสุด 3 ใบต่อคน")).toBeTruthy();
     expect(view.getByText("มีแล้ว 1/3")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "รับตั๋ว VIP" }));
@@ -211,5 +222,47 @@ describe("/events/$eventId", () => {
       },
     });
     expect(await view.findByText(/ไม่พบกิจกรรมนี้/)).toBeTruthy();
+  });
+
+  const returnPath = (link: HTMLElement) =>
+    new URL(link.getAttribute("href") ?? "", "http://x").searchParams.get("to");
+
+  test("signed out, shows seats and one way to sign in and come back", async () => {
+    const view = await setup({
+      event: async () =>
+        detail({
+          signedIn: false,
+          ticketTypes: [
+            ticketType({ canClaim: false, refusal: "sign-in" }),
+            ticketType({ id: "tt-2", name: "VIP", canClaim: false, refusal: "sign-in" }),
+          ],
+        }),
+    });
+    expect(await view.findByRole("heading", { name: "คอนเสิร์ต" })).toBeTruthy();
+    expect(view.getByText("VIP")).toBeTruthy();
+    expect(view.queryByRole("button", { name: /^รับตั๋ว/ })).toBeNull();
+    // Once in the card (wide screens), once in the bottom bar (phones).
+    const links = view.getAllByRole("button", { name: "เข้าสู่ระบบเพื่อรับตั๋ว" });
+    expect(links.map(returnPath)).toEqual(["/events/concert", "/events/concert"]);
+  });
+
+  test("signed out, a closed event does not ask for sign-in", async () => {
+    const view = await setup({ event: async () => detail({ signedIn: false, open: false }) });
+    expect(await view.findByRole("button", { name: "ปิดรับตั๋วแล้ว" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "เข้าสู่ระบบเพื่อรับตั๋ว" })).toBeNull();
+  });
+
+  test("signed out, an event it cannot find offers sign-in", async () => {
+    const view = await setup(
+      {
+        event: async () => {
+          throw new ApiError(404, "ไม่พบกิจกรรมนี้", { code: "missing", signedIn: false });
+        },
+      },
+      "football",
+    );
+    expect(returnPath(await view.findByRole("button", { name: "เข้าสู่ระบบ" }))).toBe(
+      "/events/football",
+    );
   });
 });

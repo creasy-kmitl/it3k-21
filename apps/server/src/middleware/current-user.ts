@@ -7,6 +7,7 @@ import { IMPERSONATION_MAX_AGE } from "@it3k/auth";
 import { hasRole, isMember } from "@it3k/auth/permissions";
 import { type SQL, eq, sql } from "drizzle-orm";
 import type { AuditableLogger } from "evlog";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { type ViewAs, readViewAs } from "./view-as";
@@ -190,6 +191,30 @@ export function requireUser(deps: RouteDeps, options: { viewAs?: "apply" | "igno
     c.set("db", db);
     c.set("user", current);
     await next();
+  });
+}
+
+/** For routes open to signed-out visitors too: `user` is missing for them. */
+export type OptionalUserEnv = {
+  Variables: Omit<CurrentUserEnv["Variables"], "user"> & { user?: CurrentUser };
+};
+
+/**
+ * `requireUser` for pages anyone may read: no session means no `user`. A
+ * session that is there still has to pass every check `requireUser` makes.
+ */
+export function optionalUser(deps: RouteDeps) {
+  return createMiddleware<OptionalUserEnv>(async (c, next) => {
+    const session = await deps.getSession(c.req.raw.headers);
+    if (!session) {
+      c.set("db", deps.getDb());
+      return next();
+    }
+    // Hands over the session just read, so it is not looked up twice.
+    return requireUser({ ...deps, getSession: async () => session })(
+      c as unknown as Context<CurrentUserEnv>,
+      next,
+    );
   });
 }
 

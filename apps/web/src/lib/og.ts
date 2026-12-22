@@ -1,6 +1,6 @@
 // Link previews (Open Graph) for pages people share: /events, one event, and
-// a ticket. Those pages render only in the browser (`ssr: false`) behind a
-// sign-in, but chat apps and social sites fetch previews signed out and run
+// a ticket. Those pages render only in the browser (`ssr: false`), where the
+// session is, but chat apps and social sites fetch previews signed out and run
 // no JavaScript. So the root route, which always renders on the server,
 // looks the page up through the public preview API and puts its tags in the
 // document head. The QR and anything about the viewer stay out of previews.

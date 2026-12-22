@@ -40,8 +40,12 @@ const search = (text: string) => async (page: Page) => {
 };
 
 /** Opens the account dropdown inside `scope`. */
+// On phones the site header's account menu is part of its sheet, a dialog.
 const openMenu = (scope: string) => async (page: Page) => {
-  await page.locator(`${scope} [aria-haspopup="menu"]`).last().click();
+  await page
+    .locator(`${scope} :is([aria-haspopup="menu"], [aria-haspopup="dialog"]):visible`)
+    .last()
+    .click();
   await page.waitForTimeout(500);
 };
 

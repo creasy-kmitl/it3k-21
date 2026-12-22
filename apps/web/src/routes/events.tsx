@@ -9,21 +9,22 @@ import { useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { Seats, useClaimTicket } from "@/components/event-claim";
+import { Seats, SignInToClaim, useClaimTicket } from "@/components/event-claim";
 import { EventDateChip, EventWhen, EventWhere } from "@/components/event-when-where";
 import { LoadingButton } from "@/components/loading-button";
-import { ParticipantShell } from "@/components/participant-shell";
 import { SegmentedControl } from "@/components/segmented-control";
+import { SiteShell } from "@/components/site/site-shell";
 import { SportThumbnail } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
-import { requireParticipantSession } from "@/lib/participant-auth";
-import { type OpenEvent, TICKETS_KEY, ticketRef } from "@/lib/tickets";
+import { readViewer } from "@/lib/participant-auth";
+import { type OpenEvent, TICKETS_KEY, eventPath, ticketRef } from "@/lib/tickets";
 
+// Public, but each account sees its own tickets, so it renders where the session is.
 export const Route = createFileRoute("/events")({
   ssr: false,
-  beforeLoad: async ({ context, location }) => ({
-    session: await requireParticipantSession(context.queryClient, location.href),
-  }),
+  beforeLoad: async ({ context }) => {
+    await readViewer(context.queryClient);
+  },
   head: () => ({
     meta: [{ title: "กิจกรรม · IT3Kings" }, { name: "robots", content: "noindex" }],
   }),
@@ -31,11 +32,10 @@ export const Route = createFileRoute("/events")({
 });
 
 function EventsPage() {
-  const { session } = Route.useRouteContext();
   return (
-    <ParticipantShell userId={session.user.id}>
+    <SiteShell>
       <EventsView />
-    </ParticipantShell>
+    </SiteShell>
   );
 }
 
@@ -44,7 +44,10 @@ type Show = "all" | EventType | "mine";
 const matches = (item: OpenEvent, show: Show) =>
   show === "all" || (show === "mine" ? item.claimed : item.type === show);
 
-/** Events open for tickets that the signed-in account may claim, soonest first. */
+/**
+ * Events open for tickets, soonest first: those the account may claim, or
+ * signed out, those open to everyone.
+ */
 export function EventsView() {
   const { tickets } = useApis();
   const open = useQuery({
@@ -53,6 +56,7 @@ export function EventsView() {
   });
   const [show, setShow] = useState<Show>("all");
   const items = open.data?.items ?? [];
+  const signedIn = open.data?.signedIn ?? false;
   const visible = items.filter((item) => matches(item, show));
 
   return (
@@ -65,15 +69,17 @@ export function EventsView() {
           </h1>
           <p className="text-muted-foreground">รับตั๋วกิจกรรมที่เปิดอยู่ แล้วแสดง QR ของตั๋วที่จุดเช็คอินหน้างาน</p>
         </div>
-        <Button
-          variant="outline"
-          className="self-start sm:self-auto"
-          render={<Link to="/me/tickets" />}
-          nativeButton={false}
-        >
-          <TicketIcon data-icon="inline-start" aria-hidden />
-          ตั๋วของฉัน
-        </Button>
+        {signedIn && (
+          <Button
+            variant="outline"
+            className="self-start sm:self-auto"
+            render={<Link to="/me/tickets" />}
+            nativeButton={false}
+          >
+            <TicketIcon data-icon="inline-start" aria-hidden />
+            ตั๋วของฉัน
+          </Button>
+        )}
       </header>
 
       {open.isPending ? (
@@ -99,7 +105,7 @@ export function EventsView() {
                 { value: "all", label: "ทั้งหมด" },
                 { value: "sport", label: EVENT_TYPE_LABELS.sport },
                 { value: "general", label: EVENT_TYPE_LABELS.general },
-                { value: "mine", label: "มีตั๋วแล้ว" },
+                ...(signedIn ? [{ value: "mine" as const, label: "มีตั๋วแล้ว" }] : []),
               ]}
             />
             <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -116,7 +122,7 @@ export function EventsView() {
             <ul className="grid auto-rows-fr gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {visible.map((item) => (
                 <li key={item.id} className="flex">
-                  <EventCard item={item} />
+                  <EventCard item={item} signedIn={signedIn} />
                 </li>
               ))}
             </ul>
@@ -131,7 +137,7 @@ export function EventsView() {
  * One event as a poster card. The whole card opens the event's page (the
  * title's link stretches over it); the claim button sits above that link.
  */
-function EventCard({ item }: { item: OpenEvent }) {
+function EventCard({ item, signedIn }: { item: OpenEvent; signedIn: boolean }) {
   const claim = useClaimTicket(item);
   // Only the types the caller may take, or already holds.
   const types = item.ticketTypes.filter((type) => type.eligible || type.held > 0);
@@ -201,15 +207,19 @@ function EventCard({ item }: { item: OpenEvent }) {
           ) : only ? (
             <>
               <Seats capacity={only.capacity} remaining={only.remaining} />
-              <LoadingButton
-                icon={TicketIcon}
-                className="h-11 w-full sm:h-9"
-                loading={claim.isPending}
-                disabled={!only.canClaim}
-                onClick={() => claim.mutate({ id: only.id, name: only.name })}
-              >
-                {only.canClaim ? "รับตั๋ว" : only.refusal === "full" ? "ตั๋วเต็มแล้ว" : "ปิดรับแล้ว"}
-              </LoadingButton>
+              {only.refusal === "sign-in" ? (
+                <SignInToClaim to={eventPath(item)} className="sm:h-9" />
+              ) : (
+                <LoadingButton
+                  icon={TicketIcon}
+                  className="h-11 w-full sm:h-9"
+                  loading={claim.isPending}
+                  disabled={!only.canClaim}
+                  onClick={() => claim.mutate({ id: only.id, name: only.name })}
+                >
+                  {only.canClaim ? "รับตั๋ว" : only.refusal === "full" ? "ตั๋วเต็มแล้ว" : "ปิดรับแล้ว"}
+                </LoadingButton>
+              )}
             </>
           ) : types.length > 1 ? (
             <>
@@ -223,6 +233,9 @@ function EventCard({ item }: { item: OpenEvent }) {
                 เลือกประเภทตั๋ว ({types.length})
               </Button>
             </>
+          ) : !signedIn ? (
+            // Its tickets are only for some accounts; signing in tells which.
+            <SignInToClaim to={eventPath(item)} className="sm:h-9" />
           ) : (
             <p className="text-sm text-muted-foreground">ยังไม่มีตั๋วที่เปิดให้คุณรับ</p>
           )}

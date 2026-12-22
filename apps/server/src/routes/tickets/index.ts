@@ -1,6 +1,7 @@
-// Event tickets. Any signed-in account claims its own tickets to an event
-// that is open for tickets, of a ticket type whose rules it passes (roles,
-// institutions, sports, listed athletes), up to the type's per-person limit.
+// Event tickets. Anyone may look at the events, signed out too; any signed-in
+// account claims its own tickets to an event that is open for tickets, of a
+// ticket type whose rules it passes (roles, institutions, sports, listed
+// athletes), up to the type's per-person limit.
 // Each ticket's QR is what the kiosk scans.
 import type { Database } from "@it3k/db";
 import {
@@ -20,10 +21,11 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import {
-  type CurrentUserEnv,
+  type OptionalUserEnv,
   type RouteDeps,
   abortUnless,
   constraintError,
+  optionalUser,
   requireJsonPosts,
   requireUser,
 } from "../../middleware/current-user";
@@ -33,6 +35,7 @@ import { type MailDeps, queueEmails, recipientOf } from "../../email/mailer";
 import { byRef, expectedAt } from "../events/checkins";
 import {
   type Claimer,
+  SIGNED_OUT,
   type TicketTypeRow,
   claimableSql,
   eventCountOf,
@@ -56,6 +59,7 @@ const REFUSALS = {
   limit: "คุณรับตั๋วประเภทนี้ครบจำนวนแล้ว",
   "not-listed": "คุณไม่อยู่ในรายชื่อของกิจกรรมนี้",
   "not-eligible": "ตั๋วประเภทนี้ไม่ได้เปิดให้คุณรับ",
+  "sign-in": "เข้าสู่ระบบก่อนรับตั๋ว",
 } as const;
 type RefusalCode = keyof typeof REFUSALS;
 type ClaimRefusal = { code: RefusalCode; message: string };
@@ -67,7 +71,7 @@ const MAX_OPEN_EVENTS = 200;
 type EventRow = Pick<typeof event.$inferSelect, "id" | "ticketsOpen" | "endAt" | "ticketCapacity">;
 
 /** Tickets handed out per type, and those `userId` holds per type. */
-async function typeCounts(db: Database, typeIds: string[], userId: string) {
+async function typeCounts(db: Database, typeIds: string[], userId: string | null) {
   const total = new Map<string, number>();
   const held = new Map<string, number>();
   if (typeIds.length === 0) return { total, held };
@@ -137,16 +141,28 @@ async function sportsOf(db: Database, eventIds: string[]) {
  * Events as the participant pages show them, limited to those `userId` may
  * see: any general event, one with a ticket type whose rules they pass, or
  * one they hold a ticket to. Each type says whether they can claim it now.
+ *
+ * Signed out (`userId` null) sees what a new account would, except that types
+ * with rules it fails are left out, and claiming asks to sign in.
  */
-async function loadEventCards(db: Database, userId: string, where: SQL | undefined, now: Date) {
-  const holds = sql`exists (select 1 from ${eventTicket} where ${eventTicket.eventId} = ${event.id} and ${eventTicket.userId} = ${userId})`;
+async function loadEventCards(
+  db: Database,
+  userId: string | null,
+  where: SQL | undefined,
+  now: Date,
+) {
+  const holds =
+    userId === null
+      ? sql`0`
+      : sql`exists (select 1 from ${eventTicket} where ${eventTicket.eventId} = ${event.id} and ${eventTicket.userId} = ${userId})`;
   const rows = await db
     .select({
       event,
       venue: { id: venue.id, name: venue.name, externalUrl: venue.externalUrl },
       ticketCount: eventCountOf(sql`${event.id}`),
       claimed: sql<number>`${holds}`,
-      listed: sql<number>`${expectedAt(sql`${event.id}`, userId)}`,
+      listed:
+        userId === null ? sql<number>`0` : sql<number>`${expectedAt(sql`${event.id}`, userId)}`,
     })
     .from(event)
     .leftJoin(venue, eq(venue.id, event.venueId))
@@ -163,7 +179,7 @@ async function loadEventCards(db: Database, userId: string, where: SQL | undefin
           .from(eventTicketType)
           .where(inArray(eventTicketType.eventId, ids))
           .orderBy(asc(eventTicketType.sortOrder), asc(eventTicketType.createdAt)),
-    loadClaimer(db, userId),
+    userId === null ? SIGNED_OUT : loadClaimer(db, userId),
   ]);
   const counts = await typeCounts(
     db,
@@ -174,11 +190,17 @@ async function loadEventCards(db: Database, userId: string, where: SQL | undefin
     const listed = !!row.listed;
     const eventCount = Number(row.ticketCount);
     const ticketTypes = types
-      .filter((type) => type.eventId === row.event.id)
+      .filter(
+        (type) =>
+          type.eventId === row.event.id &&
+          (userId !== null || ruleRefusal(type, claimer, listed) === null),
+      )
       .map((type) => {
         const typeCount = counts.total.get(type.id) ?? 0;
         const held = counts.held.get(type.id) ?? 0;
-        const why = whyNot(row.event, type, { claimer, listed, eventCount, typeCount, held }, now);
+        const why =
+          whyNot(row.event, type, { claimer, listed, eventCount, typeCount, held }, now) ??
+          (userId === null ? refusal("sign-in") : null);
         return {
           id: type.id,
           name: type.name,
@@ -280,42 +302,40 @@ async function loadTickets(db: Database, userId: string, where?: SQL) {
 }
 
 export const createTicketRoutes = (deps: RouteDeps & MailDeps) =>
-  new Hono<CurrentUserEnv>()
+  new Hono<OptionalUserEnv>()
     .use(requireJsonPosts)
-    .use(requireUser(deps))
-    .use(limitJsonBody)
 
-    // The caller's tickets, soonest event first.
-    .get("/", async (c) => {
-      const items = await loadTickets(c.var.db, c.var.user.id);
-      return c.json({ items }, 200);
-    })
-
+    // The two event pages come before `requireUser`: they are open to everyone.
     // Events the caller can claim a ticket to (or already holds one for),
     // still open and not over.
-    .get("/events", async (c) => {
+    .get("/events", optionalUser(deps), async (c) => {
       const now = new Date();
+      const me = c.var.user?.id ?? null;
       const items = await loadEventCards(
         c.var.db,
-        c.var.user.id,
+        me,
         and(eq(event.ticketsOpen, true), gt(event.endAt, now)),
         now,
       );
-      return c.json({ items }, 200);
+      return c.json({ signedIn: me !== null, items }, 200);
     })
 
     // One event's page: open or not, as long as the caller may see it, with
     // the tickets they hold. Ticket codes (the QR) are left out; only the
-    // ticket page shows them.
-    .get("/events/:id", validate("param", idParam), async (c) => {
+    // ticket page shows them. Not found while signed out may only mean the
+    // event is for some accounts, so `signedIn` lets the page offer sign-in.
+    .get("/events/:id", optionalUser(deps), validate("param", idParam), async (c) => {
       const db = c.var.db;
-      const me = c.var.user.id;
+      const me = c.var.user?.id ?? null;
+      const signedIn = me !== null;
       const [item] = await loadEventCards(db, me, byRef(c.req.valid("param").id), new Date());
-      if (!item) return c.json({ code: "missing" as const, message: NO_EVENT }, 404);
-      const tickets = await loadTickets(db, me, eq(eventTicket.eventId, item.id));
+      if (!item) return c.json({ code: "missing" as const, message: NO_EVENT, signedIn }, 404);
+      const tickets =
+        me === null ? [] : await loadTickets(db, me, eq(eventTicket.eventId, item.id));
       return c.json(
         {
           ...item,
+          signedIn,
           tickets: tickets.map((ticket) => ({
             id: ticket.id,
             ticketType: ticket.ticketType,
@@ -324,6 +344,16 @@ export const createTicketRoutes = (deps: RouteDeps & MailDeps) =>
         },
         200,
       );
+    })
+
+    // Everything below is about the caller's own tickets.
+    .use(requireUser(deps))
+    .use(limitJsonBody)
+
+    // The caller's tickets, soonest event first.
+    .get("/", async (c) => {
+      const items = await loadTickets(c.var.db, c.var.user.id);
+      return c.json({ items }, 200);
     })
 
     // The caller's tickets to one event (by id or slug), QR codes included.

@@ -1,5 +1,8 @@
+import { Button } from "@it3k/ui/components/button";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { LogInIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { useApis } from "@/lib/api-context";
@@ -20,6 +23,21 @@ export function useClaimTicket(event: { id: string; name: string }) {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: TICKETS_KEY }),
   });
+}
+
+/** Where the claim button would be for someone signed out; they come back to `to`. */
+export function SignInToClaim({ to, className }: { to: string; className?: string }) {
+  return (
+    <Button
+      size="lg"
+      className={cn("h-11 w-full", className)}
+      render={<Link to="/login" search={{ to }} />}
+      nativeButton={false}
+    >
+      <LogInIcon data-icon="inline-start" aria-hidden />
+      เข้าสู่ระบบเพื่อรับตั๋ว
+    </Button>
+  );
 }
 
 /** Seats left, with a bar that fills as tickets go. */

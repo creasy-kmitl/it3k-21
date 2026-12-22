@@ -75,6 +75,7 @@ describe("/events", () => {
   test("lists open events, with held tickets marked", async () => {
     const view = await setup({
       openEvents: async () => ({
+        signedIn: true,
         items: [
           openEvent({ id: "e-1", name: "พิธีเปิด", claimed: true }),
           openEvent(),
@@ -105,16 +106,16 @@ describe("/events", () => {
     expect(view.getAllByRole("button", { name: "รับตั๋ว" })).toHaveLength(2);
     // Several types to choose from send the claim to the event's page,
     // counting only the ones the caller may take.
-    expect(
-      view.getByRole("button", { name: "เลือกประเภทตั๋ว (2)" }).getAttribute("href"),
-    ).toBe("/events/concert");
+    expect(view.getByRole("button", { name: "เลือกประเภทตั๋ว (2)" }).getAttribute("href")).toBe(
+      "/events/concert",
+    );
   });
 
   test("claiming a ticket marks the event as held", async () => {
     let claimed = false;
     const asked: string[][] = [];
     const view = await setup({
-      openEvents: async () => ({ items: [openEvent({ claimed })] }),
+      openEvents: async () => ({ signedIn: true, items: [openEvent({ claimed })] }),
       claim: async (eventId, ticketTypeId) => {
         asked.push([eventId, ticketTypeId]);
         claimed = true;
@@ -149,8 +150,11 @@ describe("/events", () => {
   test("a full event cannot be claimed", async () => {
     const view = await setup({
       openEvents: async () => ({
+        signedIn: true,
         items: [
-          openEvent({ remaining: 0 }, [ticketType({ remaining: 0, canClaim: false, refusal: "full" })]),
+          openEvent({ remaining: 0 }, [
+            ticketType({ remaining: 0, canClaim: false, refusal: "full" }),
+          ]),
         ],
       }),
       claim: async () => {
@@ -165,6 +169,7 @@ describe("/events", () => {
   test("filters by event type and by tickets held", async () => {
     const view = await setup({
       openEvents: async () => ({
+        signedIn: true,
         items: [
           openEvent({ id: "e-1", name: "พิธีเปิด", claimed: true }),
           openEvent({
@@ -188,7 +193,30 @@ describe("/events", () => {
   });
 
   test("says so when nothing is open", async () => {
-    const view = await setup({ openEvents: async () => ({ items: [] }) });
+    const view = await setup({ openEvents: async () => ({ signedIn: true, items: [] }) });
     expect(await view.findByText("ตอนนี้ยังไม่มีกิจกรรมที่เปิดรับตั๋ว")).toBeTruthy();
+  });
+
+  test("signed out, each event asks to sign in and come back to it", async () => {
+    const view = await setup({
+      openEvents: async () => ({
+        signedIn: false,
+        items: [
+          openEvent({}, [ticketType({ canClaim: false, refusal: "sign-in" })]),
+          // Every type has rules the API keeps to itself until sign-in.
+          openEvent({ id: "e 3", slug: null, name: "งานเลี้ยงทีมงาน" }, []),
+        ],
+      }),
+    });
+    expect(await view.findByText("คอนเสิร์ต")).toBeTruthy();
+    expect(
+      view
+        .getAllByRole("button", { name: "เข้าสู่ระบบเพื่อรับตั๋ว" })
+        .map((link) => new URL(link.getAttribute("href") ?? "", "http://x").searchParams.get("to")),
+    ).toEqual(["/events/concert", "/events/e%203"]);
+    expect(view.queryByRole("button", { name: "รับตั๋ว" })).toBeNull();
+    // Nothing of an account's own is offered.
+    expect(view.queryByRole("button", { name: "ตั๋วของฉัน" })).toBeNull();
+    expect(view.queryByRole("button", { name: "มีตั๋วแล้ว" })).toBeNull();
   });
 });

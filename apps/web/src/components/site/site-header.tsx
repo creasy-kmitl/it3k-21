@@ -9,16 +9,22 @@ import {
 } from "@it3k/ui/components/sheet";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
-import { Link } from "@tanstack/react-router";
-import { BookOpenIcon, ExternalLinkIcon, MenuIcon } from "lucide-react";
+import { Link, useLocation } from "@tanstack/react-router";
+import { BookOpenIcon, ExternalLinkIcon, LogOutIcon, MenuIcon } from "lucide-react";
 import { useState } from "react";
 
-import { AccountMenuLabel } from "../account-menu";
+import { AccountAvatar, AccountMenuLabel, useSignOut } from "../account-menu";
 import { StageBadge } from "../stage-badge";
-import UserMenu, { type UserMenuClient } from "../user-menu";
+import UserMenu, { type UserMenuClient, useAccountStanding } from "../user-menu";
 import { Wordmark } from "./brand";
 import { docsPage } from "@/lib/docs";
-import { PUBLIC_LINKS, type SiteLink, accountActions, useViewedSession } from "@/lib/site-nav";
+import {
+  PUBLIC_LINKS,
+  type SiteLink,
+  accountActions,
+  accountLinks,
+  useViewedSession,
+} from "@/lib/site-nav";
 
 /** The CI's red call to action, and its quiet sibling. */
 export const ciButton = {
@@ -36,14 +42,20 @@ const navLink =
   "rounded-full px-3 py-1.5 text-sm font-medium text-ci-bone/70 transition-colors hover:text-ci-bone data-[status=active]:text-ci-bone data-[status=active]:bg-ci-bone/10";
 
 /**
- * The home page's bar: the competition pages for everyone, then what the
- * account does next (by role) and its profile menu. On phones the links fold
- * into a sheet and only the profile picture stays in the bar.
+ * The home page's bar: the public pages for everyone, then what the account
+ * does next (by role) and its profile menu. On phones all of it folds into
+ * one sheet, opened by a button that carries the profile picture.
  */
 export function SiteHeader({ menuClient }: { menuClient?: UserMenuClient }) {
   const session = useViewedSession();
   const user = session.data?.user;
-  const actions = session.isPending ? [] : accountActions(user?.role, !!user);
+  const from = useLocation({ select: (location) => location.href });
+  // A next step that is already one of the bar's links would only repeat it.
+  const actions = session.isPending
+    ? []
+    : accountActions(user?.role, !!user, from).filter(
+        (action) => !PUBLIC_LINKS.some((link) => link.to === action.to),
+      );
 
   return (
     <header className="sticky top-0 z-40 border-b border-ci-bone/5 bg-ci-ink/75 backdrop-blur-md">
@@ -72,45 +84,53 @@ export function SiteHeader({ menuClient }: { menuClient?: UserMenuClient }) {
             <Skeleton
               role="status"
               aria-label="กำลังโหลด"
-              className="h-10 w-28 rounded-full bg-ci-bone/10"
+              className="hidden h-10 w-28 rounded-full bg-ci-bone/10 md:block"
             />
           ) : (
-            <>
-              <div className="hidden items-center gap-2 md:flex">
-                {actions.map((action, index) => (
-                  <Link
-                    key={action.to}
-                    to={action.to}
-                    className={cn(
-                      index === 0 ? ciButton.primary : ciButton.quiet,
-                      // Room for one on tablets; the rest wait for wide screens.
-                      index > 0 && "hidden lg:inline-flex",
-                    )}
-                  >
-                    <action.icon data-icon="inline-start" aria-hidden />
-                    {action.label}
-                  </Link>
-                ))}
-              </div>
+            <div className="hidden items-center gap-2 md:flex">
+              {actions.map((action, index) => (
+                <Link
+                  key={action.to}
+                  to={action.to}
+                  search={action.search}
+                  className={cn(
+                    index === 0 ? ciButton.primary : ciButton.quiet,
+                    // Room for one on tablets; the rest wait for wide screens.
+                    index > 0 && "hidden lg:inline-flex",
+                  )}
+                >
+                  <action.icon data-icon="inline-start" aria-hidden />
+                  {action.label}
+                </Link>
+              ))}
               {user && <UserMenu client={menuClient} role={user.role} />}
-            </>
+            </div>
           )}
-          <MobileMenu actions={actions} user={user} />
+          <MobileMenu actions={actions} user={user} client={menuClient} />
         </div>
       </div>
     </header>
   );
 }
 
+type MenuUser = { name: string; email: string; image?: string | null; role?: string | null };
+
 function MobileMenu({
   actions,
   user,
+  client,
 }: {
   actions: SiteLink[];
-  user: { name: string; email: string; image?: string | null } | undefined;
+  user: MenuUser | undefined;
+  client?: UserMenuClient;
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const signOut = useSignOut(client);
+  const { badges } = useAccountStanding(user?.role ?? null, !!user);
+  const links = user
+    ? accountLinks(user.role).filter((link) => !actions.some((action) => action.to === link.to))
+    : [];
   const sheetLink =
     "flex items-center gap-3 rounded-xl px-3 py-3 text-base font-medium text-ci-bone/80 transition-colors hover:bg-ci-bone/5 hover:text-ci-bone data-[status=active]:bg-ci-bone/10 data-[status=active]:text-ci-bone";
 
@@ -119,10 +139,12 @@ function MobileMenu({
       <SheetTrigger
         aria-label="เปิดเมนู"
         className={cn(
-          buttonVariants({ variant: "ghost", size: "icon" }),
+          buttonVariants({ variant: "ghost", size: user ? "default" : "icon" }),
           "text-ci-bone hover:bg-ci-bone/10 md:hidden",
+          user && "h-auto gap-2 rounded-full border border-ci-bone/15 p-1 pr-3",
         )}
       >
+        {user && <AccountAvatar user={user} />}
         <MenuIcon aria-hidden />
       </SheetTrigger>
       <SheetContent
@@ -141,7 +163,7 @@ function MobileMenu({
         <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
           {user && (
             <div className="rounded-2xl border border-ci-bone/10 bg-ci-bone/5 p-2">
-              <AccountMenuLabel user={user} />
+              <AccountMenuLabel user={user} badges={badges} />
             </div>
           )}
 
@@ -150,6 +172,7 @@ function MobileMenu({
               <Link
                 key={action.to}
                 to={action.to}
+                search={action.search}
                 onClick={close}
                 className={cn(index === 0 ? ciButton.primary : ciButton.quiet, "w-full")}
               >
@@ -157,9 +180,26 @@ function MobileMenu({
                 {action.label}
               </Link>
             ))}
+            {links.length > 0 && (
+              <div className="flex flex-col">
+                {links.map((link) => (
+                  <Link
+                    key={link.to}
+                    to={link.to}
+                    // Only the page itself: "/me" is not where "/me/tickets" is.
+                    activeOptions={{ exact: true }}
+                    onClick={close}
+                    className={sheetLink}
+                  >
+                    <link.icon className="size-5 text-ci-scarlet" aria-hidden />
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            )}
           </nav>
 
-          <nav aria-label="การแข่งขัน" className="flex flex-col">
+          <nav aria-label="เมนูหลัก" className="flex flex-col">
             <p className="px-3 pb-2 font-display text-xs font-semibold tracking-[0.3em] text-ci-bone/40">
               THE ARENA
             </p>
@@ -175,6 +215,20 @@ function MobileMenu({
               <ExternalLinkIcon className="ml-auto size-4 text-ci-bone/40" aria-hidden />
             </a>
           </nav>
+
+          {user && (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                void signOut();
+              }}
+              className={cn(sheetLink, "mt-auto w-full text-left")}
+            >
+              <LogOutIcon className="size-5 text-ci-scarlet" aria-hidden />
+              ออกจากระบบ
+            </button>
+          )}
         </div>
       </SheetContent>
     </Sheet>

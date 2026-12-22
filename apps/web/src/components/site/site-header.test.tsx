@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import type { UserMenuClient } from "../user-menu";
 import { ApiProvider } from "@/lib/api-context";
@@ -19,7 +19,7 @@ const somchai = (role: string) => ({
 });
 
 /** Renders the bar as `role` sees it; `null` is someone signed out. */
-async function renderAs(role: string | null) {
+async function renderAs(role: string | null, path = "/", onSignOut = () => {}) {
   const user = role === null ? null : somchai(role);
   const query = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -27,27 +27,34 @@ async function renderAs(role: string | null) {
   query.setQueryData(["session", "viewed"], user ? { user } : null);
   const menuClient: UserMenuClient = {
     useSession: () => ({ isPending: false, data: user ? { user } : null }),
-    signOut: (async () => ({ data: { success: true }, error: null })) as never,
+    signOut: (async () => {
+      onSignOut();
+      return { data: { success: true }, error: null };
+    }) as never,
   };
-  return renderAtRoot(() => (
-    <QueryClientProvider client={query}>
-      <ApiProvider value={fakeApis()}>
-        <SiteHeader menuClient={menuClient} />
-      </ApiProvider>
-    </QueryClientProvider>
-  ));
+  return renderAtRoot(
+    () => (
+      <QueryClientProvider client={query}>
+        <ApiProvider value={fakeApis()}>
+          <SiteHeader menuClient={menuClient} />
+        </ApiProvider>
+      </QueryClientProvider>
+    ),
+    path,
+  );
 }
 
 const bar = () => within(screen.getByRole("banner"));
 
 describe("SiteHeader", () => {
-  test("anyone sees the competition pages", async () => {
+  test("anyone sees the public pages", async () => {
     await renderAs(null);
     const nav = within(screen.getByRole("navigation", { name: "เมนูหลัก" }));
     for (const [name, href] of [
       ["แมตช์", "/matches"],
       ["สายการแข่ง", "/brackets"],
       ["ตารางคะแนน", "/standings"],
+      ["กิจกรรม", "/events"],
     ] as const)
       expect(nav.getByRole("link", { name }).getAttribute("href")).toBe(href);
     expect(nav.getByRole("link", { name: "คู่มือ" })).toBeTruthy();
@@ -59,10 +66,17 @@ describe("SiteHeader", () => {
     expect(bar().queryByRole("button", { name: /Somchai/ })).toBeNull();
   });
 
+  test("signing in from another page comes back to it", async () => {
+    await renderAs(null, "/matches");
+    expect(bar().getByRole("link", { name: "เข้าสู่ระบบ" }).getAttribute("href")).toBe(
+      "/login?to=%2Fmatches",
+    );
+  });
+
   test("each role gets its own next step beside its profile", async () => {
     const cases = [
       ["guest", ["ลงทะเบียนเข้าร่วม"]],
-      ["participant", ["ค้นหากิจกรรม", "สมัครนักกีฬา"]],
+      ["participant", ["สมัครนักกีฬา"]],
       ["athlete", ["โปรไฟล์"]],
       ["staff", ["ระบบทีมงาน"]],
     ] as const;
@@ -75,16 +89,39 @@ describe("SiteHeader", () => {
     }
   });
 
-  test("the phone menu shows who is signed in and where they go next", async () => {
-    await renderAs("participant");
+  test("the phone menu holds the account's pages and sign-out too", async () => {
+    let signedOut = 0;
+    await renderAs("participant", "/", () => signedOut++);
     fireEvent.click(screen.getByRole("button", { name: "เปิดเมนู" }));
     const sheet = within(await screen.findByRole("dialog"));
     expect(sheet.getByText("somchai@kmitl.ac.th")).toBeTruthy();
     const account = within(sheet.getByRole("navigation", { name: "บัญชีของคุณ" }));
     expect(account.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "ค้นหากิจกรรม",
       "สมัครนักกีฬา",
+      "โปรไฟล์ของฉัน",
+      "ตั๋วของฉัน",
     ]);
+    expect(sheet.getByText("ผู้เข้าร่วม")).toBeTruthy();
     expect(sheet.getByRole("link", { name: "ตารางคะแนน" })).toBeTruthy();
+    expect(sheet.getByRole("link", { name: "กิจกรรม" }).getAttribute("href")).toBe("/events");
+    fireEvent.click(sheet.getByRole("button", { name: "ออกจากระบบ" }));
+    await waitFor(() => expect(signedOut).toBe(1));
+  });
+
+  test("the phone menu never lists a page twice", async () => {
+    await renderAs("athlete");
+    fireEvent.click(screen.getByRole("button", { name: "เปิดเมนู" }));
+    const sheet = within(await screen.findByRole("dialog"));
+    const paths = sheet.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  test("signed out, the phone menu offers sign-in and nothing of an account", async () => {
+    await renderAs(null);
+    fireEvent.click(screen.getByRole("button", { name: "เปิดเมนู" }));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.getByRole("link", { name: "เข้าสู่ระบบ" })).toBeTruthy();
+    expect(sheet.queryByRole("link", { name: "ตั๋วของฉัน" })).toBeNull();
+    expect(sheet.queryByRole("button", { name: "ออกจากระบบ" })).toBeNull();
   });
 });
