@@ -154,6 +154,7 @@
         "@vitejs/plugin-react": "^6.3.0",
         "jsdom": "^31.0.0",
         "jsqr": "^1.4.0",
+        "playwright-core": "1.65.0",
         "typescript": "catalog:",
         "vite": "catalog:",
         "web-vitals": "^6.2.3",

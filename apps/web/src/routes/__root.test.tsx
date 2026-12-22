@@ -11,7 +11,8 @@ describe("siteMeta", () => {
   test("a page without a preview of its own shares the site's", () => {
     const meta = siteMeta({ origin: "https://it3k.test", path: "/me", og: null });
     expect(meta[0]).toEqual({ title: "IT3Kings" });
-    expect(content(meta, "og:image")).toBe("https://it3k.test/og.png");
+    expect(content(meta, "og:title")).toBe("IT3Kings ครั้งที่ 21 · สามสถาบัน หนึ่งสนาม");
+    expect(content(meta, "og:image")).toBe("https://it3k.test/og.jpg");
     expect(content(meta, "og:image:width")).toBe("1200");
     expect(content(meta, "og:url")).toBe("https://it3k.test");
   });
@@ -38,7 +39,7 @@ describe("siteMeta", () => {
       path: "/events",
       og: { title: "กิจกรรม", description: "เปิดรับตั๋ว", image: null },
     });
-    expect(content(meta, "og:image")).toBe("https://it3k.test/og.png");
+    expect(content(meta, "og:image")).toBe("https://it3k.test/og.jpg");
     expect(content(meta, "og:image:width")).toBe("1200");
   });
 });
