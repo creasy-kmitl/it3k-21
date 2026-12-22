@@ -2,13 +2,19 @@
 // broadcaster, so `isScoreHidden` and `redactPublicMatch` apply identically to
 // every payload regardless of transport.
 import type { Database } from "@it3k/db";
+import { computeMedals, divisionCountsForMedals } from "@it3k/db/medals";
+import { INSTITUTION_IDS } from "@it3k/db/profile";
 import {
   competitionLineup,
   competitionMatch,
   competitionMatchImage,
   competitionMatchReferee,
+  competitionPlacement,
+  competitionTeam,
   competitionTeamMember,
   competitionTeamOfficial,
+  sport,
+  sportDivision,
   sportRegistration,
   sportRule,
 } from "@it3k/db/schema/index";
@@ -16,9 +22,11 @@ import { and, asc, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 
 import {
   isScoreHidden,
+  publicTeam,
   publicTimeline,
   redactPublicMatch,
   selectMatches,
+  teamColumns,
   topLevel,
 } from "./queries";
 
@@ -183,3 +191,67 @@ export async function readPublicMatchPage(db: Database, id: string) {
 }
 
 export type MatchPagePayload = NonNullable<Awaited<ReturnType<typeof readPublicMatchPage>>>;
+
+/** The overall medal table, and each division's final places. */
+export async function readMedals(db: Database) {
+  const teamCount = sql<number>`(select count(*) from ${competitionTeam} where ${competitionTeam.divisionId} = ${sportDivision.id})`;
+  const [divisions, placements] = await Promise.all([
+    db
+      .select({
+        id: sportDivision.id,
+        name: sportDivision.name,
+        awardsMedals: sportDivision.awardsMedals,
+        teamCount,
+        sportName: sport.name,
+        sportIcon: sport.icon,
+      })
+      .from(sportDivision)
+      .innerJoin(sport, eq(sport.id, sportDivision.sportId))
+      .orderBy(
+        asc(sport.sortOrder),
+        asc(sport.name),
+        asc(sportDivision.sortOrder),
+        asc(sportDivision.name),
+      ),
+    db
+      .select({
+        divisionId: competitionPlacement.divisionId,
+        place: competitionPlacement.place,
+        ...teamColumns,
+      })
+      .from(competitionPlacement)
+      .innerJoin(competitionTeam, eq(competitionTeam.id, competitionPlacement.teamId))
+      .orderBy(asc(competitionPlacement.place), asc(competitionTeam.institution)),
+  ]);
+
+  const rows = computeMedals({
+    divisions,
+    placements: placements.map((row) => ({
+      divisionId: row.divisionId,
+      institution: row.institution,
+      place: row.place,
+    })),
+    institutions: INSTITUTION_IDS,
+  });
+  const results = divisions.flatMap((division) => {
+    const places = placements
+      .filter((row) => row.divisionId === division.id)
+      .flatMap((row) => {
+        const team = publicTeam(row);
+        return team ? [{ place: row.place, team }] : [];
+      });
+    if (places.length === 0) return [];
+    return [
+      {
+        id: division.id,
+        name: division.name,
+        sport: { name: division.sportName, icon: division.sportIcon },
+        counted: divisionCountsForMedals(division),
+        places,
+      },
+    ];
+  });
+  return { rows, divisions: results };
+}
+
+export type MedalsPayload = Awaited<ReturnType<typeof readMedals>>;

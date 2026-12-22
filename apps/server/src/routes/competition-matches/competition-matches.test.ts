@@ -1311,6 +1311,9 @@ describe("live broadcasts", () => {
         async publishLive() {
           events.push("live");
         },
+        async publishMedals() {
+          events.push("medals");
+        },
         async publishMatch(_db, matchId, version) {
           events.push(`match:${matchId}:v${version}`);
         },
@@ -1352,5 +1355,18 @@ describe("live broadcasts", () => {
     expect(deleted.res.status).toBe(200);
 
     expect(events).toEqual(["live", `match:${id}:v2`, `match:${id}:v3`, `match:${id}:v0`]);
+
+    events.length = 0;
+    const places = [{ teamId: defined(a).id, place: 1 }];
+    const placed = await send("tech", "PUT", "/placements", { divisionId, places });
+    expect(placed.res.status).toBe(200);
+    expect(events).toEqual(["medals"]);
+
+    const refused = await send("tech", "PUT", "/placements", {
+      divisionId,
+      places: [{ teamId: "no-such-team", place: 1 }],
+    });
+    expect(refused.res.status).toBe(400);
+    expect(events).toEqual(["medals"]);
   });
 });

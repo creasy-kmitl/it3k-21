@@ -6,6 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { logCompetitionChange } from "../../competition/audit";
+import { type LiveHubDeps, scheduleBroadcast } from "../../competition/live-broadcast";
 import { type CurrentUserEnv, constraintError } from "../../middleware/current-user";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
@@ -19,7 +20,7 @@ async function listPlacements(db: Database, divisionId: string) {
     .orderBy(asc(competitionPlacement.place));
 }
 
-export const createPlacementRoutes = () =>
+export const createPlacementRoutes = (deps: LiveHubDeps) =>
   new Hono<CurrentUserEnv>()
     .get("/:divisionId", validate("param", divisionParam), async (c) => {
       const { divisionId } = c.req.valid("param");
@@ -51,6 +52,10 @@ export const createPlacementRoutes = () =>
       } catch (error) {
         if (constraintError(error) === "stale") return c.json({ message: MESSAGES.stale }, 409);
         throw error;
+      }
+      if (deps.live) {
+        const live = deps.live;
+        await scheduleBroadcast(c, () => live.publishMedals(db));
       }
       return c.json({ items: await listPlacements(db, divisionId) }, 200);
     });

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import {
   competitionMatch,
   competitionMatchParticipant,
+  competitionPlacement,
   competitionTeam,
   competitionTeamMember,
   sportDivision,
@@ -238,6 +239,31 @@ describe("createLiveBroadcaster", () => {
     await expect(resilient.publishMatch(t.db, "m-1", 1)).resolves.toBeUndefined();
   });
 
+  test("publishMedals pushes the table to the live room and swallows hub failures", async () => {
+    const { divisionId, kmitl, kmutt } = await seedFootballTeams();
+    // Three teams make the division count for medals.
+    await t.db
+      .insert(competitionTeam)
+      .values({ divisionId, institution: "kmutnb-bangkok", seq: 1 });
+    await t.db.insert(competitionPlacement).values([
+      { divisionId, teamId: kmitl, place: 1 },
+      { divisionId, teamId: kmutt, place: 2 },
+    ]);
+    const { hub, deliveries } = fakeHub();
+    await createLiveBroadcaster(hub).publishMedals(t.db);
+    expect(deliveries.map((d) => d.room)).toEqual([LIVE_ROOM]);
+    const { message } = defined(deliveries[0]);
+    if (message.type !== "medals") throw new Error("expected medals message");
+    expect(message.medals.rows.slice(0, 2)).toMatchObject([
+      { institution: "kmitl", gold: 1, rank: 1 },
+      { institution: "kmutt", silver: 1, rank: 2 },
+    ]);
+    expect(message.medals.divisions[0]?.places).toHaveLength(2);
+
+    const broken = createLiveBroadcaster(fakeHub({ failRooms: new Set([LIVE_ROOM]) }).hub);
+    await expect(broken.publishMedals(t.db)).resolves.toBeUndefined();
+  });
+
   test("connect forwards WebSocket requests to the named room and undefined hub returns a no-op", async () => {
     const { hub, upgrades } = fakeHub();
     const broadcaster = createLiveBroadcaster(hub);
@@ -251,6 +277,7 @@ describe("createLiveBroadcaster", () => {
     const noop = createLiveBroadcaster(undefined);
     expect(noop.connect).toBeUndefined();
     await expect(noop.publishLive(t.db)).resolves.toBeUndefined();
+    await expect(noop.publishMedals(t.db)).resolves.toBeUndefined();
     await expect(noop.publishMatch(t.db, "m-1", 1)).resolves.toBeUndefined();
   });
 });

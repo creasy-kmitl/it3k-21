@@ -4,7 +4,9 @@ import type { Context } from "hono";
 import {
   type LiveBoardPayload,
   type MatchPagePayload,
+  type MedalsPayload,
   readLiveBoard,
+  readMedals,
   readPublicMatchPage,
 } from "../routes/public-competition/reads";
 
@@ -13,11 +15,14 @@ export const matchRoom = (matchId: string) => `match:${matchId}`;
 
 export type LiveWireMessage =
   | { type: "live"; board: LiveBoardPayload }
+  | { type: "medals"; medals: MedalsPayload }
   | { type: "match"; matchId: string; version: number; match: MatchPagePayload | null };
 
 export type LiveBroadcaster = {
   publishMatch: (db: Database, matchId: string, version: number) => Promise<void>;
   publishLive: (db: Database) => Promise<void>;
+  /** The medal table, to everyone in the live room; it changes with final places, not with matches. */
+  publishMedals: (db: Database) => Promise<void>;
   connect?: (room: string, request: Request) => Promise<Response>;
 };
 
@@ -47,6 +52,7 @@ export function createLiveBroadcaster(
     return {
       async publishMatch() {},
       async publishLive() {},
+      async publishMedals() {},
     };
   }
 
@@ -65,6 +71,14 @@ export function createLiveBroadcaster(
       try {
         const board = await readLiveBoard(db);
         await postToRoom(LIVE_ROOM, { type: "live", board });
+      } catch {
+        // Broadcast failure must never break the committed write.
+      }
+    },
+
+    async publishMedals(db) {
+      try {
+        await postToRoom(LIVE_ROOM, { type: "medals", medals: await readMedals(db) });
       } catch {
         // Broadcast failure must never break the committed write.
       }

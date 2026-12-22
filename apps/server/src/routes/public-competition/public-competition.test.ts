@@ -811,6 +811,7 @@ describe("live websocket", () => {
       ...t.deps,
       live: {
         async publishLive() {},
+        async publishMedals() {},
         async publishMatch() {},
         async connect(room, request) {
           connected.push({ room, upgrade: request.headers.get("upgrade") });
