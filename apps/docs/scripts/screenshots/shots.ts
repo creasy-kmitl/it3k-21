@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 
 import type { PersonaKey } from "./personas";
+import { SCORING_DEMOS } from "./scoring-demo";
 
 /**
  * Every screenshot in the guide. `file` is the path under
@@ -100,7 +101,11 @@ export const SHOTS: Shot[] = [
   { file: "tech-staff/athletes", as: "techStaff", path: "/staff/athletes" },
   { file: "tech-staff/email", as: "techStaff", path: "/staff/email" },
   { file: "tech-staff/event", as: "techStaff", path: "/staff/events/demo-event-opening" },
-  { file: "tech-staff/scan", as: "techStaff", path: "/staff/events/demo-event-opening", act: click("สแกนเช็คอิน"), css: "video { visibility: hidden; }" },
+  { file: "tech-staff/scan", as: "techStaff", path: "/staff/events/demo-event-opening", act: async (page) => {
+    await click("สแกนเช็คอิน")(page);
+    await page.getByText("กำลังเปิดกล้อง").waitFor({ state: "hidden" });
+    await page.waitForTimeout(400);
+  }, css: "video { visibility: hidden; }" },
   { file: "tech-staff/kiosk", as: "techStaff", path: "/kiosk/opening-ceremony", css: "video { visibility: hidden; }" },
   { file: "tech-head/sidebar", as: "techHead", path: "/staff/dashboard", sidebar: true },
   { file: "tech-head/users", as: "techHead", path: "/staff/users" },
@@ -261,6 +266,15 @@ export const SHOTS: Shot[] = [
     await page.getByRole("button", { name: /อันดับ 1$/ }).nth(1).click();
     await page.waitForTimeout(600);
   } },
+  // Every sport's scoring screen, on the matches scoring-demo.ts has in play.
+  ...SCORING_DEMOS.map(
+    ({ key }): Shot => ({
+      file: `scoring/${key}`,
+      as: "sportsStaff",
+      path: `/score/demo-score-${key}`,
+      mobile: true,
+    }),
+  ),
   { file: "sports-staff/matches-list", as: "sportsStaff", path: "/staff/matches", act: async (page) => {
     await page.getByText("รายการ", { exact: true }).first().click();
     await page.waitForTimeout(800);
