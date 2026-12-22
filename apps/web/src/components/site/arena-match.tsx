@@ -95,7 +95,7 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
       to="/matches/$matchId"
       params={{ matchId: match.id }}
       className={cn(
-        "group relative isolate flex flex-col gap-6 overflow-hidden rounded-3xl border border-ci-scarlet/40 bg-gradient-to-br from-ci-red/45 via-ci-ink to-ci-ink p-5 shadow-[0_0_60px_-24px] shadow-ci-scarlet transition-colors hover:border-ci-scarlet sm:p-6",
+        "group relative isolate flex h-full flex-col gap-6 overflow-hidden rounded-3xl border border-ci-scarlet/40 bg-gradient-to-br from-ci-red/45 via-ci-ink to-ci-ink p-5 shadow-[0_0_60px_-24px] shadow-ci-scarlet transition-colors hover:border-ci-scarlet sm:p-6",
         cardFocus,
       )}
     >
@@ -174,7 +174,7 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
 
       {hidden && <ScoreHeldBack />}
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ci-bone/60">
+      <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ci-bone/60">
         {period && <span className="font-semibold text-ci-scarlet">{period}</span>}
         {place && (
           <span className="flex min-w-0 items-center gap-1">
