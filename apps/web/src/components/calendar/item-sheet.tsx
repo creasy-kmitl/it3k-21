@@ -1,5 +1,5 @@
 import { Button } from "@it3k/ui/components/button";
-import { Field, FieldLabel } from "@it3k/ui/components/field";
+import { Field } from "@it3k/ui/components/field";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
@@ -24,10 +24,14 @@ import {
   Trash2,
   User,
   UserRound,
+  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { FormLabel } from "@/components/form-dialog";
+
+import { LoadingButton } from "@/components/loading-button";
 import { DepartmentBadge, DepartmentIcon } from "@/components/department-icon";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok, formatRange } from "@/lib/bangkok-time";
@@ -43,6 +47,8 @@ import { Hint } from "./hint";
 import { IconLabel } from "./icon-label";
 import { type CalendarViewer, ItemForm, type ItemFormMode } from "./item-form";
 import { SideDrawer } from "./side-drawer";
+import { ErrorState } from "@/components/error-state";
+import { toastError } from "@/lib/errors";
 
 const TIME_FIELDS = new Set(["startAt", "endAt"]);
 const LABELLED: Record<string, Record<string, string>> = {
@@ -270,12 +276,9 @@ function Actions({
   const [reason, setReason] = useState("");
 
   const onError = (error: Error) =>
-    toast.error(
-      error instanceof ApiError && error.status === 409
-        ? "มีคนแก้ไขรายการนี้ก่อนคุณ ข้อมูลล่าสุดโหลดให้แล้ว"
-        : `บันทึกไม่สำเร็จ: ${error.message}`,
-      { id: "calendar-update" },
-    );
+    error instanceof ApiError && error.status === 409
+      ? toast.error("มีคนแก้ไขรายการนี้ก่อนคุณ ข้อมูลล่าสุดโหลดให้แล้ว", { id: "calendar-update" })
+      : toastError(error, "บันทึกไม่สำเร็จ");
   const refreshOnConflict = (error: Error | null) => {
     if (error instanceof ApiError && error.status === 409) {
       void queryClient.invalidateQueries({ queryKey: ["calendar"] });
@@ -329,9 +332,9 @@ function Actions({
         }}
       >
         <Field>
-          <FieldLabel htmlFor="calendar-cancel-reason">
+          <FormLabel htmlFor="calendar-cancel-reason" icon={MessageSquareText}>
             เหตุผลที่ยกเลิก{!cancelNeedsReason && " (ไม่บังคับ)"}
-          </FieldLabel>
+          </FormLabel>
           <Textarea
             id="calendar-cancel-reason"
             value={reason}
@@ -341,17 +344,19 @@ function Actions({
         </Field>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(undefined)}>
+            <X data-icon="inline-start" aria-hidden />
             ไม่ยกเลิก
           </Button>
-          <Button
+          <LoadingButton
             type="submit"
             variant="destructive"
             size="sm"
+            icon={CalendarX}
+            loading={update.isPending}
             disabled={(cancelNeedsReason && !reason.trim()) || pending}
           >
-            <CalendarX data-icon="inline-start" />
             ยืนยันยกเลิกรายการ
-          </Button>
+          </LoadingButton>
         </div>
       </form>
     );
@@ -365,18 +370,20 @@ function Actions({
         </p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(undefined)}>
+            <X data-icon="inline-start" aria-hidden />
             ไม่ลบ
           </Button>
-          <Button
+          <LoadingButton
             type="button"
             variant="destructive"
             size="sm"
+            icon={Trash2}
+            loading={remove.isPending}
             disabled={pending}
             onClick={() => remove.mutate()}
           >
-            <Trash2 data-icon="inline-start" />
             ยืนยันลบรายการ
-          </Button>
+          </LoadingButton>
         </div>
       </div>
     );
@@ -389,15 +396,16 @@ function Actions({
         แก้ไข
       </Button>
       {item.status === "draft" && (
-        <Button
+        <LoadingButton
           size="sm"
           variant="outline"
+          icon={CircleCheck}
+          loading={update.isPending}
           disabled={pending}
           onClick={() => update.mutate({ status: "confirmed" })}
         >
-          <CircleCheck data-icon="inline-start" />
           ยืนยันรายการ
-        </Button>
+        </LoadingButton>
       )}
       {item.status !== "cancelled" && (
         <Button size="sm" variant="outline" disabled={pending} onClick={() => setAsking("cancel")}>
@@ -485,7 +493,21 @@ export function ItemSheet({
       }
     >
       <div className="flex flex-col gap-6">
-        {formMode ? (
+        {formMode && departments.isPending ? (
+          // The form picks departments, so it waits for them rather than open empty.
+          <div className="flex flex-col gap-2" role="status" aria-label="กำลังโหลด">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        ) : formMode && departments.isError ? (
+          <ErrorState
+            error={departments.error}
+            onRetry={departments.refetch}
+            title="โหลดรายชื่อแผนกไม่สำเร็จ"
+            size="sm"
+          />
+        ) : formMode ? (
           <ItemForm
             // A fresh form whenever the item's saved version changes.
             key={formMode.kind === "edit" ? `${formMode.item.id}:${formMode.item.version}` : "new"}
@@ -507,16 +529,16 @@ export function ItemSheet({
             <Skeleton className="h-4 w-3/4" />
           </div>
         ) : detail.isError ? (
-          <div role="alert" className="flex flex-col gap-2 text-sm text-destructive">
-            <p>
-              {detail.error instanceof ApiError && detail.error.status === 404
+          <ErrorState
+            error={detail.error}
+            onRetry={detail.refetch}
+            title={
+              detail.error instanceof ApiError && detail.error.status === 404
                 ? "ไม่พบรายการนี้"
-                : `โหลดรายการไม่สำเร็จ: ${detail.error.message}`}
-            </p>
-            <Button variant="outline" size="sm" onClick={() => void detail.refetch()}>
-              ลองอีกครั้ง
-            </Button>
-          </div>
+                : "โหลดรายการไม่สำเร็จ"
+            }
+            size="sm"
+          />
         ) : detail.data ? (
           <>
             <Actions
@@ -533,7 +555,15 @@ export function ItemSheet({
                 <History aria-hidden className="size-4 text-primary" />
                 ประวัติการเปลี่ยนแปลง
               </h3>
-              <ChangeLog changes={detail.data.changes} departmentNames={departmentNames} />
+              {departments.isPending ? (
+                // Until the names arrive, every department would read as deleted.
+                <div className="flex flex-col gap-2" role="status" aria-label="กำลังโหลดประวัติ">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-4 w-1/2" />
+                </div>
+              ) : (
+                <ChangeLog changes={detail.data.changes} departmentNames={departmentNames} />
+              )}
             </section>
           </>
         ) : null}

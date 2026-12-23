@@ -18,6 +18,7 @@ async function setup(
   draft: ProfileValues | null = null,
   overrides: Partial<ProfileApi> = {},
   menuClient?: UserMenuClient & SessionObserver,
+  institution: MyProfile["institution"] = null,
 ) {
   const saves: ProfileValues[] = [];
   const revisions: number[] = [];
@@ -39,9 +40,16 @@ async function setup(
     revision: 0,
     hasDraft: !!draft,
     submittedAt: null,
+    institution,
   };
   const apis = fakeApis({
     profile: {
+      discord: async () => ({
+        enabled: false,
+        audience: { staff: false, athlete: false },
+        inviteUrl: null,
+        linked: null,
+      }),
       me: async () => data,
       saveDraft: async (revision, values) => {
         saves.push(values);
@@ -63,6 +71,8 @@ async function setup(
             size: 100,
             contentType: "image/png",
             url: "/face.png",
+            access: "public" as const,
+            allowRoles: [],
             createdAt: new Date().toISOString(),
           },
         ],
@@ -113,15 +123,22 @@ test("registration validates required fields and optional health inputs exist", 
 test("saved institution wins over the Google email suggestion and stays editable", async () => {
   const view = await setup({ ...EMPTY_PROFILE, institution: "kmutt", firstName: "Saved" });
   expect(view.getByLabelText("ชื่อ")).toHaveProperty("value", "Saved");
-  expect(view.getByRole("combobox", { name: "มหาวิทยาลัย/สถาบัน" })).toHaveProperty(
-    "value",
-    INSTITUTIONS[1].name,
+  const select = view.getByRole("combobox", { name: "มหาวิทยาลัย/สถาบัน" });
+  expect(select.textContent).toContain(INSTITUTIONS[1].name);
+  await choose(select, INSTITUTIONS[3].name);
+  expect(select.textContent).toContain(INSTITUTIONS[3].name);
+});
+test("a locked institution is shown read-only and replaces the draft's", async () => {
+  const view = await setup(
+    { ...EMPTY_PROFILE, institution: "kmitl", firstName: "Saved" },
+    {},
+    undefined,
+    "kmutt",
   );
-  await choose(view.getByRole("button", { name: "เลือกมหาวิทยาลัย/สถาบัน" }), INSTITUTIONS[3].name);
-  expect(view.getByRole("combobox", { name: "มหาวิทยาลัย/สถาบัน" })).toHaveProperty(
-    "value",
-    INSTITUTIONS[3].name,
-  );
+  const select = view.getByRole("combobox", { name: "มหาวิทยาลัย/สถาบัน" });
+  expect(select.textContent).toContain(INSTITUTIONS[1].name);
+  expect(select).toHaveProperty("disabled", true);
+  expect(view.getByText(/ติดต่อฝ่ายทะเบียน/)).toBeTruthy();
 });
 test("an incomplete edit is debounced and autosaved", async () => {
   const view = await setup();
@@ -218,7 +235,7 @@ for (const next of ["other", null] as const) {
       {},
       client,
     );
-    await view.findByRole("button", { name: "guest" });
+    await view.findByRole("button", { name: /guest/ });
     view.query.setQueryData(["private-medical-data"], "Private diagnosis");
     fireEvent.change(view.getByLabelText("ชื่อ"), { target: { value: "Pending edit" } });
     identity = next;
@@ -270,7 +287,7 @@ test("an account-mismatch response clears the form even before session refresh",
     },
     client,
   );
-  await view.findByRole("button", { name: "guest" });
+  await view.findByRole("button", { name: /guest/ });
   view.query.setQueryData(["private-medical-data"], "Private diagnosis");
   fireEvent.change(view.getByLabelText("ชื่อ"), { target: { value: "Pending edit" } });
   await act(async () => {
@@ -335,7 +352,7 @@ for (const failedSave of [false, true]) {
     );
     view.query.setQueryData(["private-medical-data"], "Medical draft");
     fireEvent.change(view.getByLabelText("โรคประจำตัว"), { target: { value: "Medical draft" } });
-    fireEvent.click(await view.findByRole("button", { name: "Student" }));
+    fireEvent.click(await view.findByRole("button", { name: /Student/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "ออกจากระบบ" }));
     await waitFor(() => expect(events).toEqual(["save"]));
     release();

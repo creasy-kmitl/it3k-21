@@ -4,9 +4,16 @@ import type { QueryClient } from "@tanstack/react-query";
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 
+import { ConnectionStatus } from "../components/connection-status";
 import { NavigationProgress } from "../components/navigation-progress";
 import NotFound from "../components/not-found";
+import { PolicyNotice } from "../components/site/policy-notice";
+import { StageBadge } from "../components/stage-badge";
+import { ViewModeBanner } from "../components/view-mode-banner";
 import { getOrigin } from "../functions/get-origin";
+import { robotsMeta } from "../lib/deploy-stage";
+import { type PageOg, loadPageOg } from "../lib/og";
+import { useCiTheme } from "../lib/site-theme";
 
 import appCss from "../index.css?url";
 
@@ -15,8 +22,13 @@ export interface RouterAppContext {
 }
 
 const SITE_TITLE = "IT3Kings";
+/** The site's own link preview, in the home page's words. */
+const SITE_OG_TITLE = `${SITE_TITLE} ครั้งที่ 21 · สามสถาบัน หนึ่งสนาม`;
 const SITE_DESCRIPTION =
-  "มหกรรมแข่งขันกีฬาสานสัมพันธ์ของนักศึกษาด้านเทคโนโลยีสารสนเทศจาก 3 สถาบันพระจอมเกล้า (มจธ., มจพ. และ สจล.)";
+  "งานกีฬาสานสัมพันธ์ไอทีสามพระจอมฯ กลับมาเป็นครั้งที่ 21 สี่ทีมจาก สจล. มจธ. และ มจพ. โดยมีไอทีลาดกระบังเป็นเจ้าภาพ";
+/** Drawn by scripts/og-image.ts. */
+const SITE_IMAGE = "/og.jpg";
+const SITE_IMAGE_ALT = "IT3K ครั้งที่ 21 สามสถาบัน หนึ่งสนาม ศึกที่ไม่มีใครยอมใคร";
 
 /**
  * Preloads for the fonts the first paint needs. Client-only pages (`ssr:
@@ -34,11 +46,56 @@ export function fontPreloads(matches: readonly { ssr?: boolean | "data-only" }[]
   }));
 }
 
-export const Route = createRootRouteWithContext<RouterAppContext>()({
-  loader: () => ({ origin: getOrigin() }),
-  head: ({ loaderData, matches }) => {
-    const ogImage = `${loaderData?.origin ?? ""}/og.png`;
+/**
+ * The page's title, description and link preview (Open Graph, X cards).
+ * `og` is the shared page's own preview (lib/og.ts); without it, the site's.
+ */
+export function siteMeta({
+  origin,
+  path,
+  og,
+}: {
+  origin: string;
+  path: string;
+  og: PageOg | null;
+}) {
+  const title = og ? `${og.title} · ${SITE_TITLE}` : SITE_TITLE;
+  const ogTitle = og ? title : SITE_OG_TITLE;
+  const description = og?.description ?? SITE_DESCRIPTION;
+  // The site picture is drawn to the preview size; an event's cover is whatever was uploaded.
+  const image = og?.image ?? `${origin}${SITE_IMAGE}`;
+  const imageSize = og?.image
+    ? []
+    : [
+        { property: "og:image:width", content: "1200" },
+        { property: "og:image:height", content: "630" },
+      ];
+  return [
+    { title },
+    { name: "description", content: description },
+    { property: "og:type", content: "website" },
+    { property: "og:site_name", content: SITE_TITLE },
+    { property: "og:title", content: ogTitle },
+    { property: "og:description", content: description },
+    { property: "og:url", content: og ? `${origin}${path}` : origin },
+    { property: "og:image", content: image },
+    ...imageSize,
+    { property: "og:image:alt", content: og ? og.title : SITE_IMAGE_ALT },
+    { property: "og:locale", content: "th_TH" },
+    { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:title", content: ogTitle },
+    { name: "twitter:description", content: description },
+    { name: "twitter:image", content: image },
+  ];
+}
 
+export const Route = createRootRouteWithContext<RouterAppContext>()({
+  loader: async ({ location }) => ({
+    origin: getOrigin(),
+    path: location.pathname,
+    og: await loadPageOg(location.pathname),
+  }),
+  head: ({ loaderData, matches }) => {
     return {
       meta: [
         {
@@ -48,25 +105,13 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
           name: "viewport",
           content: "width=device-width, initial-scale=1",
         },
-        {
-          title: SITE_TITLE,
-        },
-        { name: "description", content: SITE_DESCRIPTION },
-        { property: "og:type", content: "website" },
-        { property: "og:site_name", content: SITE_TITLE },
-        { property: "og:title", content: SITE_TITLE },
-        { property: "og:description", content: SITE_DESCRIPTION },
-        { property: "og:url", content: loaderData?.origin },
-        { property: "og:image", content: ogImage },
-        { property: "og:image:width", content: "1200" },
-        { property: "og:image:height", content: "630" },
-        { property: "og:image:alt", content: `${SITE_TITLE} — ${SITE_DESCRIPTION}` },
-        { property: "og:locale", content: "th_TH" },
+        ...siteMeta({
+          origin: loaderData?.origin ?? "",
+          path: loaderData?.path ?? "/",
+          og: loaderData?.og ?? null,
+        }),
         { name: "theme-color", content: "#c10007" },
-        { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: SITE_TITLE },
-        { name: "twitter:description", content: SITE_DESCRIPTION },
-        { name: "twitter:image", content: ogImage },
+        ...robotsMeta(),
       ],
       links: [
         {
@@ -87,21 +132,25 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootDocument() {
+  // Dark is the only mode. On <html>, so dialogs and menus, which open outside the page, wear it too.
+  const ci = useCiTheme();
   return (
-    <html lang="th">
+    <html lang="th" className={ci ? "dark ci" : "dark"}>
       <head>
         <HeadContent />
       </head>
       <body>
+        <StageBadge placement="floating" />
         <NavigationProgress />
         {/* min-h, not h: pages taller than the screen must grow the layout, not overflow it. */}
         <div className="flex min-h-svh text-foreground bg-background">
           {/*<Header />*/}
           <Outlet />
         </div>
-        {/* Sonner defaults to the bottom-right corner, which is where the
-            floating map button sits. Lifting the stack clears it. */}
-        <Toaster richColors offset={{ bottom: "5rem" }} />
+        <Toaster richColors theme="dark" />
+        <ConnectionStatus />
+        <ViewModeBanner />
+        {ci && <PolicyNotice />}
         <TanStackRouterDevtools position="bottom-left" />
         <Scripts />
       </body>

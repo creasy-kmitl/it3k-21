@@ -13,14 +13,17 @@ import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { SessionBoundary } from "@/components/session-boundary";
+import { StageBadge } from "@/components/stage-badge";
 import { NotificationBell } from "@/components/calendar/notification-bell";
-import { MapButton } from "@/components/map/map-button";
-import { authClient } from "@/lib/auth-client";
+import { getSessionOrThrow } from "@/lib/auth-client";
 import { clearCacheOnUserChange } from "@/lib/query-cache";
 
 // Every staff page shares one column, so the header and page title stay put
 // when moving between pages. Pages that read better narrow cap their own content.
 const COLUMN = "mx-auto w-full max-w-7xl";
+
+// Pages that fill the whole area under the header, edge to edge (the venue map).
+const FULL_BLEED = new Set(["/staff/venues"]);
 
 const PAGE_TITLES: Record<string, string> = {
   "/staff/dashboard": "หน้าหลัก",
@@ -30,6 +33,13 @@ const PAGE_TITLES: Record<string, string> = {
   "/staff/users": "ผู้ใช้",
   "/staff/qr-code": "QR Code",
   "/staff/links": "ลิงก์สั้น",
+  "/staff/sports": "ประเภทกีฬา",
+  "/staff/athletes": "นักกีฬา",
+  "/staff/teams": "ทีมแข่ง",
+  "/staff/matches": "แมตช์",
+  "/staff/events": "กิจกรรม",
+  "/staff/venues": "สถานที่",
+  "/staff/email": "ส่งอีเมล",
 };
 
 /**
@@ -46,10 +56,12 @@ export function staffRedirect(user: { role?: string | null } | undefined, href: 
 }
 
 export const Route = createFileRoute("/staff")({
+  // A staff tool: the plain theme, not the CI (lib/site-theme.ts).
+  staticData: { theme: "plain" },
   ssr: false,
   component: AuthLayout,
   beforeLoad: async ({ context, location }) => {
-    const session = await authClient.getSession();
+    const session = await getSessionOrThrow();
     clearCacheOnUserChange(context.queryClient, session.data?.user.id ?? null);
     const away = staffRedirect(session.data?.user, location.href);
     if (away) throw redirect(away);
@@ -70,7 +82,7 @@ function AuthLayout() {
     <SessionBoundary key={session.data?.user.id} userId={session.data?.user.id ?? ""}>
       <TooltipProvider>
         <SidebarProvider>
-          <AppSidebar userRole={session.data?.user.role} />
+          <AppSidebar />
           {/* A plain border like the boxes on each page, instead of the inset's shadow. */}
           <SidebarInset className="md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:shadow-none">
             {/* Header and page share one centered column, so the breadcrumb lines up
@@ -91,17 +103,21 @@ function AuthLayout() {
                     </BreadcrumbList>
                   </Breadcrumb>
                 )}
+                <StageBadge placement="nav" />
                 <NotificationBell />
               </div>
             </header>
-            <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
-              <div className={cn(COLUMN, "flex flex-1 flex-col gap-4")}>
+            {FULL_BLEED.has(pathname) ? (
+              <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden md:rounded-b-2xl">
                 <Outlet />
               </div>
-            </div>
-            {/* Floating on every staff page rather than living behind a nav item,
-                so the map is one tap away from anywhere in the portal. */}
-            <MapButton />
+            ) : (
+              <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+                <div className={cn(COLUMN, "flex flex-1 flex-col gap-4")}>
+                  <Outlet />
+                </div>
+              </div>
+            )}
           </SidebarInset>
         </SidebarProvider>
       </TooltipProvider>

@@ -13,6 +13,9 @@ import { NOTIFICATION_ICONS } from "@/lib/calendar-icons";
 import { describeNotification } from "@/lib/calendar-labels";
 
 import { SideDrawer } from "./side-drawer";
+import { ErrorState } from "@/components/error-state";
+import { LoadingButton } from "@/components/loading-button";
+import { toastError } from "@/lib/errors";
 
 function NoticeIcon({ kind }: { kind: CalendarNotification["kind"] }) {
   const Icon = NOTIFICATION_ICONS[kind];
@@ -24,6 +27,7 @@ export function NotificationList({
   inbox,
   onOpen,
   onReadAll,
+  readingAll = false,
   hasMore = false,
   loadingMore = false,
   onLoadMore,
@@ -31,6 +35,8 @@ export function NotificationList({
   inbox: Pick<CalendarInbox, "items" | "unread">;
   onOpen: (target: { itemId: string; startAt?: number; notificationId?: string }) => void;
   onReadAll: () => void;
+  /** Marking every notice read is still running. */
+  readingAll?: boolean;
   /** Whether older notices are left to load. */
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -45,10 +51,15 @@ export function NotificationList({
             การแจ้งเตือน
           </h3>
           {inbox.unread > 0 && (
-            <Button variant="ghost" size="sm" onClick={onReadAll}>
-              <CheckCheck data-icon="inline-start" />
+            <LoadingButton
+              variant="ghost"
+              size="sm"
+              icon={CheckCheck}
+              loading={readingAll}
+              onClick={onReadAll}
+            >
               อ่านทั้งหมด
-            </Button>
+            </LoadingButton>
           )}
         </div>
         {inbox.items.length === 0 ? (
@@ -130,6 +141,9 @@ export function NotificationBell() {
   });
   const markRead = useMutation({
     mutationFn: (ids: string[] | "all") => calendar.markRead(ids),
+    onError: (error, ids) => {
+      if (ids === "all") toastError(error, "อ่านทั้งหมดไม่สำเร็จ");
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["calendar", "notifications"] }),
   });
   // The unread count covers every notice, not just the pages loaded.
@@ -169,6 +183,7 @@ export function NotificationBell() {
               loadingMore={inbox.isFetchingNextPage}
               onLoadMore={() => void inbox.fetchNextPage()}
               onReadAll={() => markRead.mutate("all")}
+              readingAll={markRead.isPending && markRead.variables === "all"}
               onOpen={({ itemId, startAt, notificationId }) => {
                 if (notificationId) markRead.mutate([notificationId]);
                 setOpen(false);
@@ -182,9 +197,12 @@ export function NotificationBell() {
               }}
             />
           ) : inbox.isError ? (
-            <p role="alert" className="text-sm text-destructive">
-              โหลดการแจ้งเตือนไม่สำเร็จ
-            </p>
+            <ErrorState
+              error={inbox.error}
+              onRetry={inbox.refetch}
+              title="โหลดการแจ้งเตือนไม่สำเร็จ"
+              size="sm"
+            />
           ) : (
             <p className="text-sm text-muted-foreground">กำลังโหลด</p>
           )}

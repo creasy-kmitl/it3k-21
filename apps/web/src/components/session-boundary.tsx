@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useState, type ReactNode } 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { authClient } from "@/lib/auth-client";
+import Loader from "@/components/loader";
 
 export type SessionObserver = {
   useSession: () => {
@@ -37,7 +38,11 @@ export function SessionBoundary({
     queryClient.clear();
     const { pathname, href } = router.state.location;
     // A deliberate sign-out may already have left the protected page.
-    if (pathname !== "/signup" && pathname !== "/me" && !pathname.startsWith("/staff")) return;
+    const isPrivate =
+      ["/signup", "/me", "/sports"].includes(pathname) ||
+      pathname.startsWith("/staff") ||
+      pathname.startsWith("/kiosk");
+    if (!isPrivate) return;
     void router.navigate({
       to: "/login",
       search: { to: href },
@@ -48,5 +53,8 @@ export function SessionBoundary({
   // Unmounting also stops pending autosaves and aborts active file uploads.
   return !ended && currentId === userId ? (
     <EndSessionContext value={endSession}>{children}</EndSessionContext>
-  ) : null;
+  ) : (
+    // While the session loads, or on the way to sign-in, a spinner beats a blank page.
+    <Loader />
+  );
 }

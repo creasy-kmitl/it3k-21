@@ -5,14 +5,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@it3k/ui/components/collapsible";
-import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@it3k/ui/components/select";
+import { Field, FieldDescription } from "@it3k/ui/components/field";
 import { cn } from "@it3k/ui/lib/utils";
 import {
   ChevronDown,
@@ -22,6 +15,7 @@ import {
   Grid3x3,
   type LucideIcon,
   Maximize2,
+  PaintBucket,
   Palette,
   Shapes,
   ShieldCheck,
@@ -33,7 +27,9 @@ import {
 import { type ReactNode, useState } from "react";
 
 import { IconLabel } from "@/components/calendar/icon-label";
+import { FormLabel } from "@/components/form-dialog";
 import { HelpHint } from "@/components/help-hint";
+import { IconSelect } from "@/components/icon-select";
 import {
   DEFAULT_DESIGN,
   EXPORT_SIZES,
@@ -99,15 +95,19 @@ export const QR_SWATCHES: ColorSwatch[] = [
 export function LabelRow({
   htmlFor,
   label,
+  icon,
   hint,
 }: {
   htmlFor: string;
   label: string;
+  icon: LucideIcon;
   hint?: ReactNode;
 }) {
   return (
     <div className="flex items-center gap-1">
-      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+      <FormLabel htmlFor={htmlFor} icon={icon}>
+        {label}
+      </FormLabel>
       {hint && <HelpHint label={label}>{hint}</HelpHint>}
     </div>
   );
@@ -137,6 +137,7 @@ export function FormSection({
 export function OptionSelect<T extends string>({
   id,
   label,
+  icon: Icon,
   hint,
   options,
   value,
@@ -146,6 +147,7 @@ export function OptionSelect<T extends string>({
 }: {
   id: string;
   label: string;
+  icon: LucideIcon;
   hint?: ReactNode;
   options: Option<T>[];
   value: T;
@@ -160,27 +162,22 @@ export function OptionSelect<T extends string>({
   );
   return (
     <Field data-disabled={disabled}>
-      <LabelRow htmlFor={id} label={label} hint={hint} />
-      <Select
-        // Labels are elements, so the trigger shows the chosen option's icon too.
-        items={options.map((option) => ({ value: option.value, label: labelOf(option) }))}
+      <LabelRow htmlFor={id} label={label} icon={Icon} hint={hint} />
+      <IconSelect<T>
+        id={id}
+        label={label}
+        icon={<Icon aria-hidden className="text-muted-foreground" />}
+        items={options.map((option) => ({
+          value: option.value,
+          label: option.label,
+          content: labelOf(option),
+        }))}
         value={value}
         disabled={disabled}
-        onValueChange={(next: T | null) => {
+        onChange={(next) => {
           if (next) onChange(next);
         }}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {labelOf(option)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
       {description && <FieldDescription>{description}</FieldDescription>}
     </Field>
   );
@@ -189,19 +186,21 @@ export function OptionSelect<T extends string>({
 function ColorField({
   id,
   label,
+  icon,
   hint,
   value,
   onChange,
 }: {
   id: string;
   label: string;
+  icon: LucideIcon;
   hint?: ReactNode;
   value: string;
   onChange: (value: string) => void;
 }) {
   return (
     <Field>
-      <LabelRow htmlFor={id} label={label} hint={hint} />
+      <LabelRow htmlFor={id} label={label} icon={icon} hint={hint} />
       <ColorPicker
         id={id}
         label={label}
@@ -225,6 +224,7 @@ export function ShapeFields({
       <OptionSelect
         id="qr-dot-style"
         label="รูปแบบจุด"
+        icon={Grid3x3}
         hint="ทุกแบบสแกนได้ แบบสี่เหลี่ยมอ่านง่ายที่สุดเมื่อพิมพ์เล็กหรือแสงน้อย"
         options={DOT_OPTIONS}
         value={design.dotStyle}
@@ -234,6 +234,7 @@ export function ShapeFields({
         <OptionSelect
           id="qr-marker-border"
           label="กรอบมุม"
+          icon={SquareRoundCorner}
           hint="กรอบของสี่เหลี่ยมใหญ่สามมุม ที่เครื่องสแกนใช้หาตำแหน่ง QR"
           options={MARKER_OPTIONS}
           value={design.markerBorder}
@@ -242,6 +243,7 @@ export function ShapeFields({
         <OptionSelect
           id="qr-marker-center"
           label="จุดกลางมุม"
+          icon={CircleDot}
           options={MARKER_OPTIONS}
           value={design.markerCenter}
           onChange={(markerCenter) => onChange({ markerCenter })}
@@ -264,18 +266,21 @@ export function ColorFields({
         <ColorField
           id="qr-dot-color"
           label="สีจุด"
+          icon={CircleDot}
           value={design.dotColor}
           onChange={(dotColor) => onChange({ dotColor })}
         />
         <ColorField
           id="qr-marker-color"
           label="สีมุม"
+          icon={Square}
           value={design.markerColor}
           onChange={(markerColor) => onChange({ markerColor })}
         />
         <ColorField
           id="qr-background"
           label="สีพื้นหลัง"
+          icon={PaintBucket}
           hint="ใช้สีอ่อนกว่าจุดและมุมมากๆ ถ้าสีใกล้กันเกินไปจะดาวน์โหลดไม่ได้ เพราะเครื่องสแกนอ่านไม่ออก"
           value={design.background}
           onChange={(background) => onChange({ background })}
@@ -328,6 +333,7 @@ export function AdvancedFields({
         <OptionSelect
           id="qr-quiet-zone"
           label="ขอบว่างรอบ QR"
+          icon={Frame}
           hint="พื้นที่ว่างรอบ QR ช่วยให้เครื่องสแกนแยก QR ออกจากสิ่งรอบข้าง ต้องมีอย่างน้อย 4 ช่อง"
           options={QUIET_ZONE_OPTIONS}
           value={String(design.quietZone)}
@@ -336,6 +342,7 @@ export function AdvancedFields({
         <OptionSelect
           id="qr-ecc"
           label="การกู้คืนข้อมูล"
+          icon={ShieldCheck}
           hint="ระดับสูงสแกนได้แม้ QR เปื้อนหรือถูกบังบางส่วน แต่ QR จะหนาแน่นขึ้น"
           options={ECC_OPTIONS}
           value={design.logo ? "H" : design.ecc}
@@ -346,6 +353,7 @@ export function AdvancedFields({
         <OptionSelect
           id="qr-export-size"
           label="ขนาดไฟล์ PNG/JPG"
+          icon={Maximize2}
           hint="SVG เป็นภาพเวกเตอร์ ขยายได้ไม่จำกัด ขนาดนี้ใช้กับ PNG, JPG และการคัดลอกรูป"
           options={SIZE_OPTIONS}
           value={String(exportSize)}

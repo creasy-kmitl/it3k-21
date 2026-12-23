@@ -1,0 +1,21 @@
+{
+  "title": "วิธีทำงานทีละขั้น",
+  "icon": "ListChecks",
+  "pages": [
+    "users",
+    "invitations",
+    "leadership",
+    "departments",
+    "athletes",
+    "sports-catalog",
+    "events",
+    "check-in",
+    "competition-settings",
+    "teams",
+    "competition",
+    "match-checkin",
+    "scoring",
+    "venues",
+    "email"
+  ]
+}

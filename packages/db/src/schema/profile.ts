@@ -1,5 +1,6 @@
 import { integer, sqliteTable, text, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { user } from "./auth";
+import { FILE_ACCESS } from "../file-access";
 import type { ProfileValues } from "../profile";
 
 export const userProfile = sqliteTable("user_profile", {
@@ -30,6 +31,11 @@ export const uploadedFile = sqliteTable(
     name: text("name").notNull(),
     contentType: text("content_type").notNull(),
     size: integer("size").notNull(),
+    // See file-access.ts. Files used where they must stay private (a student
+    // card) are switched to private when they are attached.
+    access: text("access", { enum: FILE_ACCESS }).notNull().default("public"),
+    // Comma-separated roles, like user.role, that may also open a private file.
+    allowRoles: text("allow_roles"),
     state: text("state", { enum: ["pending", "uploading", "ready", "deleting"] }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })

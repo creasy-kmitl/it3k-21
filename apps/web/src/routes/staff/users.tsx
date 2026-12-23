@@ -11,33 +11,51 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@it3k/ui/components/avatar";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldGroup } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@it3k/ui/components/select";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Pencil, Search, UserCog } from "lucide-react";
+import {
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  GraduationCap,
+  HardDrive,
+  Pencil,
+  Save,
+  Search,
+  Shield,
+  ShieldCheck,
+  UserCog,
+  UserRoundCogIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { FormLabel } from "@/components/form-dialog";
+
+import { IconSelect, type IconSelectItem } from "@/components/icon-select";
+import { InstitutionLogo } from "@/components/institution-logo";
+import { InvitationsPanel } from "@/components/invitations-panel";
+import { LoadingButton } from "@/components/loading-button";
 import { type FilterControl, useFilters, useSearchText } from "@/hooks/use-filters";
 import type { LeadershipApi, LeadershipDepartment } from "@/lib/leadership";
 import { type Account, type Assignment, type UsersApi, useMe } from "@/lib/users";
 
-import { DepartmentBadge, DepartmentLabel } from "@/components/department-icon";
+import { DepartmentBadge, DepartmentIcon } from "@/components/department-icon";
 import { PageHeader } from "@/components/page-header";
 import { ROLE_BADGES, RoleBadge } from "@/components/role-badge";
 import { useApis } from "@/lib/api-context";
 import { type ListFilters, listSearchSchema, replacesHistory } from "@/lib/list-search";
-import { GiB } from "@it3k/db/profile";
+import { GiB, INSTITUTIONS, type Institution } from "@it3k/db/profile";
 import { fileSize } from "@/lib/files";
+import { ErrorState } from "@/components/error-state";
+import { toastError } from "@/lib/errors";
+import { authClient, authError } from "@/lib/auth-client";
+import { reloadAt } from "@/lib/view-as";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
+import { Spinner } from "@it3k/ui/components/spinner";
 
 export const Route = createFileRoute("/staff/users")({
   validateSearch: (search) => listSearchSchema.parse(search),
@@ -92,12 +110,26 @@ function alreadyIs(account: Account, status: Status, departmentId: string) {
   );
 }
 
+/** Signs the admin in as `userId` (Better Auth admin plugin) and reloads the app as them. */
+async function impersonate(userId: string) {
+  const { error } = await authClient.admin.impersonateUser({ userId });
+  if (error) throw authError(error);
+  reloadAt("/staff/dashboard");
+}
+
 /**
  * Accounts and what each one is: guest, athlete, staff of a department, or a head or
  * vicehead. The flags only decide what to show; the API enforces the rules.
  */
-export function UsersPage({ filters: control }: { filters?: FilterControl<ListFilters> }) {
+export function UsersPage({
+  filters: control,
+  onImpersonate = impersonate,
+}: {
+  filters?: FilterControl<ListFilters>;
+  onImpersonate?: (userId: string) => Promise<void>;
+}) {
   const { users: api, leadership: seats } = useApis();
+  const me = useMe(api);
   // Changing a filter starts from page 1 again.
   const [filters, setFilters] = useFilters(control);
   const q = filters.q ?? "";
@@ -108,6 +140,7 @@ export function UsersPage({ filters: control }: { filters?: FilterControl<ListFi
     setFilters({ department: id, page: undefined });
   const goTo = (next: number) => setFilters({ page: next > 1 ? next : undefined });
   const [editing, setEditing] = useState<Account | null>(null);
+  const [actingAs, setActingAs] = useState<Account | null>(null);
 
   const departments = useQuery({
     queryKey: ["leadership", "departments"],
@@ -122,12 +155,14 @@ export function UsersPage({ filters: control }: { filters?: FilterControl<ListFi
   // As in the leadership directory: keep results up while searching, but show
   // the skeleton when moving to another page.
   const loading = accounts.isPending || (accounts.isPlaceholderData && accounts.data.page !== page);
+  const refreshing = isRefreshing(accounts) && !loading;
 
-  const departmentItems = [
+  const departmentItems: IconSelectItem<string>[] = [
     { value: null, label: "ทุกฝ่าย" },
     ...(departments.data?.map((d) => ({
       value: d.id,
-      label: <DepartmentLabel department={d} />,
+      label: d.name,
+      icon: <DepartmentIcon department={d} />,
     })) ?? []),
   ];
 
@@ -139,23 +174,25 @@ export function UsersPage({ filters: control }: { filters?: FilterControl<ListFi
         description="กำหนดสถานะ Guest, ผู้เข้าร่วม, นักกีฬา, Staff หรือหัวหน้าฝ่าย และพื้นที่จัดเก็บไฟล์"
       />
 
+      {me.data?.canManageUsers && (
+        <InvitationsPanel
+          departments={departments.data ?? []}
+          departmentsLoading={departments.isPending}
+        />
+      )}
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Select
+        <IconSelect
+          label="ฝ่าย"
+          icon={<Building2 aria-hidden className="text-muted-foreground" />}
+          searchable
           items={departmentItems}
           value={departmentId ?? null}
-          onValueChange={(value: string | null) => setDepartmentId(value ?? undefined)}
-        >
-          <SelectTrigger aria-label="ฝ่าย" className="sm:w-52">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {departmentItems.map((d) => (
-              <SelectItem key={d.value ?? "all"} value={d.value}>
-                {d.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(value) => setDepartmentId(value ?? undefined)}
+          loading={departments.isPending}
+          loadError={departments.isError}
+          className="sm:w-52"
+        />
         <div className="relative flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -173,50 +210,58 @@ export function UsersPage({ filters: control }: { filters?: FilterControl<ListFi
         </div>
       </div>
 
-      {loading ? (
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ) : accounts.isError ? (
-        <div role="alert" className="flex flex-col items-start gap-2 text-destructive">
-          <p>โหลดรายชื่อไม่สำเร็จ: {accounts.error.message}</p>
-          <Button variant="outline" size="sm" onClick={() => void accounts.refetch()}>
-            ลองอีกครั้ง
-          </Button>
-        </div>
-      ) : accounts.data.items.length === 0 ? (
-        <p className="text-muted-foreground">ไม่พบบัญชี</p>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-2xl border" aria-busy={accounts.isFetching}>
-          {accounts.data.items.map((account) => (
-            <li key={account.id} className="flex items-center gap-3 px-4 py-3">
-              <Avatar>
-                <AvatarImage src={account.image ?? undefined} alt="" />
-                <AvatarFallback>{initials(account.name)}</AvatarFallback>
-              </Avatar>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate font-medium">{account.name}</span>
-                <AccountBadges account={account} />
-                <span className="text-xs text-muted-foreground">
-                  ไฟล์ {fileSize(account.storageUsed)} / {fileSize(account.storageLimit)}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`แก้ไข ${account.name}`}
-                disabled={!account.canEdit}
-                onClick={() => setEditing(account)}
-              >
-                <Pencil />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <BusyRegion busy={refreshing}>
+        {loading ? (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : accounts.isError ? (
+          <ErrorState error={accounts.error} onRetry={accounts.refetch} title="โหลดรายชื่อไม่สำเร็จ" />
+        ) : accounts.data.items.length === 0 ? (
+          <p className="text-muted-foreground">ไม่พบบัญชี</p>
+        ) : (
+          <ul className="flex flex-col divide-y rounded-2xl border">
+            {accounts.data.items.map((account) => (
+              <li key={account.id} className="flex items-center gap-3 px-4 py-3">
+                <Avatar>
+                  <AvatarImage src={account.image ?? undefined} alt="" />
+                  <AvatarFallback>{initials(account.name)}</AvatarFallback>
+                </Avatar>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-medium">{account.name}</span>
+                  <AccountBadges account={account} />
+                  <span className="text-xs text-muted-foreground">
+                    ไฟล์ {fileSize(account.storageUsed)} / {fileSize(account.storageLimit)}
+                  </span>
+                </div>
+                {account.canImpersonate && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`ดูในฐานะ ${account.name}`}
+                    title="ดูในฐานะผู้ใช้นี้"
+                    onClick={() => setActingAs(account)}
+                  >
+                    <UserRoundCogIcon />
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`แก้ไข ${account.name}`}
+                  disabled={!account.canEdit}
+                  onClick={() => setEditing(account)}
+                >
+                  <Pencil />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </BusyRegion>
 
       {accounts.data && (page > 1 || accounts.data.hasMore) && (
         <nav className="flex items-center justify-between" aria-label="เลื่อนหน้า">
@@ -241,13 +286,62 @@ export function UsersPage({ filters: control }: { filters?: FilterControl<ListFi
           key={editing.id}
           account={editing}
           departments={departments.data ?? []}
+          departmentsLoading={departments.isPending}
+          departmentsError={departments.isError}
           canGrantAdmin={accounts.data?.canGrantAdmin ?? false}
+          assignableKinds={accounts.data?.assignableKinds ?? []}
           api={api}
           seats={seats}
           onClose={() => setEditing(null)}
         />
       )}
+
+      {actingAs && (
+        <ImpersonateDialog
+          account={actingAs}
+          onConfirm={onImpersonate}
+          onClose={() => setActingAs(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function ImpersonateDialog({
+  account,
+  onConfirm,
+  onClose,
+}: {
+  account: Account;
+  onConfirm: (userId: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const start = useMutation({
+    mutationFn: () => onConfirm(account.id),
+    onError: (error) => toastError(error, "สวมบัญชีไม่สำเร็จ"),
+  });
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>ดูในฐานะ {account.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            คุณจะใช้ระบบด้วยบัญชีนี้ได้ 1 ชั่วโมง และเห็นข้อมูลส่วนตัวของเจ้าของบัญชี
+            การเปิดดูและการแก้ไขทุกครั้งจะบันทึกว่าคุณเป็นผู้ทำ กลับสู่บัญชีของคุณได้จากแถบด้านล่าง
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
+          <LoadingButton
+            icon={UserRoundCogIcon}
+            loading={start.isPending || start.isSuccess}
+            onClick={() => start.mutate()}
+          >
+            ดูในฐานะผู้ใช้นี้
+          </LoadingButton>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -263,21 +357,43 @@ function AccountBadges({ account }: { account: Account }) {
           {account.department && <DepartmentBadge department={account.department} />}
         </>
       )}
+      {account.institution && <InstitutionBadge institution={account.institution} />}
     </span>
   );
 }
 
+export function institutionShort(id: Institution) {
+  return INSTITUTIONS.find((institution) => institution.id === id)?.short ?? id;
+}
+
+function InstitutionBadge({ institution }: { institution: Institution }) {
+  return (
+    <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
+      {institutionShort(institution)}
+    </span>
+  );
+}
+
+const NO_INSTITUTION = "none";
+
 function EditAccountDialog({
   account,
   departments,
+  departmentsLoading,
+  departmentsError,
   canGrantAdmin,
+  assignableKinds,
   api,
   seats,
   onClose,
 }: {
   account: Account;
   departments: LeadershipDepartment[];
+  departmentsLoading: boolean;
+  departmentsError: boolean;
   canGrantAdmin: boolean;
+  /** What the caller may make this account; its current status stays listed. */
+  assignableKinds: Status[];
   api: UsersApi;
   seats: LeadershipApi;
   onClose: () => void;
@@ -288,6 +404,7 @@ function EditAccountDialog({
   const [status, setStatus] = useState<Status>(initialStatus);
   const [departmentId, setDepartmentId] = useState(account.department?.id ?? "");
   const [admin, setAdmin] = useState(account.role === "admin");
+  const [institution, setInstitution] = useState<Institution | null>(account.institution);
   const [savedAccount, setSavedAccount] = useState(account);
   const [storageGB, setStorageGB] = useState(String(account.storageLimit / GiB));
   const storageLimit = Math.round(Number(storageGB) * GiB);
@@ -309,8 +426,13 @@ function EditAccountDialog({
     mutationFn: async () => {
       // Set quota before an assignment that may revoke the caller's own rights.
       let saved = savedAccount;
-      if (storageLimit !== saved.storageLimit) {
+      if (account.canSetStorage && storageLimit !== saved.storageLimit) {
         saved = await api.setStorage(account.id, storageLimit, saved.storageLimit);
+        setSavedAccount(saved);
+      }
+      // Before the assignment too: it may take away the caller's right to set it.
+      if (account.canSetInstitution && institution !== saved.institution) {
+        saved = await api.setInstitution(account.id, institution);
         setSavedAccount(saved);
       }
       // Compared with what the account is, not with the status the dialog opened
@@ -337,7 +459,7 @@ function EditAccountDialog({
       ]);
     },
     onError: async (error) => {
-      toast.error(`บันทึกไม่สำเร็จ: ${error.message}`);
+      toastError(error, "บันทึกไม่สำเร็จ");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["users"] }),
         queryClient.invalidateQueries({ queryKey: ["leadership"] }),
@@ -345,10 +467,24 @@ function EditAccountDialog({
     },
   });
 
-  const statusItems = STATUSES.map((value) => ({ value, label: ROLE_BADGES[value].label }));
-  const departmentItems = departments.map((d) => ({
+  const institutionItems: IconSelectItem<string>[] = [
+    { value: NO_INSTITUTION, label: "ไม่ระบุ" },
+    ...INSTITUTIONS.map((i) => ({
+      value: i.id,
+      label: i.short,
+      icon: <InstitutionLogo institution={i} />,
+    })),
+  ];
+  const statusItems: IconSelectItem<Status>[] = STATUSES.filter(
+    (value) => value === initialStatus || assignableKinds.includes(value),
+  ).map((value) => {
+    const Icon = ROLE_BADGES[value].icon;
+    return { value, label: ROLE_BADGES[value].label, icon: <Icon aria-hidden /> };
+  });
+  const departmentItems: IconSelectItem<string>[] = departments.map((d) => ({
     value: d.id,
-    label: <DepartmentLabel department={d} />,
+    label: d.name,
+    icon: <DepartmentIcon department={d} />,
   }));
 
   return (
@@ -362,52 +498,63 @@ function EditAccountDialog({
         </AlertDialogHeader>
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="account-status">สถานะ</FieldLabel>
-            <Select
+            <FormLabel htmlFor="account-status" icon={Shield}>
+              สถานะ
+            </FormLabel>
+            <IconSelect<Status>
+              id="account-status"
+              label="สถานะ"
+              icon={<Shield aria-hidden className="text-muted-foreground" />}
               items={statusItems}
               value={status}
-              onValueChange={(value: Status | null) => value && setStatus(value)}
-            >
-              <SelectTrigger id="account-status" aria-label="สถานะ">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {statusItems.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+              onChange={(value) => value && setStatus(value)}
+            />
           </Field>
           {needsDepartment && (
             <Field>
-              <FieldLabel htmlFor="account-department">ฝ่าย</FieldLabel>
-              <Select
+              <FormLabel htmlFor="account-department" icon={Building2}>
+                ฝ่าย
+              </FormLabel>
+              <IconSelect
+                id="account-department"
+                label="ฝ่าย"
+                icon={<Building2 aria-hidden className="text-muted-foreground" />}
+                placeholder="เลือกฝ่าย"
                 items={departmentItems}
                 value={departmentId || null}
-                onValueChange={(value: string | null) => setDepartmentId(value ?? "")}
-              >
-                <SelectTrigger id="account-department" aria-label="ฝ่าย">
-                  <SelectValue placeholder="เลือกฝ่าย" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {departmentItems.map((d) => (
-                      <SelectItem key={d.value} value={d.value}>
-                        {d.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                onChange={(value) => setDepartmentId(value ?? "")}
+                loading={departmentsLoading}
+                loadError={departmentsError}
+              />
+              {occupant.isFetching && (
+                <FieldDescription className="flex items-center gap-1.5">
+                  <Spinner className="size-3.5" aria-hidden />
+                  กำลังตรวจว่าใครครองตำแหน่งนี้อยู่…
+                </FieldDescription>
+              )}
               {occupant.data && (
                 <FieldDescription>
                   จะแทนที่ {occupant.data.displayName} ซึ่งจะกลายเป็น Staff ของฝ่ายนี้
                 </FieldDescription>
               )}
+            </Field>
+          )}
+          {account.canSetInstitution && (
+            <Field>
+              <FormLabel htmlFor="account-institution" icon={GraduationCap}>
+                สถาบัน
+              </FormLabel>
+              <IconSelect
+                id="account-institution"
+                label="สถาบัน"
+                icon={<GraduationCap aria-hidden className="text-muted-foreground" />}
+                items={institutionItems}
+                value={institution ?? NO_INSTITUTION}
+                onChange={(value) =>
+                  setInstitution(!value || value === NO_INSTITUTION ? null : (value as Institution))
+                }
+              />
+              <FieldDescription>ใช้กำหนดว่าฝ่ายทะเบียนเห็นนักกีฬาของสถาบันใด</FieldDescription>
             </Field>
           )}
           {canGrantAdmin && (
@@ -419,36 +566,49 @@ function EditAccountDialog({
                 disabled={account.id === me?.id}
                 onCheckedChange={(checked) => setAdmin(checked)}
               />
-              <FieldLabel htmlFor="account-admin">Admin</FieldLabel>
+              <FormLabel htmlFor="account-admin" icon={ShieldCheck}>
+                Admin
+              </FormLabel>
             </Field>
           )}
-          <Field data-invalid={!validStorage}>
-            <FieldLabel htmlFor="account-storage">พื้นที่จัดเก็บสูงสุด (GB)</FieldLabel>
-            <Input
-              id="account-storage"
-              type="number"
-              min="0"
-              step="any"
-              value={storageGB}
-              aria-invalid={!validStorage}
-              onChange={(event) => setStorageGB(event.target.value)}
-            />
-            <FieldDescription>
-              ใช้แล้ว {fileSize(account.storageUsed)} · ค่าเริ่มต้น 1 GB · กำหนด 0 เพื่อหยุดอัปโหลดใหม่
-            </FieldDescription>
-            {validStorage && storageLimit < account.storageUsed && (
-              <FieldDescription>ไฟล์เดิมยังอยู่ จะอัปโหลดเพิ่มได้เมื่อใช้พื้นที่ต่ำกว่าโควตา</FieldDescription>
-            )}
-          </Field>
+          {account.canSetStorage && (
+            <Field data-invalid={!validStorage}>
+              <FormLabel htmlFor="account-storage" icon={HardDrive}>
+                พื้นที่จัดเก็บสูงสุด (GB)
+              </FormLabel>
+              <Input
+                id="account-storage"
+                type="number"
+                min="0"
+                step="any"
+                value={storageGB}
+                aria-invalid={!validStorage}
+                onChange={(event) => setStorageGB(event.target.value)}
+              />
+              <FieldDescription>
+                ใช้แล้ว {fileSize(account.storageUsed)} · ค่าเริ่มต้น 1 GB · กำหนด 0 เพื่อหยุดอัปโหลดใหม่
+              </FieldDescription>
+              {validStorage && storageLimit < account.storageUsed && (
+                <FieldDescription>ไฟล์เดิมยังอยู่ จะอัปโหลดเพิ่มได้เมื่อใช้พื้นที่ต่ำกว่าโควตา</FieldDescription>
+              )}
+            </Field>
+          )}
         </FieldGroup>
         <AlertDialogFooter>
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-          <Button
-            disabled={save.isPending || !validStorage || (needsDepartment && departmentId === "")}
+          <LoadingButton
+            icon={Save}
+            loading={save.isPending}
+            disabled={
+              (account.canSetStorage && !validStorage) ||
+              (needsDepartment && departmentId === "") ||
+              // Saving waits for who holds the seat, so the takeover warning is seen first.
+              occupant.isFetching
+            }
             onClick={() => save.mutate()}
           >
             บันทึก
-          </Button>
+          </LoadingButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

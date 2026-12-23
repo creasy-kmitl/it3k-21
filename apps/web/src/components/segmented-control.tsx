@@ -1,7 +1,15 @@
 import { cn } from "@it3k/ui/lib/utils";
 import type { LucideIcon } from "lucide-react";
+import { type ReactElement, isValidElement } from "react";
 
-export type Segment<T> = { value: T; label: string; icon?: LucideIcon };
+export type Segment<T> = { value: T; label: string; icon?: LucideIcon | ReactElement };
+
+function renderSegmentIcon(icon: LucideIcon | ReactElement | undefined) {
+  if (!icon) return null;
+  if (isValidElement(icon)) return icon;
+  const Icon = icon;
+  return <Icon aria-hidden />;
+}
 
 /**
  * A few mutually exclusive choices on one pill track, the same height and
@@ -42,7 +50,7 @@ export function SegmentedControl<T extends string | number | boolean>({
               pressed && "bg-background text-foreground ring-1 ring-border",
             )}
           >
-            {segment.icon && <segment.icon aria-hidden />}
+            {renderSegmentIcon(segment.icon)}
             {segment.label}
           </button>
         );

@@ -1,8 +1,10 @@
-import { type Role, hasRole } from "@it3k/auth/permissions";
+import { hasRole, primaryRole } from "@it3k/auth/permissions";
 import type { Database } from "@it3k/db";
 import { user } from "@it3k/db/schema/auth";
+import { HOST_INSTITUTION, INSTITUTION_IDS } from "@it3k/db/profile";
 import { department, departmentAppearance } from "@it3k/db/schema/department";
-import { LEADERSHIP_ROLES, leadership, leadershipSocial } from "@it3k/db/schema/leadership";
+import { leadership, leadershipSocial } from "@it3k/db/schema/leadership";
+import { DEPARTMENT_KINDS, roleForKind } from "@it3k/db/invitation-rules";
 import { type SQL, and, eq, notExists, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -18,14 +20,30 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
-import { PAGE_SIZE, containsAny, seatIsAsRead, userQuery } from "../leadership";
 import {
+  NOT_HOST_SEAT,
+  PAGE_SIZE,
+  containsAny,
+  mayHoldSeat,
+  mayHoldSeatSql,
+  seatIsAsRead,
+  userQuery,
+} from "../leadership";
+import {
+  assignableKinds,
+  assignerIsAsRead,
+  canAssign,
   canChangeAccount,
   canGrantAdmin,
+  hasFullAssignRights,
   isManager,
   managerIsAsRead,
 } from "../../policies/leadership";
 import { validate } from "../../middleware/validation";
+import { canManageBotTokens } from "../../policies/bot-tokens";
+import { canManageDepartments } from "../../policies/departments";
+import { canSendEmail } from "../../policies/email";
+import { canSport, sportAccessIsAsRead, sportAccessJson } from "../../policies/sports";
 import { usedBytes } from "../files";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 
@@ -34,21 +52,14 @@ const idParam = z.strictObject({ id: z.string().min(1) });
 const assignmentInput = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.enum(["guest", "participant", "athlete"]) }),
   z.strictObject({
-    kind: z.enum(["staff", ...LEADERSHIP_ROLES]),
+    kind: z.enum(DEPARTMENT_KINDS),
     departmentId: z.string().trim().min(1),
   }),
 ]);
 
 const adminInput = z.strictObject({ admin: z.boolean() });
 
-/** The single account role shown for a stored (possibly comma-separated) role. */
-function accountRole(role: string | null): Role {
-  if (hasRole(role, "admin")) return "admin";
-  if (hasRole(role, "staff")) return "staff";
-  if (hasRole(role, "athlete")) return "athlete";
-  if (hasRole(role, "participant")) return "participant";
-  return "guest";
-}
+const institutionInput = z.strictObject({ institution: z.enum(INSTITUTION_IDS).nullable() });
 
 function selectAccounts(db: Database) {
   return db
@@ -57,6 +68,7 @@ function selectAccounts(db: Database) {
       name: user.name,
       image: user.image,
       role: user.role,
+      institution: user.institution,
       storageLimit: user.storageLimit,
       storageUsed: usedBytes(user.id),
       departmentId: department.id,
@@ -73,12 +85,13 @@ function selectAccounts(db: Database) {
 type AccountRow = Awaited<ReturnType<ReturnType<typeof selectAccounts>["all"]>>[number];
 
 function toAccount(row: AccountRow, actor: CurrentUser) {
-  const role = accountRole(row.role);
+  const role = primaryRole(row.role);
   return {
     id: row.id,
     name: row.name,
     image: row.image,
     role,
+    institution: row.institution,
     storageLimit: row.storageLimit,
     storageUsed: row.storageUsed,
     department:
@@ -91,9 +104,39 @@ function toAccount(row: AccountRow, actor: CurrentUser) {
           })
         : null,
     seatRole: row.seatRole,
-    // Only admins may change an admin's account.
-    canEdit: isManager(actor) && canChangeAccount(actor, row.role),
+    // Only admins may change an admin's account; guest-only staff may change
+    // only accounts that are neither members nor seat holders.
+    canEdit: canAssign(actor, "guest", { role: row.role, seatRole: row.seatRole }),
+    canSetInstitution: canSport(actor, "users.setInstitution") && canChangeAccount(actor, row.role),
+    canSetStorage: hasFullAssignRights(actor) && canChangeAccount(actor, row.role),
+    // An admin acting as themselves may act as any other non-admin account.
+    canImpersonate: canImpersonate(actor, row),
   };
+}
+
+function canImpersonate(actor: CurrentUser, row: Pick<AccountRow, "id" | "role">) {
+  return (
+    hasRole(actor.role, "admin") &&
+    !actor.impersonatedBy &&
+    !actor.simulated &&
+    row.id !== actor.id &&
+    !hasRole(row.role, "admin")
+  );
+}
+
+/** The department a "view as" names, shaped like an account's. */
+async function viewedDepartment(db: Database, id: string | null) {
+  if (!id) return null;
+  const [row] = await db
+    .select({
+      id: department.id,
+      name: department.name,
+      icon: department.icon,
+      color: department.color,
+    })
+    .from(department)
+    .where(eq(department.id, id));
+  return row ? departmentAppearance(row) : null;
 }
 
 async function findAccount(db: Database, id: string, actor: CurrentUser) {
@@ -101,9 +144,17 @@ async function findAccount(db: Database, id: string, actor: CurrentUser) {
   return row ? toAccount(row, actor) : null;
 }
 
+/** Storage quotas: admins and the heads and viceheads of Tech/Live and ทะเบียน. */
+const fullRightsOnly = createMiddleware<CurrentUserEnv>(async (c, next) => {
+  if (!hasFullAssignRights(c.var.user)) {
+    return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+  }
+  await next();
+});
+
 const managerOnly = createMiddleware<CurrentUserEnv>(async (c, next) => {
   if (!isManager(c.var.user)) {
-    return c.json({ message: "Forbidden" }, 403);
+    return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
   }
   await next();
 });
@@ -119,14 +170,31 @@ export const createUserRoutes = (deps: RouteDeps) =>
     .get("/me", async (c) => {
       const actor = c.var.user;
       const account = await findAccount(c.var.db, actor.id, actor);
-      if (!account) return c.json({ message: "Unauthorized" }, 401);
+      if (!account) return c.json({ message: "กรุณาเข้าสู่ระบบ" }, 401);
+      // While viewing as someone, the nav shows who the admin is viewing as.
+      const view = actor.simulated
+        ? {
+            role: primaryRole(actor.role),
+            department: await viewedDepartment(c.var.db, actor.departmentId),
+            seatRole: actor.leadershipRole,
+            institution: actor.institution,
+          }
+        : null;
       return c.json(
         {
           id: account.id,
-          role: account.role,
-          department: account.department,
-          seatRole: account.seatRole,
+          role: view?.role ?? account.role,
+          department: view ? view.department : account.department,
+          seatRole: view ? view.seatRole : account.seatRole,
           canManageUsers: isManager(actor),
+          canManageDepartments: canManageDepartments(actor),
+          // Kinds the caller may give, on the users page and in invitations.
+          assignableKinds: assignableKinds(actor),
+          institution: view ? view.institution : account.institution,
+          sportAccess: sportAccessJson(actor),
+          canSendEmail: canSendEmail(actor),
+          canManageBotTokens: canManageBotTokens(actor),
+          viewingAs: actor.simulated,
         },
         200,
       );
@@ -148,6 +216,7 @@ export const createUserRoutes = (deps: RouteDeps) =>
           page,
           hasMore: rows.length > PAGE_SIZE,
           canGrantAdmin: canGrantAdmin(c.var.user),
+          assignableKinds: assignableKinds(c.var.user),
         },
         200,
       );
@@ -170,13 +239,13 @@ export const createUserRoutes = (deps: RouteDeps) =>
         const actor = c.var.user;
 
         const [target] = await db
-          .select({ id: user.id, name: user.name, role: user.role })
+          .select({ id: user.id, name: user.name, role: user.role, institution: user.institution })
           .from(user)
           .where(eq(user.id, id));
-        if (!target) return c.json({ message: "User not found" }, 404);
+        if (!target) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
         const isAdmin = hasRole(target.role, "admin");
         if (!canChangeAccount(actor, target.role)) {
-          return c.json({ message: "Only admins can change an admin's account" }, 403);
+          return c.json({ message: "เฉพาะผู้ดูแลระบบที่แก้ไขบัญชีของผู้ดูแลระบบได้" }, 403);
         }
 
         const departmentId = "departmentId" in input ? input.departmentId : null;
@@ -185,7 +254,7 @@ export const createUserRoutes = (deps: RouteDeps) =>
             .select({ id: department.id })
             .from(department)
             .where(eq(department.id, departmentId));
-          if (!found) return c.json({ message: "Department not found" }, 404);
+          if (!found) return c.json({ message: "ไม่พบฝ่ายนี้" }, 404);
         }
 
         const [current] = await db
@@ -196,7 +265,13 @@ export const createUserRoutes = (deps: RouteDeps) =>
           })
           .from(leadership)
           .where(eq(leadership.userId, id));
+        if (!canAssign(actor, input.kind, { role: target.role, seatRole: current?.role ?? null })) {
+          return c.json({ message: "คุณกำหนดบทบาทนี้ให้บัญชีนี้ไม่ได้" }, 403);
+        }
         const seatRole = input.kind === "head" || input.kind === "vicehead" ? input.kind : null;
+        if (seatRole && !mayHoldSeat(target.institution)) {
+          return c.json({ message: NOT_HOST_SEAT }, 400);
+        }
         const keepsSeat =
           current !== undefined &&
           current.departmentId === departmentId &&
@@ -218,6 +293,7 @@ export const createUserRoutes = (deps: RouteDeps) =>
         // seat to take over was found by them, so both are rechecked as read.
         const unchanged = and(
           eq(user.role, target.role),
+          seatRole ? mayHoldSeatSql() : undefined,
           current
             ? seatIsAsRead(db, { ...current, userId: id })
             : notExists(
@@ -233,20 +309,18 @@ export const createUserRoutes = (deps: RouteDeps) =>
           // anything read above changed. Seats are freed before one is taken so
           // the one-seat-per-account and one-holder-per-seat indexes hold.
           await db.batch([
-            abortUnless(db, actor.id, managerIsAsRead(actor)),
+            abortUnless(db, actor.id, assignerIsAsRead(actor)),
             abortUnless(db, id, unchanged ?? sql`1`),
             db
               .update(user)
               .set({
                 departmentId,
                 // Seats are not account roles: a head or vicehead is staff.
-                role: isAdmin
-                  ? target.role
-                  : input.kind === "guest" ||
-                      input.kind === "participant" ||
-                      input.kind === "athlete"
-                    ? input.kind
-                    : "staff",
+                role: isAdmin ? target.role : roleForKind(input.kind),
+                // Seats are KMITL's; mayHoldSeat refused any other institution above.
+                ...(seatRole
+                  ? { institution: sql`coalesce(${user.institution}, ${HOST_INSTITUTION})` }
+                  : {}),
               })
               .where(eq(user.id, id)),
             ...(current && !keepsSeat
@@ -281,23 +355,20 @@ export const createUserRoutes = (deps: RouteDeps) =>
           ]);
         } catch (error) {
           if (constraintError(error)) {
-            return c.json(
-              { message: "This changed while you were editing; reload and try again" },
-              409,
-            );
+            return c.json({ message: "ข้อมูลถูกแก้ไขระหว่างที่คุณกำลังแก้ กรุณาโหลดใหม่แล้วลองอีกครั้ง" }, 409);
           }
           throw error;
         }
 
         const account = await findAccount(db, id, actor);
-        if (!account) return c.json({ message: "User not found" }, 404);
+        if (!account) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
         return c.json(account, 200);
       },
     )
 
     .put(
       "/:id/storage",
-      managerOnly,
+      fullRightsOnly,
       validate("param", idParam),
       validate(
         "json",
@@ -312,12 +383,12 @@ export const createUserRoutes = (deps: RouteDeps) =>
         const { id } = c.req.valid("param");
         const { storageLimit, expectedLimit } = c.req.valid("json");
         const [target] = await db.select({ role: user.role }).from(user).where(eq(user.id, id));
-        if (!target) return c.json({ message: "User not found" }, 404);
+        if (!target) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
         if (!canChangeAccount(actor, target.role))
-          return c.json({ message: "Only admins can change an admin's account" }, 403);
+          return c.json({ message: "เฉพาะผู้ดูแลระบบที่แก้ไขบัญชีของผู้ดูแลระบบได้" }, 403);
         try {
           await db.batch([
-            abortUnless(db, actor.id, managerIsAsRead(actor)),
+            abortUnless(db, actor.id, assignerIsAsRead(actor)),
             abortUnless(
               db,
               id,
@@ -331,7 +402,62 @@ export const createUserRoutes = (deps: RouteDeps) =>
           throw error;
         }
         const account = await findAccount(db, id, actor);
-        if (!account) return c.json({ message: "User not found" }, 404);
+        if (!account) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
+        return c.json(account, 200);
+      },
+    )
+    // The institution scopes what registration staff see in the sport system.
+    .put(
+      "/:id/institution",
+      validate("param", idParam),
+      validate("json", institutionInput),
+      async (c) => {
+        const db = c.var.db;
+        const actor = c.var.user;
+        const { id } = c.req.valid("param");
+        const { institution } = c.req.valid("json");
+        if (!canSport(actor, "users.setInstitution")) {
+          return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+        }
+        const [target] = await db
+          .select({ role: user.role, seat: leadership.id })
+          .from(user)
+          .leftJoin(leadership, eq(leadership.userId, user.id))
+          .where(eq(user.id, id));
+        if (!target) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
+        if (!canChangeAccount(actor, target.role)) {
+          return c.json({ message: "เฉพาะผู้ดูแลระบบที่แก้ไขบัญชีของผู้ดูแลระบบได้" }, 403);
+        }
+        // Heads and viceheads are KMITL's; another institution would unseat them silently.
+        const leavesHost = institution !== HOST_INSTITUTION;
+        if (leavesHost && target.seat) return c.json({ message: NOT_HOST_SEAT }, 400);
+        try {
+          await db.batch([
+            abortUnless(db, actor.id, sportAccessIsAsRead(actor)),
+            abortUnless(
+              db,
+              id,
+              and(
+                eq(user.role, target.role),
+                leavesHost
+                  ? notExists(
+                      db
+                        .select({ id: leadership.id })
+                        .from(leadership)
+                        .where(eq(leadership.userId, id)),
+                    )
+                  : undefined,
+              ) ?? sql`0`,
+            ),
+            db.update(user).set({ institution }).where(eq(user.id, id)),
+          ]);
+        } catch (error) {
+          if (constraintError(error))
+            return c.json({ message: "ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดใหม่" }, 409);
+          throw error;
+        }
+        const account = await findAccount(db, id, actor);
+        if (!account) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
         return c.json(account, 200);
       },
     )
@@ -341,16 +467,16 @@ export const createUserRoutes = (deps: RouteDeps) =>
       const db = c.var.db;
       const actor = c.var.user;
       if (!canGrantAdmin(actor)) {
-        return c.json({ message: "Only admins can grant or remove admin" }, 403);
+        return c.json({ message: "เฉพาะผู้ดูแลระบบที่ให้หรือถอนสิทธิ์ผู้ดูแลระบบได้" }, 403);
       }
       if (!admin && id === actor.id) {
-        return c.json({ message: "You cannot remove your own admin role" }, 400);
+        return c.json({ message: "คุณถอนสิทธิ์ผู้ดูแลระบบของตัวเองไม่ได้" }, 400);
       }
       const [target] = await db
         .select({ departmentId: user.departmentId, role: user.role })
         .from(user)
         .where(eq(user.id, id));
-      if (!target) return c.json({ message: "User not found" }, 404);
+      if (!target) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
       const role = admin ? "admin" : target.departmentId ? "staff" : "guest";
       try {
         await db.batch([
@@ -374,7 +500,7 @@ export const createUserRoutes = (deps: RouteDeps) =>
         throw error;
       }
       const account = await findAccount(db, id, actor);
-      if (!account) return c.json({ message: "User not found" }, 404);
+      if (!account) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
       return c.json(account, 200);
     });
 

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./globals.css": "./src/styles/globals.css",
+    "./tokens.css": "./src/styles/tokens.css",
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
     "./hooks/*": "./src/hooks/*.ts",
@@ -22,6 +23,7 @@
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
     "lucide-react": "catalog:",
+    "maplibre-gl": "^6",
     "next-themes": "catalog:",
     "react": "catalog:",
     "react-day-picker": "^10.0.2",
@@ -33,6 +35,7 @@
   "devDependencies": {
     "@it3k/config": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/geojson": "^7946.0.16",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "tailwindcss": "catalog:",

@@ -5,6 +5,7 @@ import {
   MAX_PENDING_UPLOADS,
   PHOTO_TYPES,
 } from "@it3k/db/profile";
+import type { FileAccess } from "@it3k/db/file-access";
 import { Alert, AlertDescription } from "@it3k/ui/components/alert";
 import { Button } from "@it3k/ui/components/button";
 import {
@@ -22,23 +23,53 @@ import { Progress } from "@it3k/ui/components/progress";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@it3k/ui/components/tabs";
 import { cn } from "@it3k/ui/lib/utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, FileIcon, ImagePlus, Trash2, Upload } from "lucide-react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileIcon,
+  ImagePlus,
+  Loader2Icon,
+  LockIcon,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDelete } from "@/components/form-dialog";
+import { LoadingButton } from "@/components/loading-button";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useApis } from "@/lib/api-context";
-import { fileSize, type LibraryFile } from "@/lib/files";
+import { fileSize, fileUrl, type LibraryFile } from "@/lib/files";
+import { FileAccessBadge, FileAccessControl } from "@/components/private-file";
 import { isAccountChanged, isSignedOut } from "@/lib/leadership";
 import { useEndSession } from "./session-boundary";
+import { ErrorState } from "@/components/error-state";
+import { toastError } from "@/lib/errors";
 
 export function FileLibrary({
   userId,
   onClose,
   onSelect,
+  selectTitle = "เลือกรูปที่มั่นใจที่สุด",
+  selectHint = "ต้องเห็นใบหน้าชัดเจน ไม่สวมแมสก์ ไม่สวมแว่นตา",
+  access = "public",
 }: {
   userId: string;
   onClose: () => void;
   onSelect?: (file: LibraryFile) => void;
+  /** Dialog copy when picking a photo; the default is for the profile photo. */
+  selectTitle?: string;
+  selectHint?: string;
+  /**
+   * What the picked file is for. `public` (the default) is for content anyone
+   * may see, so only public files are offered and uploads are public. `private`
+   * (a student card) offers every image and uploads private files.
+   */
+  access?: FileAccess;
 }) {
   const { files } = useApis();
   const endSession = useEndSession();
@@ -51,6 +82,7 @@ export function FileLibrary({
   const [progress, setProgress] = useState(0);
   const [uploadName, setUploadName] = useState("");
   const [error, setError] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState<LibraryFile | null>(null);
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const picker = useRef<HTMLInputElement>(null);
@@ -61,10 +93,18 @@ export function FileLibrary({
       abort.current?.abort();
     };
   }, []);
+  // Search once typing pauses, not on every key.
+  const search = useDebouncedValue(q);
+  // A public picker must never hand a private file to content anyone may see.
+  const only = onSelect && access === "public" ? "public" : undefined;
   const library = useQuery({
-    queryKey: ["files", userId, { q, page, images: !!onSelect }],
-    queryFn: () => files.list({ userId, q, page, images: !!onSelect }),
+    queryKey: ["files", userId, { q: search, page, images: !!onSelect, access: only }],
+    queryFn: () => files.list({ userId, q: search, page, images: !!onSelect, access: only }),
+    // Keep the last page on screen while the next one loads, instead of a skeleton.
+    placeholderData: keepPreviousData,
   });
+  // A new page or search is on its way: the files shown are the previous ones.
+  const switching = library.isPlaceholderData || q !== search;
   useEffect(() => {
     if (isAccountChanged(library.error) || isSignedOut(library.error)) endSession?.();
   }, [library.error, endSession]);
@@ -72,11 +112,12 @@ export function FileLibrary({
     mutationFn: (id: string) => files.remove(id, userId),
     onSuccess: async () => {
       setSelected(null);
+      setConfirmingDelete(null);
       await queryClient.invalidateQueries({ queryKey: ["files"] });
     },
     onError: (err) => {
       if (isAccountChanged(err) || isSignedOut(err)) endSession?.();
-      toast.error(err.message);
+      toastError(err, "ทำรายการไม่สำเร็จ");
     },
   });
 
@@ -98,6 +139,7 @@ export function FileLibrary({
         setProgress(0);
         await files.upload(file, {
           userId,
+          access,
           signal: controller.signal,
           onProgress: (value) => {
             if (mounted.current) setProgress(value);
@@ -130,10 +172,12 @@ export function FileLibrary({
     >
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>{onSelect ? "เลือกรูปที่มั่นใจที่สุด" : "ไฟล์ของฉัน"}</DialogTitle>
+          <DialogTitle>{onSelect ? selectTitle : "ไฟล์ของฉัน"}</DialogTitle>
           <DialogDescription>
-            {onSelect ? "ต้องเห็นใบหน้าชัดเจน ไม่สวมแมสก์ ไม่สวมแว่นตา" : "จัดการไฟล์และนำลิงก์ไปใช้งาน"} ·
-            ไฟล์ที่อัปโหลดเปิดผ่านลิงก์สาธารณะได้
+            {onSelect ? selectHint : "จัดการไฟล์และนำลิงก์ไปใช้งาน"} ·{" "}
+            {access === "private"
+              ? "ไฟล์ที่อัปโหลดเป็นไฟล์ส่วนตัว เปิดได้เฉพาะคุณและทีมงานที่มีสิทธิ์"
+              : "ไฟล์ที่อัปโหลดเปิดผ่านลิงก์สาธารณะได้ เปลี่ยนเป็นไฟล์ส่วนตัวได้ในรายละเอียดไฟล์"}
           </DialogDescription>
         </DialogHeader>
         <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
@@ -144,11 +188,15 @@ export function FileLibrary({
           <TabsContent value="upload">
             <section
               aria-label="พื้นที่วางไฟล์"
-              className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-2xl border border-dashed p-8"
+              aria-busy={uploading}
+              className={cn(
+                "flex min-h-64 flex-col items-center justify-center gap-4 rounded-2xl border border-dashed p-8 transition-opacity",
+                uploading && "opacity-60",
+              )}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();
-                void upload(event.dataTransfer.files);
+                if (!uploading) void upload(event.dataTransfer.files);
               }}
             >
               <Upload className="size-10 text-muted-foreground" aria-hidden />
@@ -166,10 +214,13 @@ export function FileLibrary({
                   event.target.value = "";
                 }}
               />
-              <Button disabled={uploading} onClick={() => picker.current?.click()}>
-                <ImagePlus data-icon="inline-start" />
-                เลือกไฟล์
-              </Button>
+              <LoadingButton
+                icon={ImagePlus}
+                loading={uploading}
+                onClick={() => picker.current?.click()}
+              >
+                {uploading ? "กำลังอัปโหลด" : "เลือกไฟล์"}
+              </LoadingButton>
               <p className="text-muted-foreground">
                 ขนาดสูงสุด {onSelect ? "10 MB · JPEG, PNG, WebP" : "50 MB ต่อไฟล์"}
               </p>
@@ -195,13 +246,15 @@ export function FileLibrary({
                       <span className="min-w-0 truncate">
                         {file.name} · {fileSize(file.size)}
                       </span>
-                      <Button
+                      <LoadingButton
                         variant="outline"
+                        icon={X}
+                        loading={remove.isPending && remove.variables === file.id}
                         disabled={remove.isPending}
                         onClick={() => remove.mutate(file.id)}
                       >
                         ยกเลิก {file.name}
-                      </Button>
+                      </LoadingButton>
                     </div>
                   ))}
                 </section>
@@ -218,23 +271,29 @@ export function FileLibrary({
                 }}
               />
               <div className="grid gap-4 md:grid-cols-[1fr_15rem]">
-                <div className="flex min-h-64 flex-col gap-4">
+                <div
+                  className={cn(
+                    "flex min-h-64 flex-col gap-4 transition-opacity",
+                    switching && "opacity-60",
+                  )}
+                  aria-busy={switching || library.isPending}
+                >
                   {library.isPending ? (
                     <Skeleton className="h-64 w-full" />
                   ) : library.isError ? (
-                    <Alert variant="destructive">
-                      <AlertDescription>
-                        {library.error.message}
-                        <Button variant="outline" onClick={() => void library.refetch()}>
-                          ลองอีกครั้ง
-                        </Button>
-                      </AlertDescription>
-                    </Alert>
+                    <ErrorState
+                      error={library.error}
+                      onRetry={library.refetch}
+                      title="โหลดคลังไฟล์ไม่สำเร็จ"
+                      size="sm"
+                    />
                   ) : !library.data.items.length ? (
                     <Empty>
                       <EmptyHeader>
-                        <EmptyTitle>ยังไม่มีไฟล์</EmptyTitle>
-                        <EmptyDescription>อัปโหลดไฟล์เพื่อเริ่มต้นใช้งาน</EmptyDescription>
+                        <EmptyTitle>{search ? "ไม่พบไฟล์" : "ยังไม่มีไฟล์"}</EmptyTitle>
+                        <EmptyDescription>
+                          {search ? `ไม่มีไฟล์ที่ตรงกับ “${search}”` : "อัปโหลดไฟล์เพื่อเริ่มต้นใช้งาน"}
+                        </EmptyDescription>
                       </EmptyHeader>
                     </Empty>
                   ) : (
@@ -256,12 +315,18 @@ export function FileLibrary({
                               src={file.url}
                               alt=""
                               loading="lazy"
-                              className="aspect-square w-full rounded-lg object-cover"
+                              className="aspect-square w-full rounded-lg bg-muted object-cover"
                             />
                           ) : (
                             <div className="flex aspect-square items-center justify-center rounded-lg bg-muted">
                               <FileIcon className="size-10 text-muted-foreground" />
                             </div>
+                          )}
+                          {file.access === "private" && (
+                            <LockIcon
+                              className="absolute left-3 top-3 size-5 rounded bg-background/80 p-0.5 text-muted-foreground"
+                              aria-label="ไฟล์ส่วนตัว"
+                            />
                           )}
                           {selected?.id === file.id && (
                             <Check
@@ -278,18 +343,28 @@ export function FileLibrary({
                     <div className="flex items-center justify-between">
                       <Button
                         variant="outline"
-                        disabled={page === 1}
+                        disabled={page === 1 || switching}
                         onClick={() => setPage(page - 1)}
                       >
+                        <ChevronLeft data-icon="inline-start" aria-hidden />
                         ก่อนหน้า
                       </Button>
-                      <span>หน้า {page}</span>
+                      <span className="flex items-center gap-2">
+                        {switching && (
+                          <Loader2Icon
+                            className="size-4 animate-spin text-muted-foreground"
+                            aria-hidden
+                          />
+                        )}
+                        หน้า {page}
+                      </span>
                       <Button
                         variant="outline"
-                        disabled={!library.data?.hasMore}
+                        disabled={!library.data?.hasMore || switching}
                         onClick={() => setPage(page + 1)}
                       >
                         ถัดไป
+                        <ChevronRight data-icon="inline-end" aria-hidden />
                       </Button>
                     </div>
                   )}
@@ -304,18 +379,27 @@ export function FileLibrary({
                       <p className="text-muted-foreground">
                         {new Date(selected.createdAt).toLocaleDateString("th-TH")}
                       </p>
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          void navigator.clipboard
-                            .writeText(selected.url)
-                            .then(() => toast.success("คัดลอกลิงก์แล้ว"))
-                            .catch(() => toast.error("คัดลอกไม่สำเร็จ"));
-                        }}
-                      >
-                        <Copy data-icon="inline-start" />
-                        คัดลอกลิงก์
-                      </Button>
+                      <span>
+                        <FileAccessBadge
+                          access={selected.access}
+                          allowRoles={selected.allowRoles}
+                        />
+                      </span>
+                      {/* A private file's link only works for those allowed, so there is nothing to share. */}
+                      {selected.access === "public" && (
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            void navigator.clipboard
+                              .writeText(selected.url)
+                              .then(() => toast.success("คัดลอกลิงก์แล้ว"))
+                              .catch(() => toast.error("คัดลอกไม่สำเร็จ"));
+                          }}
+                        >
+                          <Copy data-icon="inline-start" />
+                          คัดลอกลิงก์
+                        </Button>
+                      )}
                       <a
                         href={selected.url}
                         target="_blank"
@@ -324,17 +408,30 @@ export function FileLibrary({
                       >
                         เปิดไฟล์
                       </a>
-                      <Button
+                      <FileAccessControl
+                        file={selected}
+                        userId={userId}
+                        onChange={(settings) =>
+                          setSelected(
+                            // Leaves a public picker: it may only hand out public files.
+                            only && settings.access !== only
+                              ? null
+                              : {
+                                  ...selected,
+                                  ...settings,
+                                  url: fileUrl({ ...selected, ...settings }),
+                                },
+                          )
+                        }
+                      />
+                      <LoadingButton
                         variant="destructive"
-                        disabled={remove.isPending}
-                        onClick={() => {
-                          if (window.confirm(`ลบ ${selected.name} ถาวร?`))
-                            remove.mutate(selected.id);
-                        }}
+                        icon={Trash2}
+                        loading={remove.isPending}
+                        onClick={() => setConfirmingDelete(selected)}
                       >
-                        <Trash2 data-icon="inline-start" />
                         ลบไฟล์
-                      </Button>
+                      </LoadingButton>
                     </>
                   ) : (
                     <p className="text-muted-foreground">เลือกไฟล์เพื่อดูรายละเอียด</p>
@@ -349,6 +446,7 @@ export function FileLibrary({
             <p className="truncate">กำลังอัปโหลด {uploadName}</p>
             <Progress value={progress} aria-label="ความคืบหน้าการอัปโหลด" />
             <Button variant="outline" onClick={() => abort.current?.abort()}>
+              <X data-icon="inline-start" aria-hidden />
               ยกเลิกอัปโหลด
             </Button>
           </div>
@@ -359,10 +457,17 @@ export function FileLibrary({
           </Alert>
         )}
         <DialogFooter>
-          <span className="mr-auto self-center text-xs text-muted-foreground">
-            ใช้พื้นที่ {fileSize(library.data?.used ?? 0)} / {fileSize(library.data?.limit ?? 0)}
-          </span>
-          <DialogClose render={<Button variant="outline" />}>ปิด</DialogClose>
+          {library.data ? (
+            <span className="mr-auto self-center text-xs text-muted-foreground">
+              ใช้พื้นที่ {fileSize(library.data.used)} / {fileSize(library.data.limit)}
+            </span>
+          ) : (
+            <Skeleton className="mr-auto h-4 w-40 self-center" aria-hidden />
+          )}
+          <DialogClose render={<Button variant="outline" />}>
+            <X data-icon="inline-start" aria-hidden />
+            ปิด
+          </DialogClose>
           {onSelect && (
             <Button
               disabled={!selected || uploading}
@@ -370,11 +475,21 @@ export function FileLibrary({
                 if (selected) onSelect(selected);
               }}
             >
+              <Check data-icon="inline-start" aria-hidden />
               ใช้รูปนี้
             </Button>
           )}
         </DialogFooter>
       </DialogContent>
+      {confirmingDelete && (
+        <ConfirmDelete
+          name={confirmingDelete.name}
+          description="ลบไฟล์นี้ถาวร รูปที่ใช้ไฟล์นี้อยู่ในอีเมลหรือหน้ากิจกรรมจะหายไปด้วย"
+          pending={remove.isPending}
+          onClose={() => setConfirmingDelete(null)}
+          onConfirm={() => remove.mutate(confirmingDelete.id)}
+        />
+      )}
     </Dialog>
   );
 }

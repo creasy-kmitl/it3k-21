@@ -1,6 +1,6 @@
 # Short links: how they work and what to do when they break
 
-Staff make short links at `/staff/links`. Each one lives at `https://it3k.creasy.club/l/<slug>` and sends visitors to its destination, which staff can change at any time without reprinting the QR codes that point at it. This page is the runbook for when something goes wrong.
+Staff make short links at `/staff/links`. Each one lives at `https://it3kings.com/l/<slug>` and sends visitors to its destination, which staff can change at any time without reprinting the QR codes that point at it. This page is the runbook for when something goes wrong.
 
 **Owner:** Tech/Live. Name the person on call for event days in issue #13.
 
