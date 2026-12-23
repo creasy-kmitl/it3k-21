@@ -33,8 +33,8 @@ const { CampusPlaces } = await import("@/components/site/campus-places");
 
 afterEach(cleanup);
 
-const FIELD = { id: "field", name: "สนามกีฬากลาง" };
-const HALL = { id: "hall", name: "หอประชุมใหญ่" };
+const FIELD = { id: "field", name: "สนามกีฬากลาง", onMap: true };
+const HALL = { id: "hall", name: "หอประชุมใหญ่", onMap: true };
 
 const PLACES = [
   campusPlace(FIELD.id, FIELD.name),

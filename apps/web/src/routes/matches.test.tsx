@@ -141,7 +141,7 @@ describe("matches page", () => {
     await setup({ filters, live: async () => emptyBoard, matches });
 
     const notice = await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน");
-    const held = within(defined(notice.closest("a"), "the held-back card"));
+    const held = within(defined(notice.closest("article"), "the held-back card"));
     expect(held.getByText("สจล.")).toBeTruthy();
     expect(held.getByText("มจธ.")).toBeTruthy();
     expect(held.queryByText("–")).toBeNull();
@@ -164,13 +164,34 @@ describe("matches page", () => {
       }),
     });
 
-    const card = defined((await screen.findByText("LIVE")).closest("a"), "the live card");
-    expect(card.getAttribute("href")).toBe("/matches/m-live");
+    const card = defined((await screen.findByText("LIVE")).closest("article"), "the live card");
+    expect(within(card).getByRole("link", { name: /LIVE/ }).getAttribute("href")).toBe(
+      "/matches/m-live",
+    );
     expect(within(card).getByText("ครึ่งที่ 2")).toBeTruthy();
     expect(within(card).getByText("3")).toBeTruthy();
     expect(within(card).getByText("1")).toBeTruthy();
-    const paused = screen.getByText("หยุดชั่วคราว").closest("a");
-    expect(paused?.getAttribute("href")).toBe("/matches/m-paused");
+    const paused = screen.getByRole("link", { name: /หยุดชั่วคราว/ });
+    expect(paused.getAttribute("href")).toBe("/matches/m-paused");
+  });
+
+  test("a card's place opens its pin on the map, unless it has none", async () => {
+    await setup({
+      filters,
+      live: async () => emptyBoard,
+      matches: async () => ({
+        items: [
+          publicMatch({ id: "m-pinned", court: "คอร์ต 2" }),
+          publicMatch({ id: "m-off", venue: { id: "v-off", name: "โรงยิม", onMap: false } }),
+        ],
+      }),
+    });
+
+    const pinned = await screen.findByRole("link", { name: "สนามฟุตบอล · คอร์ต 2" });
+    expect(pinned.getAttribute("href")).toBe("/map?place=v-field");
+    // Links must not nest: the card's own link sits beside this one.
+    expect(pinned.parentElement?.closest("a")).toBeNull();
+    expect(screen.getByText("โรงยิม").closest("a")).toBeNull();
   });
 
   test("says so when nothing matches", async () => {

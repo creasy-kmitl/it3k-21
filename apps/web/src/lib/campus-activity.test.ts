@@ -5,8 +5,8 @@ import { campusEvent, campusPlace } from "@/test/campus";
 
 import { placeActivities, searchCampus } from "./campus-activity";
 
-const FIELD = { id: "field", name: "สนามกีฬากลาง" };
-const HALL = { id: "hall", name: "หอประชุมใหญ่" };
+const FIELD = { id: "field", name: "สนามกีฬากลาง", onMap: true };
+const HALL = { id: "hall", name: "หอประชุมใหญ่", onMap: true };
 
 const PLACES = [
   campusPlace(FIELD.id, FIELD.name),
@@ -63,7 +63,7 @@ describe("placeActivities", () => {
   });
 
   test("leaves out what is held nowhere on the map", () => {
-    const elsewhere = publicMatch({ venue: { id: "gone", name: "ที่อื่น" } });
+    const elsewhere = publicMatch({ venue: { id: "gone", name: "ที่อื่น", onMap: false } });
     const nowhere = publicMatch({ venue: null });
     const all = placeActivities(PLACES, [campusEvent()], [elsewhere, nowhere]);
     expect(all.flatMap((activity) => [...activity.events, ...activity.matches])).toEqual([]);

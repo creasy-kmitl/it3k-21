@@ -146,7 +146,7 @@ describe("match list", () => {
     expect(body.items.map((item) => item.id)).toEqual([first.id, later.id]);
     expect(body.items[0]).toMatchObject({
       status: "finished",
-      venue: { id: "v-field", name: "สนามฟุตบอล" },
+      venue: { id: "v-field", name: "สนามฟุตบอล", onMap: false },
       division: { code: "football" },
       scoring: { engine: "points" },
       startAt: MORNING,
@@ -203,6 +203,24 @@ describe("match list", () => {
     // Thai order skips the leading vowel: โรง sorts under ร, before ส.
     expect(filters.venues.map((v) => v.name)).toEqual(["โรงยิม", "สนามฟุตบอล"]);
     expect(filters.sports).toHaveLength(2);
+  });
+
+  test("says whether the place is pinned on the campus map", async () => {
+    const football = await divisionId("football");
+    const kmitl = await team(football.id, "kmitl");
+    await t.db.insert(venue).values([
+      { id: "v-pinned", name: "สนามปักหมุด", latitude: 13.7299, longitude: 100.7752 },
+      { id: "v-off", name: "โรงยิม" },
+    ]);
+    for (const [hour, venueId] of ["v-pinned", "v-off", null].entries())
+      await match(football.id, [kmitl], { startAt: new Date(MORNING + hour * HOUR), venueId });
+
+    const { body } = await get<{ items: Match[] }>("/matches");
+    expect(body.items.map((item) => item.venue)).toEqual([
+      { id: "v-pinned", name: "สนามปักหมุด", onMap: true },
+      { id: "v-off", name: "โรงยิม", onMap: false },
+      null,
+    ]);
   });
 
   test("a second team of an institution is numbered", async () => {
@@ -793,7 +811,8 @@ describe("live websocket", () => {
       (await app.request("/ws?room=match", { headers: { Upgrade: "websocket" } })).status,
     ).toBe(400);
     expect(
-      (await app.request("/ws?room=live&matchId=m-1", { headers: { Upgrade: "websocket" } })).status,
+      (await app.request("/ws?room=live&matchId=m-1", { headers: { Upgrade: "websocket" } }))
+        .status,
     ).toBe(400);
   });
 
