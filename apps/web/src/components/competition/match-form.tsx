@@ -54,13 +54,14 @@ import { useApis } from "@/lib/api-context";
 import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/bangkok-time";
 import type { MatchDetail } from "@/lib/competition-matches";
 import { toastError } from "@/lib/errors";
+import { type Venue, pickableVenues } from "@/lib/venues";
 
 import { type DivisionChoice, divisionSelectItems } from "./division-items";
 import { MatchSelect, type MatchSelectItem } from "./match-select";
 import { ENGINE_DEFAULTS, ScoringConfigFields } from "./scoring-config-fields";
 
 export type MatchFormDivision = DivisionChoice & { scoringConfig?: ScoringConfig | null };
-export type MatchFormVenue = { id: string; name: string };
+export type MatchFormVenue = Pick<Venue, "id" | "name" | "category">;
 
 type SideSourceDraft = { matchId: string; result: SideSource };
 export type SideDraft = {
@@ -522,7 +523,7 @@ export function MatchForm({
             icon={<MapPin aria-hidden className="text-muted-foreground" />}
             items={[
               { value: null, label: "ยังไม่กำหนด" },
-              ...venues.map((v) => ({ value: v.id, label: v.name })),
+              ...pickableVenues(venues, venueId).map((v) => ({ value: v.id, label: v.name })),
             ]}
             value={venueId}
             onChange={setVenueId}

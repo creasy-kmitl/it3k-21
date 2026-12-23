@@ -2,10 +2,10 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 
 import type { VenueMapProps } from "@/components/venues/venue-map";
-import type { Venue, VenuesApi } from "@/lib/venues";
+import { type Venue, type VenuesApi, pickableVenues, venueMapUrl } from "@/lib/venues";
 import { fakeVenuesApi, renderRoute } from "@/test/query";
 
-import { VenuesPage, venueMapUrl } from "./venues";
+import { VenuesPage } from "./venues";
 
 // jsdom has no WebGL, so stand in for the map: it shows what the page asked it
 // to draw and offers buttons for the taps and drags a person would make.
@@ -48,6 +48,7 @@ function venue(overrides: Partial<Venue> = {}): Venue {
     id: "v-1",
     name: "สนามฟุตบอลกลาง",
     description: null,
+    category: "arena",
     latitude: 13.7299,
     longitude: 100.7782,
     externalUrl: null,
@@ -74,6 +75,23 @@ describe("venueMapUrl", () => {
   });
 });
 
+describe("pickableVenues", () => {
+  test("offers places that hold events, and keeps the one already picked", () => {
+    const items = [
+      venue({ id: "field" }),
+      venue({ id: "faculty", category: "building" }),
+      venue({ id: "canteen", category: "food" }),
+      venue({ id: "toilet", category: "toilet" }),
+    ];
+    expect(pickableVenues(items, null).map((v) => v.id)).toEqual(["field", "faculty"]);
+    expect(pickableVenues(items, "canteen").map((v) => v.id)).toEqual([
+      "field",
+      "faculty",
+      "canteen",
+    ]);
+  });
+});
+
 describe("/staff/venues", () => {
   test("members open a venue from its pin and see its map link, without edit buttons", async () => {
     const view = setup([venue()], false);
@@ -94,7 +112,10 @@ describe("/staff/venues", () => {
   });
 
   test("the list shows venues that have no position yet", async () => {
-    const view = setup([venue({ id: "v-2", name: "ห้องประชุม", latitude: null, longitude: null })], false);
+    const view = setup(
+      [venue({ id: "v-2", name: "ห้องประชุม", latitude: null, longitude: null })],
+      false,
+    );
     const row = await view.findByRole("button", { name: /ห้องประชุม/ });
     expect(row.textContent).toContain("ไม่มีพิกัด");
     expect(view.queryByRole("button", { name: "หมุด ห้องประชุม" })).toBeNull();
@@ -119,7 +140,14 @@ describe("/staff/venues", () => {
     fireEvent.click(view.getByRole("button", { name: "บันทึก" }));
     await waitFor(() =>
       expect(created).toEqual([
-        { name: "โรงยิม", description: "", latitude: 13.74, longitude: 100.79, externalUrl: "" },
+        {
+          name: "โรงยิม",
+          description: "",
+          category: "arena",
+          latitude: 13.74,
+          longitude: 100.79,
+          externalUrl: "",
+        },
       ]),
     );
     // Saved: the draft pin is gone.
@@ -155,7 +183,14 @@ describe("/staff/venues", () => {
     fireEvent.click(view.getByRole("button", { name: "บันทึก" }));
     await waitFor(() =>
       expect(created).toEqual([
-        { name: "โรงยิม", description: "", latitude: 13.73, longitude: 100.78, externalUrl: "" },
+        {
+          name: "โรงยิม",
+          description: "",
+          category: "arena",
+          latitude: 13.73,
+          longitude: 100.78,
+          externalUrl: "",
+        },
       ]),
     );
   });
@@ -163,7 +198,7 @@ describe("/staff/venues", () => {
   test("managers move a pin and keep the venue's other details", async () => {
     const updated: unknown[] = [];
     const view = setup(
-      [venue({ description: "ข้างหอสมุด", externalUrl: "https://maps.example/a" })],
+      [venue({ category: "food", description: "ข้างหอสมุด", externalUrl: "https://maps.example/a" })],
       true,
       {
         update: async (id, json) => {
@@ -183,6 +218,7 @@ describe("/staff/venues", () => {
           {
             name: "สนามฟุตบอลกลาง",
             description: "ข้างหอสมุด",
+            category: "food",
             latitude: 13.75,
             longitude: 100.8,
             externalUrl: "https://maps.example/a",
@@ -213,6 +249,7 @@ describe("/staff/venues", () => {
           {
             name: "สนามฟุตบอลกลาง",
             description: "",
+            category: "arena",
             latitude: 13.7311,
             longitude: 100.7801,
             externalUrl: "",
