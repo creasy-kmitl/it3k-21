@@ -7,7 +7,7 @@ import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
-import { LiveTv } from "@/components/public/live-tv";
+import { LiveTv, LiveTvNotice } from "@/components/public/live-tv";
 import { TicketMatch } from "@/components/site/arena-match";
 import { BlockTitle, LiveMatches } from "@/components/site/scoreboard";
 import { ciButton } from "@/components/site/site-header";
@@ -42,11 +42,7 @@ export function LiveView({ tv }: { tv: boolean }) {
 
   if (tv) {
     if (board.data) return <LiveTv board={board.data} />;
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-ci-ink text-3xl text-white/60">
-        {board.isError ? "เชื่อมต่อไม่ได้ กำลังลองใหม่…" : "กำลังโหลด…"}
-      </div>
-    );
+    return <LiveTvNotice>{board.isError ? "เชื่อมต่อไม่ได้ กำลังลองใหม่…" : "กำลังโหลด…"}</LiveTvNotice>;
   }
 
   return (
