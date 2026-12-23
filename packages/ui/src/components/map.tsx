@@ -20,6 +20,11 @@ import {
 import { createPortal } from "react-dom";
 import { X, Minus, Plus, Locate, Maximize, Loader2 } from "lucide-react";
 
+import {
+  fontFamilies,
+  loadLabelFonts,
+  withPageFonts,
+} from "@it3k/ui/lib/map-fonts";
 import { cn } from "@it3k/ui/lib/utils";
 
 type MapLibreModule = typeof MapLibreGL;
@@ -337,8 +342,12 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
     let cancelled = false;
     let map: MapLibreGL.Map | undefined;
 
-    loadMapLibre()
-      .then((lib) => {
+    const labelFont = containerRef.current
+      ? getComputedStyle(containerRef.current).fontFamily
+      : "sans-serif";
+
+    Promise.all([loadMapLibre(), loadLabelFonts(labelFont)])
+      .then(([lib]) => {
         if (cancelled || !containerRef.current) return;
 
         // Latest props, not the first render's
@@ -353,6 +362,9 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
           container: containerRef.current,
           style: initialStyle,
           renderWorldCopies: false,
+          // Also applies to every later setStyle
+          transformStyle: (_previous, next) =>
+            withPageFonts(next, fontFamilies(labelFont)),
           attributionControl: {
             compact: true,
           },
@@ -470,7 +482,8 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
     <MapContext.Provider value={contextValue}>
       <div
         ref={containerRef}
-        className={cn("relative h-full w-full", className)}
+        // MapLibre's stylesheet sets Helvetica outside Tailwind's layers
+        className={cn("relative h-full w-full font-sans!", className)}
       >
         {(!isLoaded || loading) && <DefaultLoader />}
         {/* SSR-safe: children render only when map is loaded on client */}
@@ -2522,7 +2535,10 @@ function MapClusterLayer<
       filter: ["has", "point_count"],
       layout: {
         "text-field": "{point_count_abbreviated}",
-        "text-font": ["Open Sans Semibold"],
+        "text-font": [
+          "bold",
+          ...fontFamilies(getComputedStyle(map.getContainer()).fontFamily),
+        ],
         "text-size": 12,
       },
       paint: {
