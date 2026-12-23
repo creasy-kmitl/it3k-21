@@ -97,6 +97,12 @@ describe("match page", () => {
     expect(scoreboard().queryByText(":")).toBeNull();
   });
 
+  test("the place opens its pin on the map", async () => {
+    await setup({ match: async () => matchPage() });
+    const place = await screen.findByRole("link", { name: "สนามฟุตบอล" });
+    expect(place.getAttribute("href")).toBe("/map?place=v-field");
+  });
+
   test("an unknown match says it is not there", async () => {
     await setup({
       match: async () => {

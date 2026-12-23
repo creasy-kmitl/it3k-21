@@ -25,6 +25,7 @@ import { SideNames } from "../public/side-names";
 import { SportMark } from "../sport-art";
 import { Crest, CrestBackdrop, OnAir, ScoreHeldBack, isPaused, versusOf, won } from "./arena-match";
 import { IconFact } from "./icon-fact";
+import { PlaceLink } from "./place-link";
 import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchPage, MatchPageSide } from "@/lib/public-competition";
 
@@ -147,7 +148,7 @@ export function MatchHero({ match, cover }: { match: MatchPage; cover: string | 
     <section
       aria-label="สกอร์"
       className={cn(
-        "ci-grain relative isolate flex flex-col gap-8 overflow-hidden rounded-3xl border bg-gradient-to-br via-ci-ink to-ci-ink p-5 sm:p-8",
+        "ci-grain relative isolate flex flex-col gap-8 overflow-clip rounded-3xl border bg-gradient-to-br via-ci-ink to-ci-ink p-5 sm:p-8",
         PANEL[paused ? "paused" : match.status],
       )}
     >
@@ -246,7 +247,7 @@ export function MatchHero({ match, cover }: { match: MatchPage; cover: string | 
           )}
           {place && (
             <IconFact icon={MapPinIcon} label="สนาม">
-              {place}
+              <PlaceLink match={match} />
             </IconFact>
           )}
           {match.referees.length > 0 && (

@@ -3,6 +3,7 @@ import type { SportIcon } from "@it3k/db/sport-rules";
 import { cn } from "@it3k/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { EyeOffIcon, MapPinIcon, ShieldIcon } from "lucide-react";
+import { useId } from "react";
 
 import { ScoreDisplay } from "../competition/score-display";
 import {
@@ -15,6 +16,7 @@ import {
   sidesLabel,
 } from "../public/match-format";
 import { SportMark } from "../sport-art";
+import { PlaceLink } from "./place-link";
 import { Perforation, StubTime } from "./ticket-parts";
 import type { PublicMatch, PublicSide } from "@/lib/public-competition";
 
@@ -50,11 +52,25 @@ export function Crest({ institution, className }: { institution?: string; classN
   );
 }
 
-const cardFocus = "focus-visible:ring-2 focus-visible:ring-ci-scarlet focus-visible:outline-none";
+/** The ring goes on the whole card, though only its heading is the link. */
+const cardFocus =
+  "has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-ci-scarlet";
 
-function Heading({ match }: { match: PublicMatch }) {
+/**
+ * The card's heading, whose link to the match page stretches over the card.
+ * The card cannot be the link itself, because its place links to the map. The
+ * nearest positioned ancestor must be the card, `cardId`, which also names the
+ * link: a screen reader hears the sides and the score, not only the division.
+ */
+function Heading({ match, cardId }: { match: PublicMatch; cardId: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <Link
+      to="/matches/$matchId"
+      params={{ matchId: match.id }}
+      data-card-link
+      aria-labelledby={cardId}
+      className="flex min-w-0 items-center gap-3 outline-none after:absolute after:inset-0 after:z-10"
+    >
       <SportMark
         icon={match.sport.icon as SportIcon}
         seed={match.sport.id}
@@ -64,9 +80,15 @@ function Heading({ match }: { match: PublicMatch }) {
         <span className="line-clamp-2 font-semibold">{match.division.name}</span>
         <span className="truncate text-xs text-ci-bone/50">{roundLabel(match)}</span>
       </div>
-    </div>
+    </Link>
   );
 }
+
+/**
+ * Above the card's stretched link, with room for a thumb. The cards clip rather
+ * than hide their overflow, so focusing this link cannot scroll their insides.
+ */
+const cardPlace = "relative z-20 -my-2 truncate py-2";
 
 /** A live match the officials have stopped for now. */
 export const isPaused = (match: Pick<PublicMatch, "status" | "pausedAt">) =>
@@ -130,14 +152,14 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
   const paused = isPaused(match);
   const period = hidden ? null : periodLabel(match);
   const place = placeLabel(match);
+  const cardId = useId();
   const versus = versusOf(match);
 
   return (
-    <Link
-      to="/matches/$matchId"
-      params={{ matchId: match.id }}
+    <article
+      id={cardId}
       className={cn(
-        "group relative isolate flex h-full flex-col gap-6 overflow-hidden rounded-3xl border border-ci-scarlet/40 bg-gradient-to-br from-ci-red/45 via-ci-ink to-ci-ink p-5 shadow-[0_0_60px_-24px] shadow-ci-scarlet transition-colors hover:border-ci-scarlet sm:p-6",
+        "group relative isolate flex h-full flex-col gap-6 overflow-clip rounded-3xl border border-ci-scarlet/40 bg-gradient-to-br from-ci-red/45 via-ci-ink to-ci-ink p-5 shadow-[0_0_60px_-24px] shadow-ci-scarlet transition-colors hover:border-ci-scarlet sm:p-6",
         cardFocus,
       )}
     >
@@ -150,7 +172,7 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
       )}
 
       <div className="flex items-center justify-between gap-3">
-        <Heading match={match} />
+        <Heading match={match} cardId={cardId} />
         <OnAir paused={paused} />
       </div>
 
@@ -192,12 +214,12 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
         {place && (
           <span className="flex min-w-0 items-center gap-1">
             <MapPinIcon className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{place}</span>
+            <PlaceLink match={match} className={cardPlace} />
           </span>
         )}
         {match.friendly && <span>นัดกระชับมิตร</span>}
       </div>
-    </Link>
+    </article>
   );
 }
 
@@ -305,18 +327,18 @@ export function TicketMatch({ match }: { match: PublicMatch }) {
   // A draw dims nobody.
   const decided = finished && match.sides.some(won);
   const place = placeLabel(match);
+  const cardId = useId();
 
   return (
-    <Link
-      to="/matches/$matchId"
-      params={{ matchId: match.id }}
+    <article
+      id={cardId}
       className={cn(
-        "group relative flex h-full overflow-hidden rounded-2xl border border-ci-bone/10 bg-ci-bone/[0.04] transition duration-300 hover:border-ci-scarlet/50 motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-1",
+        "group relative flex h-full overflow-clip rounded-2xl border border-ci-bone/10 bg-ci-bone/[0.04] transition duration-300 hover:border-ci-scarlet/50 motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-1",
         cardFocus,
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
-        <Heading match={match} />
+        <Heading match={match} cardId={cardId} />
         {versusOf(match) ? (
           <ul className="flex flex-col gap-2">
             {match.sides.map((side) => (
@@ -341,7 +363,7 @@ export function TicketMatch({ match }: { match: PublicMatch }) {
         {place && (
           <span className="mt-auto flex min-w-0 items-center gap-1 text-xs text-ci-bone/50">
             <MapPinIcon className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{place}</span>
+            <PlaceLink match={match} className={cardPlace} />
           </span>
         )}
       </div>
@@ -349,7 +371,7 @@ export function TicketMatch({ match }: { match: PublicMatch }) {
       <Perforation tear="upright" />
 
       <MatchStub status={match.status} startAt={match.startAt} paused={paused} period={period} />
-    </Link>
+    </article>
   );
 }
 

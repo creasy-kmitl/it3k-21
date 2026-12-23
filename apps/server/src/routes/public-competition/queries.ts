@@ -101,6 +101,8 @@ const matchColumns = {
   sportIcon: sport.icon,
   venueId: venue.id,
   venueName: venue.name,
+  venueLatitude: venue.latitude,
+  venueLongitude: venue.longitude,
   groupId: competitionGroup.id,
   groupName: competitionGroup.name,
 };
@@ -226,7 +228,14 @@ function publicMatch(row: MatchRow, sides: PublicSide[]) {
     startedAt: row.startedAt?.getTime() ?? null,
     pausedAt: row.pausedAt?.getTime() ?? null,
     finishedAt: row.finishedAt?.getTime() ?? null,
-    venue: row.venueId ? { id: row.venueId, name: row.venueName ?? "" } : null,
+    venue: row.venueId
+      ? {
+          id: row.venueId,
+          name: row.venueName ?? "",
+          // Whether /api/public/venues lists it, so the web can link to its pin.
+          onMap: row.venueLatitude !== null && row.venueLongitude !== null,
+        }
+      : null,
     court: row.court,
     status: row.status,
     outcome: hidden ? null : row.outcome,
