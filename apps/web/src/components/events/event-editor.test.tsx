@@ -80,6 +80,7 @@ const BASKETBALL: Sport = {
 const VENUE: Venue = {
   id: "v-1",
   name: "โรงยิม 1",
+  category: "arena" as const,
   description: null,
   latitude: null,
   longitude: null,

@@ -1,4 +1,10 @@
-import { type VenueInput, venueInput } from "@it3k/db/event-rules";
+import {
+  VENUE_CATEGORIES,
+  VENUE_CATEGORY_LABELS,
+  type VenueCategory,
+  type VenueInput,
+  venueInput,
+} from "@it3k/db/event-rules";
 import { Button } from "@it3k/ui/components/button";
 import { Input } from "@it3k/ui/components/input";
 import { Skeleton } from "@it3k/ui/components/skeleton";
@@ -20,6 +26,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Shapes,
   TextAlignStart,
   Trash2,
   Type,
@@ -30,28 +37,24 @@ import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
 import {
+  ChoiceField,
   ConfirmDelete,
   FormDialog,
   TextAreaField,
   TextField,
   issuesOf,
 } from "@/components/form-dialog";
+import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
 import type { LngLat } from "@/components/venues/venue-map";
+import { useElementSize } from "@/hooks/use-element-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useApis } from "@/lib/api-context";
 import { toastError } from "@/lib/errors";
-import type { Venue } from "@/lib/venues";
+import { type Venue, venueMapUrl } from "@/lib/venues";
 
 export const Route = createFileRoute("/staff/venues")({
   component: VenuesPage,
 });
-
-/** A link to open the venue: its own link, else a map pin from its position. */
-export function venueMapUrl(venue: Pick<Venue, "externalUrl" | "latitude" | "longitude">) {
-  if (venue.externalUrl) return venue.externalUrl;
-  if (venue.latitude === null || venue.longitude === null) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}`;
-}
 
 type Dialog =
   | { kind: "venue"; venue: Venue | null; position?: LngLat }
@@ -160,6 +163,7 @@ export function VenuesPage() {
       api.update(venue.id, {
         name: venue.name,
         description: venue.description ?? "",
+        category: venue.category,
         latitude: round(position.lat),
         longitude: round(position.lng),
         externalUrl: venue.externalUrl ?? "",
@@ -348,23 +352,6 @@ export function VenuesPage() {
   );
 }
 
-function useElementSize(element: HTMLElement | null) {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      const { width, height } = entry.target.getBoundingClientRect();
-      setSize((current) =>
-        current.width === width && current.height === height ? current : { width, height },
-      );
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return size;
-}
-
 function VenueList({
   venues,
   canManage,
@@ -382,9 +369,7 @@ function VenueList({
 
   return (
     <div className="flex flex-col gap-2 p-3">
-      {canManage && (
-        <p className="px-1 text-sm text-muted-foreground">แตะแผนที่เพื่อปักหมุดสถานที่ใหม่</p>
-      )}
+      {canManage && <p className="px-1 text-sm text-muted-foreground">แตะแผนที่เพื่อปักหมุดสถานที่ใหม่</p>}
       {venues.length > 5 && (
         <div className="relative">
           <Search
@@ -450,6 +435,7 @@ function VenueCard({
   onDelete: () => void;
 }) {
   const mapUrl = venueMapUrl(venue);
+  const CategoryIcon = VENUE_CATEGORY_ICONS[venue.category];
   const pinned = hasPosition(venue);
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -458,6 +444,10 @@ function VenueCard({
       </Button>
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">{venue.name}</h2>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <CategoryIcon className="size-4" aria-hidden />
+          {VENUE_CATEGORY_LABELS[venue.category]}
+        </p>
         {venue.description && (
           <p className="text-sm whitespace-pre-wrap text-muted-foreground">{venue.description}</p>
         )}
@@ -586,6 +576,7 @@ function VenueForm({
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [category, setCategory] = useState<VenueCategory>(initial?.category ?? "arena");
   const [latitude, setLatitude] = useState(
     (initial?.latitude ?? initialPosition?.lat)?.toString() ?? "",
   );
@@ -605,6 +596,7 @@ function VenueForm({
         const parsed = venueInput.safeParse({
           name,
           description,
+          category,
           latitude: coordinate(latitude),
           longitude: coordinate(longitude),
           externalUrl,
@@ -624,6 +616,18 @@ function VenueForm({
         value={name}
         onChange={setName}
         error={issues.name}
+      />
+      <ChoiceField
+        id="venue-category"
+        label="หมวด"
+        icon={Shapes}
+        value={category}
+        options={VENUE_CATEGORIES.map((value) => ({
+          value,
+          label: VENUE_CATEGORY_LABELS[value],
+          icon: VENUE_CATEGORY_ICONS[value],
+        }))}
+        onChange={setCategory}
       />
       <TextAreaField
         id="venue-description"

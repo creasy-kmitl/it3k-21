@@ -1,8 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useApis } from "./api-context";
 import { LIVE_HEARTBEAT_MS, useLiveSocket } from "./live-socket";
-import { PUBLIC_COMPETITION_KEY } from "./public-competition";
+import { type MatchFilters, PUBLIC_COMPETITION_KEY } from "./public-competition";
 
 /** As often as the edge cache refreshes. */
 export const LIVE_POLL_MS = 5_000;
@@ -59,5 +59,17 @@ export function useMedals() {
     queryKey: MEDALS_KEY,
     queryFn: () => api.medals(),
     refetchInterval: MEDALS_POLL_MS,
+  });
+}
+
+/** The matches `filters` leave, refreshed more often while one of them is live. */
+export function useMatchList(filters: MatchFilters) {
+  const { publicCompetition: api } = useApis();
+  return useQuery({
+    queryKey: [...PUBLIC_COMPETITION_KEY, "matches", filters],
+    queryFn: () => api.matches(filters),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((match) => match.status === "live") ? 10_000 : 60_000,
   });
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `venue` ADD `category` text DEFAULT 'arena' NOT NULL;

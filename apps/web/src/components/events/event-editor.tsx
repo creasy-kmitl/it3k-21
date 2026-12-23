@@ -69,6 +69,7 @@ import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/bangkok-time";
 import { toastError } from "@/lib/errors";
 import type { EventDetail } from "@/lib/events";
 import { useMe } from "@/lib/users";
+import { pickableVenues } from "@/lib/venues";
 import { DivisionPicker } from "./division-picker";
 import { SlugField } from "./slug-field";
 import {
@@ -416,7 +417,7 @@ export function EventEditor({
               emptyLabel="ไม่พบสถานที่ เพิ่มได้ที่หน้าสถานที่"
               items={[
                 { value: null, label: "ไม่ระบุสถานที่" },
-                ...venueItems.map((venue) => ({
+                ...pickableVenues(venueItems, form.venueId).map((venue) => ({
                   value: venue.id,
                   label: venue.name,
                   icon: <MapPin aria-hidden className="text-muted-foreground" />,

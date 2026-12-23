@@ -1,4 +1,4 @@
-import type { VenueInput } from "@it3k/db/event-rules";
+import { type VenueCategory, type VenueInput, holdsEvents } from "@it3k/db/event-rules";
 import { hc } from "hono/client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
@@ -11,6 +11,21 @@ type Client = ReturnType<typeof hc<VenueRoutes>>;
 
 export type VenueList = InferResponseType<Client["index"]["$get"], 200>;
 export type Venue = VenueList["items"][number];
+
+/** A link to open the venue: its own link, else a map pin from its position. */
+export function venueMapUrl(venue: Pick<Venue, "externalUrl" | "latitude" | "longitude">) {
+  if (venue.externalUrl) return venue.externalUrl;
+  if (venue.latitude === null || venue.longitude === null) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}`;
+}
+
+/** What a picker offers: places that hold events, and the one already picked whatever it is. */
+export function pickableVenues<V extends { id: string; category: VenueCategory }>(
+  venues: readonly V[],
+  pickedId: string | null | undefined,
+) {
+  return venues.filter((venue) => holdsEvents(venue.category) || venue.id === pickedId);
+}
 
 export function createVenuesApi(baseUrl: string, fetchImpl?: ClientRequestOptions["fetch"]) {
   const client = hc<VenueRoutes>(`${baseUrl}/api/venues`, {

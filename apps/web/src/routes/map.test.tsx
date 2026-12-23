@@ -1,0 +1,190 @@
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+
+import { publicMatch } from "@/components/public/test-fixtures";
+import type { CampusSearch } from "@/components/site/campus-places";
+import type { CampusPlacesViewProps } from "@/components/site/campus-places-view";
+import { ApiProvider } from "@/lib/api-context";
+import type { PublicCompetitionApi } from "@/lib/public-competition";
+import type { PublicVenuesApi } from "@/lib/public-venues";
+import type { TicketsApi } from "@/lib/tickets";
+import { campusEvent, campusPlace } from "@/test/campus";
+import { fakeApis, fakeTicketsApi, loudFake } from "@/test/query";
+import { renderAtRoot } from "@/test/router";
+
+// jsdom has no WebGL, so the map is a list of the pins it was asked to draw.
+mock.module("@/components/site/campus-places-view", () => ({
+  CampusPlacesView: ({ pins, selected, onSelect }: CampusPlacesViewProps) => (
+    <div data-testid="map">
+      {pins.map(({ place, live }) => (
+        <button key={place.id} type="button" onClick={() => onSelect(place.id)}>
+          หมุด {place.name}
+          {live && " สด"}
+        </button>
+      ))}
+      {selected && <p>เปิดอยู่ {selected.name}</p>}
+    </div>
+  ),
+}));
+
+const { CampusPlaces } = await import("@/components/site/campus-places");
+
+afterEach(cleanup);
+
+const FIELD = { id: "field", name: "สนามกีฬากลาง" };
+const HALL = { id: "hall", name: "หอประชุมใหญ่" };
+
+const PLACES = [
+  campusPlace(FIELD.id, FIELD.name),
+  campusPlace(HALL.id, HALL.name, "building"),
+  campusPlace("canteen", "โรงอาหารเฟส 3", "food"),
+];
+const OPENING = campusEvent({ venue: { ...FIELD, externalUrl: null } });
+const FINAL = publicMatch({ id: "final", venue: FIELD, status: "live" });
+const CHESS = publicMatch({
+  id: "chess",
+  venue: HALL,
+  division: { id: "d-chess", code: "chess", name: "หมากรุก" },
+});
+
+async function setup({
+  places = async () => ({ items: PLACES }),
+  events = async () => ({ signedIn: false, items: [OPENING] }),
+  matches = async () => ({ items: [FINAL, CHESS] }),
+  initial = {},
+}: {
+  places?: PublicVenuesApi["list"];
+  events?: TicketsApi["openEvents"];
+  matches?: PublicCompetitionApi["matches"];
+  initial?: CampusSearch;
+} = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const apis = fakeApis({
+    publicVenues: { list: places },
+    tickets: fakeTicketsApi({ openEvents: events }),
+    publicCompetition: loudFake<PublicCompetitionApi>("publicCompetition", { matches }),
+  });
+  let address = initial;
+  const view = await renderAtRoot(() => {
+    const [search, setSearch] = useState(initial);
+    address = search;
+    return (
+      <QueryClientProvider client={client}>
+        <ApiProvider value={apis}>
+          <CampusPlaces search={search} onSearchChange={setSearch} />
+        </ApiProvider>
+      </QueryClientProvider>
+    );
+  });
+  return { ...view, address: () => address };
+}
+
+const type = (view: Awaited<ReturnType<typeof setup>>, value: string) =>
+  fireEvent.change(view.getByRole("searchbox", { name: "ค้นหาบนแผนที่" }), { target: { value } });
+
+describe("/map", () => {
+  test("opens on the arenas and offers only categories that have places", async () => {
+    const view = await setup();
+    expect(await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "หมุด โรงอาหารเฟส 3" })).toBeNull();
+    const switches = within(view.getByRole("group", { name: "หมวดสถานที่" }));
+    expect(switches.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "สนามและจุดจัดกิจกรรม1",
+      "อาคารคณะ1",
+      "โรงอาหาร1",
+    ]);
+  });
+
+  test("the list and the pin say what is on at a place", async () => {
+    const view = await setup();
+    const row = await view.findByRole("button", { name: /1 กิจกรรม · 1 แมตช์/ });
+    expect(row.textContent).toContain("สนามกีฬากลาง");
+    expect(row.textContent).toContain("กำลังแข่ง");
+    expect(view.getByRole("button", { name: "หมุด สนามกีฬากลาง สด" })).toBeTruthy();
+  });
+
+  test("a pin opens its place with links to its events and matches, and back closes it", async () => {
+    const view = await setup();
+    fireEvent.click(await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ }));
+    expect(await view.findByRole("heading", { name: "สนามกีฬากลาง" })).toBeTruthy();
+    expect(view.getByText("เปิดอยู่ สนามกีฬากลาง")).toBeTruthy();
+    expect(view.getByRole("link", { name: /เปิดใน Google Maps/ })).toBeTruthy();
+    expect(view.getByRole("link", { name: /พิธีเปิด/ }).getAttribute("href")).toBe("/events/opening");
+    expect(view.getByRole("link", { name: /สจล\. พบ มจธ\./ }).getAttribute("href")).toBe(
+      "/matches/final",
+    );
+    expect(view.address()).toEqual({ q: undefined, place: "field" });
+
+    fireEvent.click(view.getByRole("button", { name: "กลับไปรายชื่อสถานที่" }));
+    expect(view.queryByText(/^เปิดอยู่/)).toBeNull();
+    expect(view.getByRole("searchbox")).toBeTruthy();
+  });
+
+  test("a search reaches every category and pins only what it found", async () => {
+    const view = await setup();
+    await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ });
+    type(view, "หมากรุก");
+    expect(view.getByRole("button", { name: "หมุด หอประชุมใหญ่" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: /^หมุด สนามกีฬากลาง/ })).toBeNull();
+    await waitFor(() => expect(view.address().q).toBe("หมากรุก"));
+
+    const results = within(view.getByRole("region", { name: /^แมตช์/ }));
+    fireEvent.click(results.getByRole("button"));
+    expect(await view.findByText("เปิดอยู่ หอประชุมใหญ่")).toBeTruthy();
+    expect(view.getByRole("link", { current: true }).getAttribute("href")).toBe("/matches/chess");
+
+    // Back returns to the same results.
+    fireEvent.click(view.getByRole("button", { name: "กลับไปรายชื่อสถานที่" }));
+    expect(view.getByRole("searchbox").getAttribute("value")).toBe("หมากรุก");
+  });
+
+  test("says when nothing matches", async () => {
+    const view = await setup();
+    await view.findByRole("button", { name: /1 กิจกรรม · 1 แมตช์/ });
+    type(view, "ไม่มีแน่นอน");
+    expect(view.getByText("ไม่พบสถานที่ กิจกรรม หรือแมตช์ที่ตรงกับคำค้น")).toBeTruthy();
+  });
+
+  test("an address with a place opens it, whatever its category", async () => {
+    const view = await setup({ initial: { place: "canteen" } });
+    expect(await view.findByRole("heading", { name: "โรงอาหารเฟส 3" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "หมุด โรงอาหารเฟส 3" })).toBeTruthy();
+  });
+
+  test("with every category off it asks for one", async () => {
+    const view = await setup();
+    fireEvent.click(await view.findByRole("button", { name: /^สนามและจุดจัดกิจกรรม/ }));
+    expect(view.getByText("เลือกหมวดเพื่อแสดงสถานที่")).toBeTruthy();
+  });
+
+  test("keeps the map when the places fail to load, and can retry", async () => {
+    let calls = 0;
+    const view = await setup({
+      places: async () => {
+        calls++;
+        throw new Error("down");
+      },
+    });
+    expect(await view.findByText("โหลดสถานที่ไม่สำเร็จ")).toBeTruthy();
+    expect(await view.findByTestId("map")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /ลองใหม่|ลองอีกครั้ง/ }));
+    await waitFor(() => expect(calls).toBe(2));
+  });
+
+  test("still shows places and matches when the events fail, and retries only those", async () => {
+    let calls = 0;
+    const view = await setup({
+      initial: { place: "field" },
+      events: async () => {
+        calls++;
+        throw new Error("down");
+      },
+    });
+    expect(await view.findByText("โหลดกิจกรรมหรือแมตช์ไม่สำเร็จ")).toBeTruthy();
+    expect(await view.findByRole("link", { name: /สจล\. พบ มจธ\./ })).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /ลองใหม่/ }));
+    await waitFor(() => expect(calls).toBe(2));
+  });
+});

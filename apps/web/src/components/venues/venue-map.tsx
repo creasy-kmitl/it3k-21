@@ -12,14 +12,13 @@ import {
 } from "@it3k/ui/components/map";
 import { cn } from "@it3k/ui/lib/utils";
 import { MapPin } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 
+import { useMapZoom } from "@/hooks/use-map-zoom";
+import { CAMPUS_CENTER } from "@/lib/campus";
 import type { Venue } from "@/lib/venues";
 
 export type LngLat = { lng: number; lat: number };
-
-/** Where the map opens when no venue has a position yet: KMITL. */
-export const DEFAULT_CENTER: LngLat = { lng: 100.7782, lat: 13.7299 };
 
 export type VenueMapProps = {
   venues: Venue[];
@@ -52,7 +51,10 @@ export function VenueMap(props: VenueMapProps) {
   // Open on every venue at once; the map reads this only when it is created.
   const initialView = useMemo(() => {
     if (pinned.length === 0) {
-      return { center: [DEFAULT_CENTER.lng, DEFAULT_CENTER.lat] as [number, number], zoom: 15 };
+      return {
+        center: [CAMPUS_CENTER.longitude, CAMPUS_CENTER.latitude] as [number, number],
+        zoom: 15,
+      };
     }
     const lngs = pinned.map((venue) => venue.longitude);
     const lats = pinned.map((venue) => venue.latitude);
@@ -136,7 +138,7 @@ function VenuePin({
   onSelect: (id: string) => void;
 }) {
   const { map } = useMap();
-  const zoom = useZoom();
+  const zoom = useMapZoom();
   const showLabel = selected || !compactLabels || zoom >= LABEL_ZOOM;
 
   // Bring the chosen pin above its neighbours.
@@ -206,21 +208,6 @@ function PinIcon({ tone }: { tone: keyof typeof PIN_TONES }) {
       />
     </div>
   );
-}
-
-function useZoom() {
-  const { map } = useMap();
-  const [zoom, setZoom] = useState(() => map?.getZoom() ?? 0);
-  useEffect(() => {
-    if (!map) return;
-    const update = () => setZoom(map.getZoom());
-    update();
-    map.on("zoomend", update);
-    return () => {
-      map.off("zoomend", update);
-    };
-  }, [map]);
-  return zoom;
 }
 
 /** Map-level wiring: taps on empty ground, flying to a spot, overlay padding. */

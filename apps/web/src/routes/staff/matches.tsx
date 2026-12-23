@@ -37,6 +37,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
 import { dateKey, formatBangkok } from "@/lib/bangkok-time";
 import type { MatchFilters, MatchListItem } from "@/lib/competition-matches";
+import { pickableVenues } from "@/lib/venues";
 
 export const Route = createFileRoute("/staff/matches")({
   head: () => ({ meta: [{ title: "แมตช์ · IT3Kings" }] }),
@@ -224,7 +225,10 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
             icon={<MapPin aria-hidden className="text-muted-foreground" />}
             items={[
               { value: null, label: "ทุกสถานที่" },
-              ...venueItems.map((v) => ({ value: v.id, label: v.name })),
+              ...pickableVenues(venueItems, filters.venueId).map((v) => ({
+                value: v.id,
+                label: v.name,
+              })),
             ]}
             value={filters.venueId ?? null}
             onChange={(venueId) => set({ venueId: venueId ?? undefined })}

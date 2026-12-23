@@ -115,6 +115,7 @@ export function fakeApis(
     competitionScores: apis.competitionScores ?? loudFake("competitionScores"),
     competitionCheckins: apis.competitionCheckins ?? loudFake("competitionCheckins"),
     publicCompetition: apis.publicCompetition ?? loudFake("publicCompetition"),
+    publicVenues: apis.publicVenues ?? loudFake("publicVenues"),
     botTokens: apis.botTokens ?? loudFake("botTokens"),
   };
 }
