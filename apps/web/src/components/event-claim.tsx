@@ -2,9 +2,10 @@ import { Button } from "@it3k/ui/components/button";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { LogInIcon } from "lucide-react";
+import { InfinityIcon, LogInIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { ciButton } from "@/components/site/site-header";
 import { useApis } from "@/lib/api-context";
 import { toastError } from "@/lib/errors";
 import { CLAIM_REFUSALS, TICKETS_KEY, claimRefusal } from "@/lib/tickets";
@@ -30,7 +31,7 @@ export function SignInToClaim({ to, className }: { to: string; className?: strin
   return (
     <Button
       size="lg"
-      className={cn("h-11 w-full", className)}
+      className={cn(ciButton.primary, "h-11 w-full", className)}
       render={<Link to="/login" search={{ to }} />}
       nativeButton={false}
     >
@@ -49,14 +50,19 @@ export function Seats({
   remaining: number | null;
 }) {
   if (capacity === null || remaining === null) {
-    return <p className="text-sm text-muted-foreground">ไม่จำกัดจำนวน</p>;
+    return (
+      <p className="flex items-center gap-2 text-sm text-ci-bone/60">
+        <InfinityIcon className="size-4" aria-hidden />
+        ไม่จำกัดจำนวน
+      </p>
+    );
   }
   const taken = capacity - remaining;
   const low = remaining > 0 && remaining <= Math.max(5, capacity * 0.1);
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex justify-between text-sm">
-        <span className={cn(low ? "font-medium text-amber-600" : "text-muted-foreground")}>
+        <span className={cn(low ? "font-semibold text-amber-400" : "text-muted-foreground")}>
           {remaining === 0
             ? "เต็มแล้ว"
             : low
@@ -73,7 +79,7 @@ export function Seats({
         aria-valuemin={0}
         aria-valuemax={capacity}
         aria-valuenow={taken}
-        className="h-1.5 overflow-hidden rounded-full bg-muted"
+        className="h-1.5 overflow-hidden rounded-full bg-ci-bone/10"
       >
         <div
           className={cn(

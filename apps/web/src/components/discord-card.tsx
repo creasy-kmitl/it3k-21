@@ -52,6 +52,9 @@ export function DiscordMark({ className, ...props }: ComponentProps<"svg">) {
   );
 }
 
+/** The look of the other boxes on /me. */
+const box = "rounded-3xl bg-ci-bone/[0.04] ring-ci-bone/10";
+
 type Perk = { icon: LucideIcon; label: string };
 
 /** What linking brings, for who the account is in the esports Discord. */
@@ -104,7 +107,7 @@ export function DiscordCard() {
 
   if (discord.isPending)
     return (
-      <Card role="status" aria-label="กำลังโหลด Discord">
+      <Card className={box} role="status" aria-label="กำลังโหลด Discord">
         <CardContent className="flex flex-col gap-3">
           <Skeleton className="h-5 w-32" />
           <Skeleton className="h-4 w-full" />
@@ -114,7 +117,7 @@ export function DiscordCard() {
     );
   if (discord.isError)
     return (
-      <Card>
+      <Card className={box}>
         <CardContent>
           <ErrorState
             error={discord.error}
@@ -132,7 +135,7 @@ export function DiscordCard() {
   const name = linked?.displayName || linked?.username;
 
   return (
-    <Card className="overflow-hidden">
+    <Card className={box}>
       <CardContent className="flex flex-col gap-5">
         <div className="flex items-start gap-3">
           <div
@@ -142,7 +145,7 @@ export function DiscordCard() {
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold leading-tight">Discord Esport</h2>
+              <h2 className="text-xl leading-tight font-bold">Discord Esport</h2>
               {linked ? (
                 <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
                   <BadgeCheck data-icon="inline-start" aria-hidden />
@@ -162,7 +165,7 @@ export function DiscordCard() {
 
         {linked ? (
           <>
-            <div className="flex items-center gap-3 rounded-xl border bg-muted/40 p-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 p-3">
               <Avatar className="size-10">
                 {linked.avatarUrl ? <AvatarImage src={linked.avatarUrl} alt="" /> : null}
                 <AvatarFallback className={BLURPLE}>

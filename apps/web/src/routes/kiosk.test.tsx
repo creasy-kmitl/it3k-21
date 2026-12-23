@@ -105,6 +105,32 @@ describe("/kiosk/$eventId", () => {
     expect(view.queryByRole("button", { name: "สลับกล้อง" })).toBeNull();
   });
 
+  test("the last people in are listed, newest first", async () => {
+    const came = (userId: string, firstName: string, at: string | null) =>
+      participant({
+        userId,
+        firstName,
+        checkin: at && { id: userId, at, method: "scan", forced: false, ticketId: null },
+      } as Partial<Participant>);
+    const view = await setup({
+      participants: async () => ({
+        items: [
+          came("u-1", "หนึ่ง", "2026-12-05T02:00:00.000Z"),
+          came("u-2", "สอง", "2026-12-05T02:10:00.000Z"),
+          came("u-3", "สาม", null),
+        ],
+        canCheckIn: true,
+        canUndo: false,
+        canExport: false,
+      }),
+    });
+    await view.findByRole("heading", { name: "เช็คอินล่าสุด" });
+    expect(view.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "นายสอง ใจดี09:10",
+      "นายหนึ่ง ใจดี09:00",
+    ]);
+  });
+
   test("a scanned code checks in and fills the screen with the person", async () => {
     const calls: unknown[] = [];
     const view = await setup({
@@ -145,13 +171,13 @@ describe("/kiosk/$eventId", () => {
         checkIn: async (id, json) => {
           calls.push([id, json]);
           return {
-          code: "checked-in",
-          person: PERSON,
-          checkinId: "c-9",
-          checkedInAt: NOW,
-          forced: false,
-          ticket: null,
-        };
+            code: "checked-in",
+            person: PERSON,
+            checkinId: "c-9",
+            checkedInAt: NOW,
+            forced: false,
+            ticket: null,
+          };
         },
       },
       true,

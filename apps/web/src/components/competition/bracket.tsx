@@ -7,15 +7,17 @@ import {
   type ParticipantOutcome,
   type SideSource,
   THIRD_PLACE_STAGE,
+  knockoutStageName,
 } from "@it3k/db/competition-rules";
 import type { Institution } from "@it3k/db/profile";
 import type { SportIcon } from "@it3k/db/sport-rules";
 import { cn } from "@it3k/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { GripVertical, Medal, Plus } from "lucide-react";
+import { GripVertical, Loader2, Medal, Plus } from "lucide-react";
 import type { DragEvent, PointerEvent } from "react";
 
 import { InstitutionLogo } from "@/components/institution-logo";
+import { BracketTicket } from "@/components/site/bracket-ticket";
 import { SportMark } from "@/components/sport-art";
 import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchListItem } from "@/lib/competition-matches";
@@ -93,6 +95,8 @@ export type BracketWhiteboardProps = {
   selected: WhiteboardDragPayload | null;
   hoveredSlotKey: string | null;
   busy: boolean;
+  /** By slot key, the team on its way into each slot being saved; null while one is emptied. */
+  saving: ReadonlyMap<string, { name: string; institution: string } | null>;
   onSlotDragStart: (slot: WhiteboardSlot, event: DragEvent<HTMLElement>) => void;
   onSlotDragOver: (slot: WhiteboardSlot, event: DragEvent<HTMLElement>) => void;
   onSlotDragLeave: (slot: WhiteboardSlot, event: DragEvent<HTMLElement>) => void;
@@ -187,6 +191,20 @@ export function buildBrackets(matches: readonly BracketMatch[]): DivisionBracket
   );
 }
 
+/** Whether a match decides its division: a knockout's last round, or a page playoff's. */
+export const isFinal = ({ stageName }: Pick<BracketMatch, "stageName">) =>
+  stageName.includes(knockoutStageName(2)) || stageName === "Grand Final";
+
+/** The side that won the bracket's final, once it is over. */
+export function championOf(bracket: DivisionBracket): BracketSide | null {
+  const final = bracket.roots.find(({ match }) => isFinal(match))?.match;
+  return final?.status === "finished" ? (final.sides.find((side) => side.won) ?? null) : null;
+}
+
+/** A line out of a match. On the CI's pages it lights up once the match has sent someone on. */
+const wire = (from: BracketMatch) =>
+  from.status === "finished" ? "bg-border ci:bg-ci-scarlet" : "bg-border ci:bg-ci-bone/25";
+
 export type MatchRoute = "/staff/matches/$matchId" | "/matches/$matchId";
 
 /**
@@ -277,23 +295,29 @@ function PagePlayoffTree({
         className="pointer-events-none col-start-2 col-end-5 row-start-1 self-center pr-6"
         aria-hidden
       >
-        <div className="h-px w-full bg-border" />
+        <div className={cn("h-px w-full", wire(upper))} />
       </div>
 
-      <div className="pointer-events-none relative col-start-2 row-start-1 h-full w-full" aria-hidden>
+      <div
+        className="pointer-events-none relative col-start-2 row-start-1 h-full w-full"
+        aria-hidden
+      >
         <div className="absolute top-1/2 -bottom-6 left-1/2 border-l border-dashed border-amber-500/70 dark:border-amber-400/60" />
       </div>
 
-      <div className="pointer-events-none relative col-start-2 row-start-2 h-full w-full" aria-hidden>
-        <div className="absolute top-1/2 left-0 h-px w-1/2 bg-border" />
-        <div className="absolute -top-6 bottom-1/2 left-1/2 w-px bg-border" />
+      <div
+        className="pointer-events-none relative col-start-2 row-start-2 h-full w-full"
+        aria-hidden
+      >
+        <div className={cn("absolute top-1/2 left-0 h-px w-1/2", wire(lower))} />
+        <div className={cn("absolute -top-6 bottom-1/2 left-1/2 w-px", wire(lower))} />
       </div>
 
       <div
         className="pointer-events-none col-start-2 row-span-2 row-start-1 self-center pl-6"
         aria-hidden
       >
-        <div className="h-px w-full bg-border" />
+        <div className={cn("h-px w-full", wire(lower))} />
       </div>
 
       <div className="col-start-3 row-span-2 row-start-1 self-center">
@@ -307,15 +331,18 @@ function PagePlayoffTree({
         />
       </div>
 
-      <div className="pointer-events-none relative col-start-4 row-start-1 h-full w-full" aria-hidden>
-        <div className="absolute top-1/2 -bottom-6 left-1/2 w-px bg-border" />
+      <div
+        className="pointer-events-none relative col-start-4 row-start-1 h-full w-full"
+        aria-hidden
+      >
+        <div className={cn("absolute top-1/2 -bottom-6 left-1/2 w-px", wire(upper))} />
       </div>
 
       <div
         className="pointer-events-none col-start-4 row-span-2 row-start-1 self-center"
         aria-hidden
       >
-        <div className="h-px w-full bg-border" />
+        <div className={cn("h-px w-full", wire(playoff))} />
       </div>
 
       <div className="col-start-5 row-span-2 row-start-1 self-center">
@@ -345,7 +372,7 @@ export function BracketTree({
   return (
     /* inline-size containment keeps a wide bracket scrolling here instead of
        widening the page, whose flex layout grows to fit its content. */
-    <div className="overflow-x-auto rounded-2xl border bg-muted/30 p-4 [contain:inline-size]">
+    <div className="overflow-x-auto rounded-2xl border bg-muted/30 p-4 [contain:inline-size] ci:rounded-3xl ci:border-ci-bone/10 ci:bg-gradient-to-br ci:from-ci-red/20 ci:via-ci-ink ci:to-ci-ink ci:sm:p-6">
       <div className="flex w-max flex-col gap-6">
         {bracket.roots.map((root) => {
           const pagePlayoff = detectPagePlayoff(root);
@@ -455,8 +482,11 @@ function Tree({
                 key={feeder.match.id}
                 className={cn(
                   "relative flex items-center py-2 pr-6",
-                  "after:absolute after:top-1/2 after:right-0 after:h-px after:w-6 after:bg-border",
-                  count > 1 && "before:absolute before:right-0 before:w-px before:bg-border",
+                  "after:absolute after:top-1/2 after:right-0 after:h-px after:w-6",
+                  count > 1 && "before:absolute before:right-0 before:w-px",
+                  feeder.match.status === "finished"
+                    ? "before:bg-border after:bg-border ci:before:bg-ci-scarlet ci:after:bg-ci-scarlet"
+                    : "before:bg-border after:bg-border ci:before:bg-ci-bone/25 ci:after:bg-ci-bone/25",
                   count > 1 &&
                     (index === 0
                       ? "before:top-1/2 before:bottom-0"
@@ -465,17 +495,21 @@ function Tree({
                         : "before:inset-y-0"),
                 )}
               >
-                <Tree
-                  node={feeder}
-                  matchRoute={matchRoute}
-                  onAdd={onAdd}
-                  whiteboard={whiteboard}
-                />
-                <div className="h-px flex-1 bg-border" aria-hidden />
+                <Tree node={feeder} matchRoute={matchRoute} onAdd={onAdd} whiteboard={whiteboard} />
+                <div className={cn("h-px flex-1", wire(feeder.match))} aria-hidden />
               </div>
             ))}
           </div>
-          <div className="h-px w-6 shrink-0 bg-border" aria-hidden />
+          <div
+            className={cn(
+              "h-px w-6 shrink-0",
+              wire(
+                node.feeders.find(({ match }) => match.status === "finished")?.match ??
+                  (first as BracketNode).match,
+              ),
+            )}
+            aria-hidden
+          />
         </>
       )}
       <BracketCard
@@ -524,6 +558,8 @@ function BracketCard({
   canAddNext: boolean;
   thirdPlaceFeeders: [BracketMatch, BracketMatch] | null;
 } & AddProps) {
+  // Visitors only follow the matches; the board's tools are for staff.
+  if (matchRoute === "/matches/$matchId") return <BracketTicket match={match} />;
   const live = match.status === "live";
   const title = bracketMatchTitle(match);
   const open = notStarted(match);
@@ -576,8 +612,13 @@ function BracketCard({
             whiteboard.selected.from.slot === side.slot;
           const isDropReady = activeSource !== null && isValidSlotTarget(activeSource, slotInfo);
           const isHovered = whiteboard.hoveredSlotKey === key && isDropReady;
-          const actionLabel =
-            whiteboard.selected !== null && isDropReady
+          const isSaving = whiteboard.saving.has(key);
+          const incoming = whiteboard.saving.get(key);
+          const name = incoming?.name ?? side.name;
+          const institution = incoming?.institution ?? side.institution;
+          const actionLabel = isSaving
+            ? `กำลังบันทึก ${slotInfo.label}: ${name}`
+            : whiteboard.selected !== null && isDropReady
               ? slotInfo.teamId !== null
                 ? `สลับกับ ${side.name} (${slotInfo.label})`
                 : `วางที่ ${slotInfo.label} (${side.name})`
@@ -589,13 +630,14 @@ function BracketCard({
             <fieldset
               key={side.key}
               aria-label={slotInfo.label}
+              aria-busy={isSaving || undefined}
               data-drop-slot={key}
               onDragOver={(event) => whiteboard.onSlotDragOver(slotInfo, event)}
               onDragLeave={(event) => whiteboard.onSlotDragLeave(slotInfo, event)}
               onDrop={(event) => whiteboard.onSlotDrop(slotInfo, event)}
               className={cn(
                 "relative z-10 -mx-1 flex min-w-0 items-center gap-1.5 rounded-lg border px-1.5 py-1 transition-colors",
-                isHovered
+                isHovered || isSaving
                   ? "border-primary bg-primary/10"
                   : isSelectedThis
                     ? "border-primary bg-primary/10 ring-2 ring-primary/30"
@@ -607,29 +649,39 @@ function BracketCard({
                 side.lost && "text-muted-foreground",
               )}
             >
-              {slotInfo.teamId !== null && (
-                <button
-                  type="button"
-                  disabled={whiteboard.busy}
-                  data-drag-slot={key}
-                  draggable={!whiteboard.busy}
-                  aria-label={`ลากเพื่อย้าย ${slotInfo.label}`}
-                  title="ลากเพื่อย้ายหรือสลับทีม"
-                  onClick={() => whiteboard.onSlotClick(slotInfo)}
-                  onDragStart={(event) => whiteboard.onSlotDragStart(slotInfo, event)}
-                  onDragEnd={whiteboard.onDragEnd}
-                  onPointerDown={(event) => whiteboard.onSlotPointerDown(slotInfo, event)}
-                  onPointerMove={whiteboard.onSlotPointerMove}
-                  onPointerUp={whiteboard.onSlotPointerUp}
-                  onPointerCancel={whiteboard.onSlotPointerCancel}
-                  className="grid size-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground [-webkit-user-select:none] select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:cursor-grabbing"
-                >
-                  <GripVertical className="size-3.5" aria-hidden />
-                </button>
+              {isSaving ? (
+                <span className="grid size-5 shrink-0 place-items-center text-primary" aria-hidden>
+                  <Loader2 className="size-3.5 animate-spin" />
+                </span>
+              ) : (
+                slotInfo.teamId !== null && (
+                  <button
+                    type="button"
+                    disabled={whiteboard.busy}
+                    data-drag-slot={key}
+                    draggable={!whiteboard.busy}
+                    aria-label={`ลากเพื่อย้าย ${slotInfo.label}`}
+                    title="ลากเพื่อย้ายหรือสลับทีม"
+                    onClick={() => whiteboard.onSlotClick(slotInfo)}
+                    onDragStart={(event) => whiteboard.onSlotDragStart(slotInfo, event)}
+                    onDragEnd={whiteboard.onDragEnd}
+                    onPointerDown={(event) => whiteboard.onSlotPointerDown(slotInfo, event)}
+                    onPointerMove={whiteboard.onSlotPointerMove}
+                    onPointerUp={whiteboard.onSlotPointerUp}
+                    onPointerCancel={whiteboard.onSlotPointerCancel}
+                    className="grid size-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground [-webkit-user-select:none] select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:cursor-grabbing"
+                  >
+                    <GripVertical className="size-3.5" aria-hidden />
+                  </button>
+                )
               )}
-              {side.institution ? (
-                <InstitutionLogo institution={side.institution} />
-              ) : onAdd && open && side.placeholder && !side.sourceMatchId && !side.sourceGroupId ? (
+              {institution ? (
+                <InstitutionLogo institution={institution} />
+              ) : onAdd &&
+                open &&
+                side.placeholder &&
+                !side.sourceMatchId &&
+                !side.sourceGroupId ? (
                 <button
                   type="button"
                   aria-label={`เพิ่มแมตช์ก่อนหน้าให้ฝั่ง ${side.slot} ของ ${title}`}
@@ -650,10 +702,11 @@ function BracketCard({
                 onClick={() => whiteboard.onSlotClick(slotInfo)}
                 className={cn(
                   "min-w-0 flex-1 truncate rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                  side.placeholder && "italic",
+                  side.placeholder && !incoming && "italic",
+                  incoming === null && "text-muted-foreground line-through",
                 )}
               >
-                {side.name}
+                {name}
               </button>
               {isHovered ? (
                 <span className="shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">

@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/page-header";
 import { MatchFiltersBar } from "@/components/public/match-filters";
 import { groupByDay } from "@/components/public/match-format";
 import { TicketMatch } from "@/components/site/arena-match";
+import { DayHeading } from "@/components/site/day-heading";
 import { LiveMatches } from "@/components/site/scoreboard";
 import { ciButton } from "@/components/site/site-header";
 import { SiteShell } from "@/components/site/site-shell";
@@ -177,13 +178,7 @@ function DayMatches({ items }: { items: PublicMatch[] }) {
     <div className="flex flex-col gap-6">
       {groupByDay(items).map((day) => (
         <section key={day.key} aria-labelledby={`day-${day.key}`} className="flex flex-col gap-3">
-          <h2
-            id={`day-${day.key}`}
-            className="sticky top-16 z-10 -mx-4 flex items-baseline gap-3 border-b border-ci-bone/10 bg-ci-ink/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6"
-          >
-            <span className="font-display text-xl font-bold sm:text-2xl">{day.label}</span>
-            <span className="text-sm text-ci-bone/50">{day.items.length} แมตช์</span>
-          </h2>
+          <DayHeading id={`day-${day.key}`} label={day.label} count={`${day.items.length} แมตช์`} />
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {day.items.map((match) => (
               <li key={match.id}>

@@ -1,11 +1,19 @@
-import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { Link, createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowLeft, CircleCheck, LogOut, ScanBarcode } from "lucide-react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { Check, CircleCheck } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import {
+  KioskDenied,
+  KioskFrame,
+  KioskHeader,
+  KioskHint,
+  ScanStatus,
+  kioskField,
+  kioskTitle,
+} from "@/components/checkin/kiosk-frame";
 import { CheckinCamera, ScanForm, focusOnDesk } from "@/components/checkin/scan-checkin";
 import { MatchCheckinCard } from "@/components/competition/checkin/match-checkin-card";
 import {
@@ -25,8 +33,6 @@ import { clearCacheOnUserChange } from "@/lib/query-cache";
 import { staffRedirect } from "./staff/route";
 
 export const Route = createFileRoute("/kiosk/matches/$matchId")({
-  // A staff tool: the plain theme, not the CI (lib/site-theme.ts).
-  staticData: { theme: "plain" },
   ssr: false,
   beforeLoad: async ({ context, location }) => {
     const session = await getSessionOrThrow();
@@ -78,72 +84,51 @@ export function MatchKioskPage({
   useEffect(() => focusOnDesk(input), []);
 
   if (state.error instanceof ApiError && state.error.status === 403) {
-    return (
-      <main className="flex min-h-dvh w-full min-w-0 flex-col items-center justify-center gap-4 bg-background p-4 text-center">
-        <p role="alert" className="text-lg">
-          บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk รายงานตัวแข่งขัน
-        </p>
-        <Button render={<Link to="/staff" />} nativeButton={false} variant="outline">
-          <ArrowLeft data-icon="inline-start" aria-hidden />
-          กลับ
-        </Button>
-      </main>
-    );
+    return <KioskDenied message="บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk รายงานตัวแข่งขัน" back={{ to: "/staff" }} />;
   }
 
   const match = state.data?.match ?? null;
 
   return (
-    <main className="flex min-h-dvh w-full min-w-0 flex-col gap-4 bg-background p-4 md:p-6 wide:h-dvh wide:gap-6 wide:overflow-hidden wide:p-8 wide-xl:p-10">
-      <header className="flex items-start gap-3 wide:gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <ScanBarcode className="size-6 shrink-0 text-primary wide-xl:size-9" aria-hidden />
-          <h1 className="truncate text-xl font-semibold md:text-2xl wide-xl:text-4xl">
-            รายงานตัวแข่งขัน
-          </h1>
-        </div>
-        <Button
-          variant="outline"
-          render={<Link to="/staff/matches/$matchId" params={{ matchId }} />}
-          nativeButton={false}
-          className="wide:h-10 wide:px-4"
-        >
-          <LogOut data-icon="inline-start" aria-hidden /> ออก
-        </Button>
-      </header>
+    <KioskFrame>
+      <KioskHeader
+        title={<h1 className={kioskTitle}>รายงานตัวแข่งขัน</h1>}
+        exit={{ to: "/staff/matches/$matchId", params: { matchId } }}
+      />
 
-      <div className="flex flex-col gap-4 wide:grid wide:min-h-0 wide:flex-1 wide:grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] wide:gap-6 wide-xl:grid-cols-[minmax(0,1fr)_38rem]">
-        <div className="flex flex-col gap-4 wide:min-h-0">
+      <div className="flex flex-col gap-6 md:gap-8 wide:grid wide:min-h-0 wide:flex-1 wide:grid-cols-[minmax(0,11fr)_minmax(26rem,9fr)] wide-xl:gap-10">
+        <div className="flex flex-col gap-6 wide:min-h-0">
           <CheckinCamera
             decoderFactory={decoderFactory}
             onCode={scan.handleCode}
-            className="mx-auto max-w-xl md:max-w-3xl wide:mx-0 wide:aspect-auto wide:min-h-0 wide:max-w-none wide:flex-1"
+            className="mx-auto aspect-[4/3] max-w-xl md:aspect-video md:max-w-3xl wide:mx-0 wide:aspect-auto wide:min-h-0 wide:max-w-none wide:flex-1"
+            status={<ScanStatus pending={scan.pending} />}
           />
           <ScanForm
             onCode={scan.handleCode}
             pending={scan.pending}
             input={input}
             keepFocused
+            placeholder="สแกนหรือพิมพ์รหัส 6 หลัก"
             label="รหัสเช็คอินกีฬา"
             className="mx-auto w-full max-w-xl md:max-w-3xl wide:mx-0 wide:max-w-none"
-            inputClassName="wide:h-12 wide:px-4 wide:text-base wide-xl:h-14 wide-xl:text-lg"
-            buttonClassName="wide:h-12 wide:px-5 wide:text-base wide-xl:h-14 wide-xl:text-lg"
+            inputClassName={kioskField.input}
+            buttonClassName={kioskField.button}
           />
-          <p className="mx-auto flex w-full max-w-xl items-start gap-3 rounded-2xl border border-dashed p-4 text-sm text-muted-foreground md:max-w-3xl wide:mx-0 wide:max-w-none wide-xl:text-lg">
-            <ScanBarcode className="mt-0.5 size-5 shrink-0" aria-hidden />
-            ให้นักกีฬาเปิดรหัสเช็คอินกีฬา 6 หลักในหน้าโปรไฟล์ แล้วหันบาร์โค้ดเข้ากล้อง
-          </p>
+          <KioskHint className="mx-auto flex w-full max-w-xl md:max-w-3xl wide:mx-0 wide:max-w-none">
+            เปิดรหัสเช็คอินกีฬา 6 หลักในหน้าโปรไฟล์ แล้วหันบาร์โค้ดเข้ากล้อง
+          </KioskHint>
         </div>
 
         <aside
-          className="mx-auto flex w-full max-w-xl flex-col gap-3 md:max-w-3xl wide:mx-0 wide:max-w-none wide:min-h-0 wide:overflow-y-auto wide-xl:gap-4"
+          className="mx-auto flex w-full max-w-xl flex-col gap-6 md:max-w-3xl wide:mx-0 wide:max-w-none wide:min-h-0 wide:overflow-y-auto wide-xl:gap-8"
           aria-label="แมตช์นี้"
           aria-live="polite"
         >
           {state.isPending ? (
             <>
-              <Skeleton className="h-36 rounded-3xl" />
-              <Skeleton className="h-48 rounded-3xl" />
+              <Skeleton className="h-36 shrink-0 rounded-3xl" />
+              <Skeleton className="h-96 shrink-0 rounded-3xl" />
             </>
           ) : !match ? (
             <ErrorState
@@ -155,10 +140,13 @@ export function MatchKioskPage({
             />
           ) : (
             <>
-              <MatchCheckinCard match={match} size="lg" />
-              {match.sides.map((side) => (
-                <KioskRoster key={side.participantId} side={side} />
-              ))}
+              <MatchCheckinCard match={match} />
+              {/* Side by side, so neither team is below the fold. */}
+              <div className="grid gap-6 sm:grid-cols-2 sm:gap-4 wide-xl:gap-6">
+                {match.sides.map((side) => (
+                  <KioskRoster key={side.participantId} side={side} min={match.minPlayers} />
+                ))}
+              </div>
             </>
           )}
         </aside>
@@ -175,38 +163,62 @@ export function MatchKioskPage({
           }}
         />
       )}
-    </main>
+    </KioskFrame>
   );
 }
 
-/** A side's players as the athletes see them at the kiosk: who has reported in. */
-function KioskRoster({ side }: { side: RosterSide }) {
+/** A side's big head count against the minimum, ticked once it has enough. */
+function KioskCount({ side, min }: { side: RosterSide; min: number }) {
+  return (
+    <p className="flex shrink-0 items-center gap-1.5 font-display text-4xl leading-none font-black tabular-nums wide-xl:gap-2.5 wide-xl:text-6xl">
+      <span className="sr-only">{`${side.label} รายงานตัว ${side.checkedIn} จากขั้นต่ำ ${min} คน`}</span>
+      {side.checkedIn >= min && (
+        <Check className="size-6 text-emerald-400 wide-xl:size-9" aria-hidden />
+      )}
+      <span aria-hidden>
+        {side.checkedIn}
+        <span className="text-lg font-semibold text-ci-bone/60 wide-xl:text-3xl"> / {min}</span>
+      </span>
+    </p>
+  );
+}
+
+/** A side at the kiosk: how many have reported in, green once enough, and who. */
+function KioskRoster({ side, min }: { side: RosterSide; min: number }) {
   return (
     <section
-      className="flex flex-col gap-2 rounded-3xl border p-4 wide-xl:p-6"
+      className={cn(
+        "flex min-w-0 flex-col gap-4 rounded-3xl border p-5 wide-xl:gap-6 wide-xl:p-7",
+        side.checkedIn >= min
+          ? "border-ci-green bg-gradient-to-b from-ci-green/50 to-ci-green/10"
+          : "border-ci-bone/10 bg-ci-bone/[0.04]",
+      )}
       aria-label={`รายชื่อ ${side.label}`}
     >
-      <h2 className="font-semibold wide-xl:text-2xl">{side.label}</h2>
+      <div className="flex items-center justify-between gap-3 border-b border-ci-bone/10 pb-4 wide-xl:pb-6">
+        <h2 className="min-w-0 text-lg leading-snug font-bold wide-xl:text-2xl">{side.label}</h2>
+        <KioskCount side={side} min={min} />
+      </div>
       {side.roster.length === 0 ? (
         <p className="text-sm text-muted-foreground">ยังไม่มีรายชื่อ</p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-2 wide-xl:gap-3">
           {side.roster.map((entry) => (
             <li
               key={entry.userId}
               className={cn(
                 "flex items-center gap-2 wide-xl:text-xl",
-                !entry.checkin && "text-muted-foreground",
+                !entry.checkin && "text-ci-bone/50",
               )}
             >
               <CircleCheck
                 className={cn(
                   "size-4 shrink-0 wide-xl:size-6",
-                  entry.checkin ? "text-emerald-600" : "opacity-25",
+                  entry.checkin ? "text-emerald-500" : "opacity-40",
                 )}
                 aria-label={entry.checkin ? "รายงานตัวแล้ว" : "ยังไม่รายงานตัว"}
               />
-              <span className="w-8 shrink-0 tabular-nums">
+              <span className="w-9 shrink-0 font-display text-lg leading-none font-bold tabular-nums wide-xl:w-14 wide-xl:text-2xl">
                 {entry.shirtNumber !== null ? `#${entry.shirtNumber}` : ""}
               </span>
               <span className="min-w-0 truncate">{entry.displayName}</span>

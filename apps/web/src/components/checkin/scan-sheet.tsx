@@ -109,9 +109,7 @@ function ScanBody({
         )}
       </CheckinCamera>
       <ScanForm onCode={scan.handleCode} pending={scan.pending} input={input} />
-      <p className="text-muted-foreground">
-        ให้ผู้เข้าร่วมเปิด QR ตั๋วในหน้าตั๋วของฉัน (หรือบาร์โค้ดในหน้าโปรไฟล์) แล้วหันเข้ากล้องให้อยู่ในกรอบ
-      </p>
+      <p className="text-muted-foreground">ให้ผู้เข้าร่วมเปิด QR ตั๋วในหน้าตั๋วของฉัน แล้วหันเข้ากล้องให้อยู่ในกรอบ</p>
     </div>
   );
 }

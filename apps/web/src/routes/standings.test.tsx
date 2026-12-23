@@ -125,6 +125,11 @@ describe("standings page", () => {
     const tables = await screen.findAllByRole("table");
     expect(tables).toHaveLength(2);
     const [medalTable, groupTable] = tables as [HTMLElement, HTMLElement];
+    const podium = within(screen.getByRole("list", { name: "สถาบันที่นำอยู่" }));
+    expect(podium.getAllByRole("listitem").map((step) => step.textContent)).toEqual([
+      "มจธ.1 เหรียญอันดับ 1",
+      "สจล.1 เหรียญอันดับ 2",
+    ]);
     expect(within(medalTable).getAllByRole("row")[1]?.textContent).toContain("มจธ.");
     expect(within(groupTable).getAllByRole("row")[1]?.textContent).toContain("มจธ.");
     expect(screen.getByText("รอบแบ่งกลุ่ม · สาย A")).toBeTruthy();

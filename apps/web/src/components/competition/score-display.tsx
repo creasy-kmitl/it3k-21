@@ -32,6 +32,12 @@ export type ScoreDisplayProps = {
 
 const WINS = new Set<ParticipantOutcome>(["win", "walkover_win"]);
 
+/** On the CI's ink the logos get a light disc: some are too dark to read without it. */
+const logoSize = {
+  sm: "size-4 ci:size-5 ci:rounded-full ci:bg-ci-bone ci:p-0.5",
+  lg: "size-5 ci:size-8 ci:rounded-full ci:bg-ci-bone ci:p-1",
+} as const;
+
 /** Column headings for the breakdown, one per part. */
 export function partLabels(scoring: ScoringConfig, count: number): string[] {
   return Array.from({ length: count }, (_, i) => {
@@ -93,10 +99,7 @@ export function ScoreDisplay({ sides, scoring, status, size = "sm" }: ScoreDispl
                   )}
                 >
                   <span className="inline-flex max-w-full min-w-0 items-center gap-2">
-                    <InstitutionLogo
-                      institution={side.institution}
-                      className={size === "lg" ? "size-5" : "size-4"}
-                    />
+                    <InstitutionLogo institution={side.institution} className={logoSize[size]} />
                     <span className="truncate">{side.name}</span>
                   </span>
                 </th>
@@ -161,10 +164,7 @@ function RaceDisplay({
                 side.rank === 1 && "font-semibold",
               )}
             >
-              <InstitutionLogo
-                institution={side.institution}
-                className={size === "lg" ? "size-5" : "size-4"}
-              />
+              <InstitutionLogo institution={side.institution} className={logoSize[size]} />
               <span className="truncate">{side.name}</span>
             </span>
             <span className={cn("font-semibold tabular-nums", size === "lg" ? "text-2xl" : "")}>

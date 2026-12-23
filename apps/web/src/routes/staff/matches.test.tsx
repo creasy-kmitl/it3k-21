@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 import {
   DEC_1_0900,
@@ -36,7 +36,8 @@ async function setup(items: MatchListItem[], canManage: boolean) {
       setup: async () => matchSetup(),
       create: create as unknown as CompetitionMatchesApi["create"],
       createBracket: createBracket as unknown as CompetitionMatchesApi["createBracket"],
-      updateBracketSlots: updateBracketSlots as unknown as CompetitionMatchesApi["updateBracketSlots"],
+      updateBracketSlots:
+        updateBracketSlots as unknown as CompetitionMatchesApi["updateBracketSlots"],
     }),
     competitionTeams: loudFake<CompetitionTeamsApi>("competitionTeams", {
       create: createTeam as unknown as CompetitionTeamsApi["create"],
@@ -206,17 +207,19 @@ describe("/staff/matches", () => {
     const tray = await view.findByRole("complementary", { name: "ถาดทีม" });
     expect(await view.findByText("วางแล้ว 2/4 ทีม")).toBeTruthy();
 
+    // The next move waits until the bracket shows the last one.
+    const settled = () => waitFor(() => expect(view.queryByText("กำลังบันทึก...")).toBeNull());
+
     // Click-to-select a team in the tray, then click an open slot in the final.
     fireEvent.click(within(tray).getByRole("button", { name: /มจพ\. กรุงเทพฯ/ }));
-    fireEvent.click(
-      view.getByRole("button", { name: /วางที่ M2 · ชิงชนะเลิศ ฝั่ง 2/ }),
-    );
+    fireEvent.click(view.getByRole("button", { name: /วางที่ M2 · ชิงชนะเลิศ ฝั่ง 2/ }));
     await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(1));
     expect(updateBracketSlots.mock.calls[0]?.[0]).toEqual({
       divisionId: "d-football",
       changes: [{ matchId: "m-final", version: 7, slot: 2, teamId: "team-bkk" }],
     });
 
+    await settled();
     // Drag-and-drop a team from the tray onto the open slot.
     const prachinItem = within(tray).getByText("มจพ. ปราจีนบุรี").closest("li") as HTMLElement;
     const dropTarget = view.container.querySelector('[data-drop-slot="m-final:2"]') as HTMLElement;
@@ -229,6 +232,7 @@ describe("/staff/matches", () => {
       changes: [{ matchId: "m-final", version: 7, slot: 2, teamId: "team-prachin" }],
     });
 
+    await settled();
     // Drag-and-drop a placed slot back onto the tray to unplace it.
     const sf1Handle = view.container.querySelector('[data-drag-slot="m-sf:1"]') as HTMLElement;
     fireEvent.dragStart(sf1Handle);
@@ -240,6 +244,7 @@ describe("/staff/matches", () => {
       changes: [{ matchId: "m-sf", version: 4, slot: 1, teamId: null }],
     });
 
+    await settled();
     // Auto-fill button triggers a batch placement across editable slots.
     fireEvent.click(view.getByRole("button", { name: /สุ่มวางทีมทั้งหมด/ }));
     await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(4));
@@ -250,6 +255,7 @@ describe("/staff/matches", () => {
     expect(autoPayload.divisionId).toBe("d-football");
     expect(autoPayload.changes.length).toBeGreaterThan(0);
 
+    await settled();
     // Clear-all button clears currently placed editable slots.
     fireEvent.click(view.getByRole("button", { name: /ล้างช่องทั้งหมด/ }));
     await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(5));
@@ -260,6 +266,49 @@ describe("/staff/matches", () => {
         { matchId: "m-sf", version: 4, slot: 2, teamId: null },
       ],
     });
+  });
+
+  test("a dropped team shows in its slot as saving until the bracket has reloaded", async () => {
+    const { view, list, updateBracketSlots } = await setup(knockout(), true);
+    const saved = Promise.withResolvers<{ matchIds: string[] }>();
+    const reloaded = Promise.withResolvers<Awaited<ReturnType<typeof list>>>();
+    updateBracketSlots.mockImplementationOnce(() => saved.promise);
+    const tray = await view.findByRole("complementary", { name: "ถาดทีม" });
+    const team = (await within(tray).findByText("มจพ. กรุงเทพฯ")).closest("li") as HTMLElement;
+    const slot = view.container.querySelector('[data-drop-slot="m-final:2"]') as HTMLElement;
+    list.mockImplementationOnce(() => reloaded.promise);
+
+    fireEvent.dragStart(team);
+    fireEvent.dragOver(slot);
+    fireEvent.drop(slot);
+    expect(await view.findByText("กำลังบันทึก...")).toBeTruthy();
+    expect(within(slot).getByText("มจพ. กรุงเทพฯ")).toBeTruthy();
+    expect(slot.getAttribute("aria-busy")).toBe("true");
+    expect(within(team).getByText("กำลังวาง")).toBeTruthy();
+
+    // Saved, but the bracket on screen is still the old one.
+    await act(async () => saved.resolve({ matchIds: ["m-final"] }));
+    expect(view.getByText("กำลังบันทึก...")).toBeTruthy();
+
+    await act(async () => reloaded.resolve({ items: knockout(), canManage: true, canScore: true }));
+    await waitFor(() => expect(view.queryByText("กำลังบันทึก...")).toBeNull());
+    expect(slot.getAttribute("aria-busy")).toBeNull();
+  });
+
+  test("a drop that fails to save puts the slot back as it was", async () => {
+    const { view, updateBracketSlots } = await setup(knockout(), true);
+    updateBracketSlots.mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    const tray = await view.findByRole("complementary", { name: "ถาดทีม" });
+    const team = (await within(tray).findByText("มจพ. กรุงเทพฯ")).closest("li") as HTMLElement;
+    const slot = view.container.querySelector('[data-drop-slot="m-final:2"]') as HTMLElement;
+    fireEvent.dragStart(team);
+    fireEvent.dragOver(slot);
+    fireEvent.drop(slot);
+    await waitFor(() => expect(updateBracketSlots).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.queryByText("กำลังบันทึก...")).toBeNull());
+    expect(within(slot).getByText("ผู้ชนะ M3")).toBeTruthy();
   });
 
   test("managers can create a new team directly from the team tray dialog", async () => {

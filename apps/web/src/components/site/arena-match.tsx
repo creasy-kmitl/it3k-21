@@ -1,4 +1,4 @@
-import { MATCH_STATUS_LABELS } from "@it3k/db/competition-rules";
+import { MATCH_STATUS_LABELS, type MatchStatus } from "@it3k/db/competition-rules";
 import type { SportIcon } from "@it3k/db/sport-rules";
 import { cn } from "@it3k/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -13,18 +13,22 @@ import {
   scoreHidden,
   scoreSides,
   sidesLabel,
-  timeLabel,
 } from "../public/match-format";
 import { SportMark } from "../sport-art";
-import { formatBangkok } from "@/lib/bangkok-time";
+import { Perforation, StubTime } from "./ticket-parts";
 import type { PublicMatch, PublicSide } from "@/lib/public-competition";
 
 const WINS = new Set(["win", "walkover_win"]);
-const won = (side: PublicSide) => !!side.outcome && WINS.has(side.outcome);
+export const won = (side: PublicSide) => !!side.outcome && WINS.has(side.outcome);
 
-/** Two sides face to face, scored by a head-to-head engine; anything else keeps the full table. */
-const headToHead = (match: PublicMatch) =>
-  match.sides.length === 2 && match.scoring.engine !== "race";
+/** Two sides face to face, scored by a head-to-head engine; null for anything else, which keeps the full table. */
+export function versusOf<Side extends PublicSide>(match: {
+  sides: Side[];
+  scoring: PublicMatch["scoring"];
+}): readonly [Side, Side] | null {
+  const [a, b] = match.sides;
+  return match.sides.length === 2 && a && b && match.scoring.engine !== "race" ? [a, b] : null;
+}
 
 /** A side's crest: its institution's logo, or a blank shield while it waits on another result. */
 export function Crest({ institution, className }: { institution?: string; className?: string }) {
@@ -65,16 +69,55 @@ function Heading({ match }: { match: PublicMatch }) {
 }
 
 /** A live match the officials have stopped for now. */
-const isPaused = (match: PublicMatch) => match.status === "live" && match.pausedAt !== null;
+export const isPaused = (match: Pick<PublicMatch, "status" | "pausedAt">) =>
+  match.status === "live" && match.pausedAt !== null;
 
 /** Stands in for a score the organisers hold back until the final whistle. */
-function ScoreHeldBack() {
+export function ScoreHeldBack() {
   return (
     <p className="flex items-center gap-1.5 rounded-xl bg-ci-bone/5 px-3 py-2 text-xs text-ci-bone/70">
       <EyeOffIcon className="size-3.5 shrink-0" aria-hidden />
       ประกาศผลการแข่งขันหลังจบการแข่งขัน
     </p>
   );
+}
+
+/** A live match's tag: ON AIR with a pulsing light, or that it is paused. */
+export function OnAir({ paused }: { paused: boolean }) {
+  return paused ? (
+    <span className="shrink-0 rounded-md bg-amber-400 px-2 py-1 text-sm font-bold text-ci-ink">
+      หยุดชั่วคราว
+    </span>
+  ) : (
+    <span className="flex shrink-0 items-center gap-2 rounded-md bg-ci-scarlet px-2 py-1 font-display text-sm font-bold tracking-[0.2em] text-ci-bone">
+      <span aria-hidden className="relative flex size-2">
+        <span className="absolute inset-0 animate-ping rounded-full bg-ci-bone motion-reduce:hidden" />
+        <span className="relative size-2 rounded-full bg-ci-bone" />
+      </span>
+      ON AIR
+      <span className="sr-only">{MATCH_STATUS_LABELS.live}</span>
+    </span>
+  );
+}
+
+/** Each side's crest, huge and faint, behind its half of the panel. */
+export function CrestBackdrop({ sides }: { sides: readonly [PublicSide, PublicSide] }) {
+  return sides.map((side, index) => {
+    const logo = side.team ? institutionOf(side.team.institution)?.logo : undefined;
+    return (
+      logo && (
+        <img
+          key={side.id}
+          src={logo}
+          alt=""
+          className={cn(
+            "pointer-events-none absolute top-1/2 -z-10 size-56 -translate-y-1/2 object-contain opacity-[0.06] grayscale",
+            index === 0 ? "-left-12" : "-right-12",
+          )}
+        />
+      )
+    );
+  });
 }
 
 /**
@@ -87,8 +130,7 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
   const paused = isPaused(match);
   const period = hidden ? null : periodLabel(match);
   const place = placeLabel(match);
-  const [a, b] = match.sides;
-  const versus = headToHead(match) && a && b ? ([a, b] as const) : null;
+  const versus = versusOf(match);
 
   return (
     <Link
@@ -99,23 +141,7 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
         cardFocus,
       )}
     >
-      {/* Each side's crest, huge and faint, behind its half of the panel. */}
-      {versus?.map((side, index) => {
-        const logo = side.team ? institutionOf(side.team.institution)?.logo : undefined;
-        return (
-          logo && (
-            <img
-              key={side.id}
-              src={logo}
-              alt=""
-              className={cn(
-                "pointer-events-none absolute top-1/2 -z-10 size-56 -translate-y-1/2 object-contain opacity-[0.06] grayscale",
-                index === 0 ? "-left-12" : "-right-12",
-              )}
-            />
-          )
-        );
-      })}
+      {versus && <CrestBackdrop sides={versus} />}
       {!paused && (
         <span
           aria-hidden
@@ -125,20 +151,7 @@ export function LiveMatch({ match, featured = false }: { match: PublicMatch; fea
 
       <div className="flex items-center justify-between gap-3">
         <Heading match={match} />
-        {paused ? (
-          <span className="shrink-0 rounded-md bg-amber-400 px-2 py-1 text-sm font-bold text-ci-ink">
-            หยุดชั่วคราว
-          </span>
-        ) : (
-          <span className="flex shrink-0 items-center gap-2 rounded-md bg-ci-scarlet px-2 py-1 font-display text-sm font-bold tracking-[0.2em] text-ci-bone">
-            <span aria-hidden className="relative flex size-2">
-              <span className="absolute inset-0 animate-ping rounded-full bg-ci-bone motion-reduce:hidden" />
-              <span className="relative size-2 rounded-full bg-ci-bone" />
-            </span>
-            ON AIR
-            <span className="sr-only">{MATCH_STATUS_LABELS.live}</span>
-          </span>
-        )}
+        <OnAir paused={paused} />
       </div>
 
       {versus ? (
@@ -216,6 +229,68 @@ function LiveSide({
   );
 }
 
+/** A match ticket's stub: the kick-off, LIVE while it is on, or the final whistle. */
+export function MatchStub({
+  status,
+  startAt,
+  paused = false,
+  period = null,
+  className,
+}: {
+  status: MatchStatus;
+  startAt: number | null;
+  paused?: boolean;
+  period?: string | null;
+  className?: string;
+}) {
+  const finished = status === "finished";
+  const live = status === "live";
+  return (
+    <div
+      className={cn(
+        "flex w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-r-2xl px-2 text-center sm:w-28",
+        finished
+          ? "bg-ci-green/30"
+          : paused
+            ? "bg-amber-400/15"
+            : live
+              ? "bg-ci-scarlet/25"
+              : "bg-ci-red/15",
+        className,
+      )}
+    >
+      {paused ? (
+        <span className="text-sm font-bold text-amber-300">หยุดชั่วคราว</span>
+      ) : live ? (
+        <>
+          <span className="flex items-center gap-1.5 font-display text-2xl leading-none font-black tracking-wider text-ci-bone">
+            <span aria-hidden className="relative flex size-2">
+              <span className="absolute inset-0 animate-ping rounded-full bg-ci-scarlet motion-reduce:hidden" />
+              <span className="relative size-2 rounded-full bg-ci-scarlet" />
+            </span>
+            LIVE
+            <span className="sr-only">{MATCH_STATUS_LABELS.live}</span>
+          </span>
+          {period && <span className="text-xs text-ci-bone/70">{period}</span>}
+        </>
+      ) : finished ? (
+        <>
+          <span className="font-display text-4xl leading-none font-black">FT</span>
+          <span className="text-xs text-ci-bone/60">{MATCH_STATUS_LABELS.finished}</span>
+        </>
+      ) : startAt === null ? (
+        <span className="font-display text-3xl leading-none font-black">TBA</span>
+      ) : (
+        <StubTime
+          at={startAt}
+          caption={status === "scheduled" ? "KICK OFF" : MATCH_STATUS_LABELS[status]}
+          tone={status === "scheduled" ? "print" : "alert"}
+        />
+      )}
+    </div>
+  );
+}
+
 /**
  * A match as a ticket: the sides on the left, and past the perforation a stub
  * with the kick-off, LIVE or the final whistle. Scores show once it is under
@@ -242,7 +317,7 @@ export function TicketMatch({ match }: { match: PublicMatch }) {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
         <Heading match={match} />
-        {headToHead(match) ? (
+        {versusOf(match) ? (
           <ul className="flex flex-col gap-2">
             {match.sides.map((side) => (
               <TicketSide
@@ -271,62 +346,9 @@ export function TicketMatch({ match }: { match: PublicMatch }) {
         )}
       </div>
 
-      {/* The perforation: a dashed rule with a bite out of each edge, clipped to the card so it never reaches a neighbour. */}
-      <div aria-hidden className="relative w-0 border-l-2 border-dashed border-ci-bone/15">
-        <span className="absolute -top-px left-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-ci-bone/10 bg-ci-ink" />
-        <span className="absolute -bottom-px left-1/2 size-5 -translate-x-1/2 translate-y-1/2 rounded-full border border-ci-bone/10 bg-ci-ink" />
-      </div>
+      <Perforation tear="upright" />
 
-      <div
-        className={cn(
-          "flex w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-r-2xl px-2 text-center sm:w-28",
-          finished
-            ? "bg-ci-green/30"
-            : paused
-              ? "bg-amber-400/15"
-              : live
-                ? "bg-ci-scarlet/25"
-                : "bg-ci-red/15",
-        )}
-      >
-        {paused ? (
-          <span className="text-sm font-bold text-amber-300">หยุดชั่วคราว</span>
-        ) : live ? (
-          <>
-            <span className="flex items-center gap-1.5 font-display text-2xl leading-none font-black tracking-wider text-ci-bone">
-              <span aria-hidden className="relative flex size-2">
-                <span className="absolute inset-0 animate-ping rounded-full bg-ci-scarlet motion-reduce:hidden" />
-                <span className="relative size-2 rounded-full bg-ci-scarlet" />
-              </span>
-              LIVE
-              <span className="sr-only">{MATCH_STATUS_LABELS.live}</span>
-            </span>
-            {period && <span className="text-xs text-ci-bone/70">{period}</span>}
-          </>
-        ) : finished ? (
-          <>
-            <span className="font-display text-4xl leading-none font-black">FT</span>
-            <span className="text-xs text-ci-bone/60">{MATCH_STATUS_LABELS.finished}</span>
-          </>
-        ) : match.startAt === null ? (
-          <span className="font-display text-3xl leading-none font-black">TBA</span>
-        ) : (
-          <>
-            <span className="text-xs text-ci-bone/60">{formatBangkok(match.startAt, "day")}</span>
-            <span className="font-display text-3xl leading-none font-black tabular-nums">
-              {timeLabel(match.startAt)}
-            </span>
-            <span
-              className={cn(
-                "font-display text-[0.65rem] tracking-[0.25em] text-ci-bone/40",
-                match.status !== "scheduled" && "tracking-normal text-amber-300",
-              )}
-            >
-              {match.status === "scheduled" ? "KICK OFF" : MATCH_STATUS_LABELS[match.status]}
-            </span>
-          </>
-        )}
-      </div>
+      <MatchStub status={match.status} startAt={match.startAt} paused={paused} period={period} />
     </Link>
   );
 }

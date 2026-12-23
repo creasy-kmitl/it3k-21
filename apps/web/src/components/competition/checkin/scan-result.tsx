@@ -1,9 +1,9 @@
 import { INSTITUTIONS } from "@it3k/db/profile";
-import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, CircleX, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { KioskResult } from "@/components/checkin/kiosk-result";
 import { RESULT_MS } from "@/components/checkin/scan-checkin";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
@@ -71,9 +71,9 @@ export function useMatchScan(matchId: string) {
 }
 
 const TONES = {
-  success: "bg-emerald-600 text-white",
-  warning: "bg-amber-500 text-black",
-  error: "bg-destructive text-white",
+  success: "bg-ci-green text-ci-bone",
+  warning: "bg-amber-400 text-ci-ink",
+  error: "bg-destructive ci:bg-ci-scarlet text-ci-bone",
 } as const;
 
 /** How to show a scan: its colour, icon, headline and the lines under it. */
@@ -125,7 +125,7 @@ export const scanKey = (outcome: ScanOutcome | null, failure: string | null) =>
     ? `${outcome.code}:${"person" in outcome ? (outcome.person?.userId ?? "") : ""}`
     : `failure:${failure}`;
 
-/** The result, filling the screen so athletes can read it from afar. */
+/** A scan's result at a match's kiosk, with the side's count on the ticket's stub. */
 export function ScanResult({
   outcome,
   failure,
@@ -135,55 +135,25 @@ export function ScanResult({
   failure: string | null;
   onDismiss: () => void;
 }) {
-  const {
-    toneClass,
-    icon: Icon,
-    title,
-    person,
-    name,
-    institution,
-    matchLine,
-    countLine,
-  } = describeScan(outcome, failure);
+  const { toneClass, icon, title, person, name, institution, matchLine, countLine } = describeScan(
+    outcome,
+    failure,
+  );
   return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-label={title}
-      tabIndex={-1}
-      className={cn(
-        "fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-4 p-6 text-center",
-        toneClass,
-      )}
-      onClick={onDismiss}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" || e.key === "Enter") onDismiss();
-      }}
-    >
-      <Icon className="size-24 wide:size-32 wide-xl:size-40" aria-hidden />
-      <p className="text-3xl font-semibold text-balance md:text-5xl wide-xl:text-7xl">{title}</p>
-      {person && (
-        <div className="flex flex-col items-center gap-2 wide-xl:gap-4">
-          {person.image && (
-            <img
-              src={person.image}
-              alt=""
-              className="size-24 rounded-full border-4 border-white/70 object-cover wide:size-32 wide-xl:size-44"
-            />
-          )}
-          <p className="text-2xl md:text-4xl wide-xl:text-6xl">
-            {name}
-            {institution && <span className="opacity-80"> · {institution}</span>}
-          </p>
-        </div>
-      )}
-      {matchLine && <p className="text-lg opacity-90 wide-xl:text-2xl">{matchLine}</p>}
-      {countLine && (
-        <p className="rounded-full bg-black/15 px-4 py-1 text-xl font-medium wide-xl:text-3xl">
-          {countLine}
-        </p>
-      )}
-      <p className="text-sm opacity-80 wide-xl:text-lg">แตะเพื่อสแกนคนถัดไป</p>
-    </div>
+    <KioskResult
+      toneClass={toneClass}
+      icon={icon}
+      title={title}
+      person={
+        person && {
+          name,
+          image: person.image,
+          institution: person.institution,
+          details: [institution, matchLine].filter(Boolean).join(" · "),
+        }
+      }
+      stub={countLine ?? (person ? null : matchLine)}
+      onDismiss={onDismiss}
+    />
   );
 }

@@ -2,10 +2,20 @@ import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { Link, createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowLeft, Clock, LogOut, ScanBarcode, UserPlus, X } from "lucide-react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { Clock, History, UserCheck, UserPlus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import {
+  KioskDenied,
+  KioskFrame,
+  KioskHeader,
+  KioskHint,
+  ScanStatus,
+  kioskField,
+  kioskTitle,
+} from "@/components/checkin/kiosk-frame";
+import { KioskResult } from "@/components/checkin/kiosk-result";
 import {
   CheckinCamera,
   ScanForm,
@@ -17,18 +27,18 @@ import {
 } from "@/components/checkin/scan-checkin";
 import { ErrorState } from "@/components/error-state";
 import { LoadingButton } from "@/components/loading-button";
+import { Crest } from "@/components/site/arena-match";
 import { SessionBoundary } from "@/components/session-boundary";
 import { useApis } from "@/lib/api-context";
 import { getSessionOrThrow } from "@/lib/auth-client";
-import type { CheckinOutcome } from "@/lib/events";
+import { formatBangkok } from "@/lib/bangkok-time";
+import type { CheckinOutcome, Participant } from "@/lib/events";
 import { type Decoder, createDecoder } from "@/lib/kiosk";
 import { clearCacheOnUserChange } from "@/lib/query-cache";
 import { staffRedirect } from "./staff/route";
 import { eventTime } from "./staff/events";
 
 export const Route = createFileRoute("/kiosk/$eventId")({
-  // A staff tool: the plain theme, not the CI (lib/site-theme.ts).
-  staticData: { theme: "plain" },
   ssr: false,
   beforeLoad: async ({ context, location }) => {
     const session = await getSessionOrThrow();
@@ -54,7 +64,7 @@ function RouteComponent() {
 }
 
 /**
- * Full-screen check-in for one event: the camera reads the barcode on /me, a
+ * Full-screen check-in for one event: the camera reads a ticket's QR code, a
  * USB scanner or the keyboard types into the box, and each result fills the
  * screen for a moment. The staff event page has a smaller scan drawer that
  * shares the same parts.
@@ -84,38 +94,24 @@ export function KioskPage({
   const canCheckIn = participants.data?.canCheckIn;
 
   if (participants.isSuccess && !canCheckIn) {
-    return (
-      <main className="flex min-h-dvh w-full min-w-0 flex-col items-center justify-center gap-4 bg-background p-4 text-center">
-        <p role="alert" className="text-lg">
-          บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk เช็คอิน
-        </p>
-        <Button render={<Link to="/staff/events" />} nativeButton={false} variant="outline">
-          <ArrowLeft data-icon="inline-start" aria-hidden />
-          กลับ
-        </Button>
-      </main>
-    );
+    return <KioskDenied message="บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk เช็คอิน" back={{ to: "/staff/events" }} />;
   }
 
   // Everything below keeps its size while data loads, so the camera and the
   // input never jump: placeholders hold the title, time and count lines.
-  // The root layout is a flex row, so without w-full the page shrinks to its
-  // content and widens when the camera's video gets its real size.
   return (
-    <main className="flex min-h-dvh w-full min-w-0 flex-col gap-4 bg-background p-4 md:p-6 wide:h-dvh wide:gap-6 wide:overflow-hidden wide:p-8 wide-xl:p-10">
-      <header className="flex items-start gap-3 wide:gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <ScanBarcode className="size-6 shrink-0 text-primary wide-xl:size-9" aria-hidden />
-            {event.isPending ? (
-              <Skeleton className="h-7 w-48 max-w-full md:h-8 md:w-72 wide-xl:h-10" />
-            ) : (
-              <h1 className="truncate text-xl font-semibold md:text-2xl wide-xl:text-4xl">
-                {event.data?.name ?? "Kiosk เช็คอิน"}
-              </h1>
-            )}
-          </div>
-          <div className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground wide-xl:min-h-7 wide-xl:text-lg">
+    <KioskFrame>
+      <KioskHeader
+        exit={{ to: "/staff/events/$eventId", params: { eventId: event.data?.slug ?? eventId } }}
+        title={
+          event.isPending ? (
+            <Skeleton className="h-8 w-48 max-w-full md:h-10 md:w-72 wide-xl:h-16" />
+          ) : (
+            <h1 className={kioskTitle}>{event.data?.name ?? "Kiosk เช็คอิน"}</h1>
+          )
+        }
+        meta={
+          <div className="flex min-h-5 items-center gap-2 text-sm text-ci-bone/60 wide-xl:min-h-7 wide-xl:text-lg">
             {event.data ? (
               <>
                 <Clock className="size-4 shrink-0 wide-xl:size-5" aria-hidden />
@@ -128,54 +124,32 @@ export function KioskPage({
               event.isPending && <Skeleton className="h-4 w-56 max-w-full" />
             )}
           </div>
-        </div>
-        <p
-          className="min-w-28 rounded-2xl border px-4 py-2 text-center wide:min-w-36 wide-xl:px-6 wide-xl:py-3"
-          aria-live="polite"
-        >
-          <span className="block text-2xl font-semibold tabular-nums wide-xl:text-4xl">
-            {participants.data ? checkedIn : "–"}
-            <span className="text-base font-normal text-muted-foreground wide-xl:text-2xl">
-              {" "}
-              / {participants.data ? items.length : "–"}
-            </span>
-          </span>
-          <span className="text-xs text-muted-foreground wide-xl:text-sm">เช็คอินแล้ว</span>
-        </p>
-        <Button
-          variant="outline"
-          render={
-            <Link to="/staff/events/$eventId" params={{ eventId: event.data?.slug ?? eventId }} />
-          }
-          nativeButton={false}
-          className="wide:h-10 wide:px-4"
-        >
-          <LogOut data-icon="inline-start" aria-hidden /> ออก
-        </Button>
-      </header>
+        }
+      />
 
       {/* Phones and portrait screens stack; big landscape screens put the camera beside the input. */}
-      <div className="flex flex-col gap-4 wide:grid wide:min-h-0 wide:flex-1 wide:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] wide:gap-6 wide-xl:grid-cols-[minmax(0,1fr)_32rem]">
+      <div className="flex flex-col gap-6 md:gap-8 wide:grid wide:min-h-0 wide:flex-1 wide:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)] wide-xl:grid-cols-[minmax(0,1fr)_38rem] wide-xl:gap-10">
         <CheckinCamera
           decoderFactory={decoderFactory}
           onCode={scan.handleCode}
-          className="mx-auto max-w-xl md:max-w-3xl wide:mx-0 wide:aspect-auto wide:h-full wide:max-w-none"
+          className="mx-auto aspect-[4/3] max-w-xl md:aspect-video md:max-w-3xl wide:mx-0 wide:aspect-auto wide:h-full wide:max-w-none"
+          status={<ScanStatus pending={scan.pending} />}
         />
 
-        <aside className="mx-auto flex w-full max-w-xl flex-col gap-4 md:max-w-3xl wide:mx-0 wide:max-w-none wide:gap-6">
+        <aside className="mx-auto flex w-full max-w-xl flex-col gap-6 md:max-w-3xl wide:mx-0 wide:min-h-0 wide:max-w-none wide:overflow-y-auto wide-xl:gap-8">
           <ScanForm
             onCode={scan.handleCode}
             pending={scan.pending}
             input={input}
             keepFocused
-            inputClassName="wide:h-12 wide:px-4 wide:text-base wide-xl:h-14 wide-xl:text-lg"
-            buttonClassName="wide:h-12 wide:px-5 wide:text-base wide-xl:h-14 wide-xl:text-lg"
+            placeholder="สแกนหรือพิมพ์รหัส"
+            inputClassName={kioskField.input}
+            buttonClassName={kioskField.button}
           />
 
-          <p className="hidden items-start gap-3 rounded-2xl border border-dashed p-4 text-muted-foreground wide:flex wide-xl:text-lg">
-            <ScanBarcode className="mt-0.5 size-5 shrink-0" aria-hidden />
-            ให้ผู้เข้าร่วมเปิด QR ตั๋วในหน้าตั๋วของฉัน (หรือบาร์โค้ดในหน้าโปรไฟล์) แล้วหันเข้ากล้องให้อยู่ในกรอบ
-          </p>
+          <KioskHint className="hidden wide:flex">
+            เปิด QR ตั๋วในหน้าตั๋วของฉัน แล้วหันเข้ากล้องให้อยู่ในกรอบ
+          </KioskHint>
 
           {/* Below the camera, not above it, so an error never pushes the camera down. */}
           {(participants.isError && !participants.data) || (event.isError && !event.data) ? (
@@ -186,7 +160,15 @@ export function KioskPage({
               size="sm"
               className="w-full flex-none"
             />
-          ) : null}
+          ) : (
+            <>
+              <CheckedInCount
+                count={participants.data ? checkedIn : null}
+                total={participants.data ? items.length : null}
+              />
+              <RecentCheckins items={items} />
+            </>
+          )}
         </aside>
       </div>
 
@@ -203,11 +185,75 @@ export function KioskPage({
           }}
         />
       )}
-    </main>
+    </KioskFrame>
   );
 }
 
-/** The result, filling the screen so people at the desk can read it from afar. */
+/** How many have checked in, out of everyone expected, with a bar. */
+function CheckedInCount({ count, total }: { count: number | null; total: number | null }) {
+  const share = count !== null && total ? Math.min(1, count / total) : 0;
+  return (
+    <section
+      aria-live="polite"
+      className="flex flex-col gap-4 rounded-3xl border border-ci-green bg-gradient-to-br from-ci-green/50 to-ci-green/15 p-6 wide-xl:gap-6 wide-xl:p-8"
+    >
+      <div className="flex items-end justify-between gap-4">
+        <p className="flex items-center gap-2 font-semibold wide-xl:text-2xl">
+          <UserCheck className="size-5 shrink-0 text-emerald-400 wide-xl:size-7" aria-hidden />
+          เช็คอินแล้ว
+        </p>
+        <p className="font-display text-6xl leading-none font-black tabular-nums wide-xl:text-8xl">
+          {count ?? "–"}
+          <span className="text-2xl font-semibold text-ci-bone/60 wide-xl:text-4xl">
+            {" "}
+            / {total ?? "–"}
+          </span>
+        </p>
+      </div>
+      <div aria-hidden className="h-2 overflow-hidden rounded-full bg-ci-bone/15 wide-xl:h-3">
+        <div
+          className="h-full origin-left rounded-full bg-emerald-400 transition-transform duration-500 motion-reduce:transition-none"
+          style={{ transform: `scaleX(${share})` }}
+        />
+      </div>
+    </section>
+  );
+}
+
+const RECENT = 4;
+
+/** The last people in, so the desk can check a result after it has gone. */
+function RecentCheckins({ items }: { items: Participant[] }) {
+  const recent = items
+    .flatMap((item) => (item.checkin ? [{ item, at: Date.parse(item.checkin.at) }] : []))
+    .toSorted((a, b) => b.at - a.at)
+    .slice(0, RECENT);
+  if (recent.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-4 rounded-3xl border border-ci-bone/10 bg-ci-bone/[0.04] p-6 wide-xl:gap-6 wide-xl:p-8">
+      <h2 className="flex items-center gap-2 font-semibold wide-xl:text-2xl">
+        <History className="size-5 shrink-0 text-ci-scarlet wide-xl:size-7" aria-hidden />
+        เช็คอินล่าสุด
+      </h2>
+      <ul className="flex flex-col gap-3 wide-xl:gap-5">
+        {recent.map(({ item, at }) => (
+          <li key={item.userId} className="flex items-center gap-3 wide-xl:text-xl">
+            <Crest
+              institution={item.institution ?? undefined}
+              className="size-8 p-1 wide-xl:size-11"
+            />
+            <span className="min-w-0 flex-1 truncate">{personName(item)}</span>
+            <time className="font-display text-lg leading-none font-bold text-ci-bone/70 tabular-nums wide-xl:text-2xl">
+              {formatBangkok(at, "time")}
+            </time>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A check-in's result, with a manager's choice to let someone in without a ticket. */
 function Result({
   outcome,
   failure,
@@ -221,83 +267,56 @@ function Result({
   onForce: (userId: string) => void;
   onDismiss: () => void;
 }) {
-  const {
-    toneClass,
-    icon: Icon,
-    title,
-    person,
-    details,
-    ticketLabel,
-    forceable,
-    forceLabel,
-  } = describeResult(outcome, failure);
-  // A forced check-in is still being saved, so the result stays until it answers.
-  const dismiss = () => !forcing && onDismiss();
-
+  const { toneClass, icon, title, person, details, ticketLabel, forceable, forceLabel } =
+    describeResult(outcome, failure);
   return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-label={title}
-      tabIndex={-1}
-      className={cn(
-        "fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-4 p-6 text-center",
-        toneClass,
-      )}
-      onClick={dismiss}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" || e.key === "Enter") dismiss();
-      }}
-    >
-      <Icon className="size-24 wide:size-32 wide-xl:size-40" aria-hidden />
-      <p className="text-3xl font-semibold md:text-5xl wide-xl:text-7xl">{title}</p>
-      {person && (
-        <div className="flex flex-col items-center gap-2 wide-xl:gap-4">
-          {person.image && (
-            <img
-              src={person.image}
-              alt=""
-              className="size-24 rounded-full border-4 border-white/70 object-cover wide:size-32 wide-xl:size-44"
-            />
-          )}
-          <p className="text-2xl md:text-4xl wide-xl:text-6xl">
-            {personName(person)}
-            {person.nickname && ` (${person.nickname})`}
-          </p>
-          <p className="text-lg opacity-90 wide-xl:text-2xl">{details}</p>
-          {ticketLabel && (
-            <p className="rounded-full bg-black/15 px-4 py-1 text-xl font-medium wide-xl:text-3xl">
-              {ticketLabel}
-            </p>
-          )}
-        </div>
-      )}
-      {forceable && (
-        <div className="flex gap-2">
-          <LoadingButton
-            variant="secondary"
-            size="lg"
-            icon={UserPlus}
-            loading={forcing}
-            onClick={(e) => {
-              e.stopPropagation();
-              onForce(forceable.userId);
-            }}
-          >
-            {forceLabel}
-          </LoadingButton>
-          <Button
-            variant="outline"
-            size="lg"
-            className="bg-transparent text-inherit"
-            disabled={forcing}
-          >
-            <X data-icon="inline-start" aria-hidden />
-            ไม่เช็คอิน
-          </Button>
-        </div>
-      )}
-      <p className="text-sm opacity-80 wide-xl:text-lg">แตะเพื่อสแกนคนถัดไป</p>
-    </div>
+    <KioskResult
+      toneClass={toneClass}
+      icon={icon}
+      title={title}
+      person={
+        person && {
+          name: `${personName(person)}${person.nickname ? ` (${person.nickname})` : ""}`,
+          image: person.image,
+          institution: person.institution,
+          details,
+        }
+      }
+      stub={ticketLabel}
+      timed={!forceable}
+      // A forced check-in is still being saved, so the result stays until it answers.
+      onDismiss={() => !forcing && onDismiss()}
+      actions={
+        forceable && (
+          <div className="flex flex-col gap-4 md:flex-row">
+            <LoadingButton
+              icon={UserPlus}
+              loading={forcing}
+              className={cn(resultButton, "bg-ci-bone text-ci-ink hover:bg-white")}
+              onClick={(e) => {
+                e.stopPropagation();
+                onForce(forceable.userId);
+              }}
+            >
+              {forceLabel}
+            </LoadingButton>
+            <Button
+              variant="outline"
+              className={cn(
+                resultButton,
+                "border-2 border-current bg-transparent text-inherit hover:bg-black/15 hover:text-inherit",
+              )}
+              disabled={forcing}
+            >
+              <X data-icon="inline-start" aria-hidden />
+              ไม่เช็คอิน
+            </Button>
+          </div>
+        )
+      }
+    />
   );
 }
+
+const resultButton =
+  "h-14 px-8 text-lg has-data-[icon=inline-start]:pl-7 md:h-16 md:text-xl wide-xl:h-20 wide-xl:px-12 wide-xl:text-2xl wide-xl:has-data-[icon=inline-start]:pl-10";

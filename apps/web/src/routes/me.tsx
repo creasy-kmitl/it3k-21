@@ -1,13 +1,7 @@
 import { INSTITUTIONS } from "@it3k/db/profile";
 import { Button } from "@it3k/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@it3k/ui/components/card";
 import { Skeleton } from "@it3k/ui/components/skeleton";
+import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
@@ -20,6 +14,7 @@ import {
   Copy,
   Crown,
   IdCard,
+  type LucideIcon,
   Mail,
   Pencil,
   Phone,
@@ -35,7 +30,7 @@ import {
   UtensilsCrossed,
   WheatOff,
 } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { DiscordCard } from "@/components/discord-card";
@@ -43,8 +38,13 @@ import { DiscordInviteDialog, discordLinkedSearch } from "@/components/discord-i
 import { PageHeader } from "@/components/page-header";
 import { ParticipantShell } from "@/components/participant-shell";
 import { RoleBadge } from "@/components/role-badge";
+import { Crest } from "@/components/site/arena-match";
+import { IconFact } from "@/components/site/icon-fact";
+import { BlockTitle } from "@/components/site/scoreboard";
+import { ciButton } from "@/components/site/site-header";
+import { Perforation, TicketMasthead } from "@/components/site/ticket-parts";
 import { RegistrationRow, RegistrationRows } from "@/components/sport-registration-row";
-import { Barcode, UserBarcode } from "@/components/user-barcode";
+import { Barcode } from "@/components/user-barcode";
 import { useApis } from "@/lib/api-context";
 import { publicFileUrl } from "@/lib/files";
 import { requireParticipantSession } from "@/lib/participant-auth";
@@ -68,6 +68,34 @@ export const Route = createFileRoute("/me")({
   }),
   component: MePage,
 });
+
+const panelBox =
+  "flex flex-col gap-5 rounded-3xl border border-ci-bone/10 bg-ci-bone/[0.04] p-5 sm:p-6";
+
+/** A box on the page: its title beside a mark in a red tile, as on the home page. */
+function Panel({
+  icon,
+  title,
+  description,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className={panelBox}>
+      <header className="flex flex-col gap-2">
+        <BlockTitle as="h2" icon={icon}>
+          {title}
+        </BlockTitle>
+        {description && <p className="text-sm text-ci-bone/60">{description}</p>}
+      </header>
+      {children}
+    </section>
+  );
+}
 
 function MePage() {
   const { session } = Route.useRouteContext();
@@ -141,54 +169,52 @@ function MePage() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PageHeader icon={UserRound} title="โปรไฟล์ของฉัน" description="ข้อมูลการลงทะเบียน IT3Kings" />
-          <Button variant="outline" render={<Link to="/signup" />} nativeButton={false}>
+          <Link to="/signup" className={ciButton.quiet}>
             {values ? (
               <Pencil data-icon="inline-start" aria-hidden />
             ) : (
               <UserRoundPlus data-icon="inline-start" aria-hidden />
             )}
             {values ? "แก้ไขข้อมูล" : "ลงทะเบียนผู้เข้าร่วม"}
-          </Button>
+          </Link>
         </div>
         {!values ? (
           <>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 [&_svg]:size-5 [&_svg]:shrink-0">
-                  <UserRoundPlus className="text-primary" aria-hidden />
-                  ยังไม่ได้ลงทะเบียนผู้เข้าร่วม
-                </CardTitle>
-                <CardDescription>กรอกข้อมูลให้ครบเพื่อสร้างโปรไฟล์ของคุณ</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button render={<Link to="/signup" />} nativeButton={false}>
-                  กรอกข้อมูลต่อ
-                  <ArrowRight data-icon="inline-end" aria-hidden />
-                </Button>
-              </CardContent>
-            </Card>
+            <Panel
+              icon={UserRoundPlus}
+              title="ยังไม่ได้ลงทะเบียนผู้เข้าร่วม"
+              description="กรอกข้อมูลให้ครบเพื่อสร้างโปรไฟล์ของคุณ"
+            >
+              <Link to="/signup" className={cn(ciButton.primary, "self-start")}>
+                กรอกข้อมูลต่อ
+                <ArrowRight data-icon="inline-end" aria-hidden />
+              </Link>
+            </Panel>
             <DiscordCard />
           </>
         ) : (
-          <div className="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
+          <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
             <div className="flex flex-col gap-6">
-              <Card>
-                <CardHeader>
+              <section
+                aria-label="บัตรประจำตัว"
+                className="relative isolate flex flex-col overflow-hidden rounded-3xl border border-ci-scarlet/40 bg-gradient-to-b from-ci-red/45 via-ci-ink to-ci-ink shadow-[0_0_60px_-24px] shadow-ci-scarlet"
+              >
+                <div className="flex flex-col gap-5 p-5 sm:p-6">
+                  <TicketMasthead caption="PLAYER PASS" />
                   <img
                     src={publicFileUrl(values.photoFileId)}
                     alt={`รูปของ ${values.firstName}`}
-                    className="aspect-square w-full rounded-2xl object-cover"
+                    className="aspect-square w-full rounded-2xl border border-ci-bone/10 object-cover"
                   />
-                  <CardTitle className="flex items-center gap-2 [&_svg]:size-5 [&_svg]:shrink-0">
-                    <UserRound className="text-primary" aria-hidden />
-                    {values.prefix} {values.firstName} {values.lastName}
-                  </CardTitle>
-                  <CardDescription className="flex items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0">
-                    <Smile aria-hidden />
-                    {values.nickname}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <h2 className="font-display text-3xl leading-snug font-bold text-balance break-words">
+                      {values.prefix} {values.firstName} {values.lastName}
+                    </h2>
+                    <p className="flex items-center gap-2 text-ci-bone/60">
+                      <Smile className="size-4 shrink-0" aria-hidden />
+                      {values.nickname}
+                    </p>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {account.roles.map((role) => (
                       <RoleBadge key={role} kind={role} />
@@ -196,68 +222,60 @@ function MePage() {
                   </div>
                   {institution && (
                     <div className="flex items-center gap-3">
-                      <img
-                        src={institution.logo}
-                        alt=""
-                        className="size-10 shrink-0 object-contain"
-                      />
-                      <p className="text-sm">{institution.name}</p>
+                      <Crest institution={institution.id} />
+                      <p className="text-sm font-semibold">{institution.name}</p>
                     </div>
                   )}
-                  <div className="flex flex-col gap-2 border-t pt-4">
-                    <UserBarcode id={account.id} />
-                    <div className="flex items-center gap-2">
-                      <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                        {account.id}
-                      </code>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="คัดลอกรหัสผู้ใช้"
-                        onClick={() =>
-                          void navigator.clipboard
-                            .writeText(account.id)
-                            .then(() => toast.success("คัดลอกรหัสแล้ว"))
-                            .catch(() => toast.error("คัดลอกไม่สำเร็จ"))
-                        }
-                      >
-                        <Copy aria-hidden />
-                      </Button>
-                    </div>
+                </div>
+                <Perforation tear="across" />
+                <div className="flex items-center gap-3 p-5 sm:px-6">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-xs text-ci-bone/50">รหัสผู้ใช้</span>
+                    <code className="truncate text-sm">{account.id}</code>
                   </div>
-                </CardContent>
-              </Card>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="คัดลอกรหัสผู้ใช้"
+                    onClick={() =>
+                      void navigator.clipboard
+                        .writeText(account.id)
+                        .then(() => toast.success("คัดลอกรหัสแล้ว"))
+                        .catch(() => toast.error("คัดลอกไม่สำเร็จ"))
+                    }
+                  >
+                    <Copy aria-hidden />
+                  </Button>
+                </div>
+              </section>
               <SportCheckinCard />
               <DiscordCard />
             </div>
             <div className="flex flex-col gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 [&_svg]:size-5 [&_svg]:shrink-0">
-                    <ClipboardList className="text-primary" aria-hidden />
-                    ข้อมูลการลงทะเบียน
-                  </CardTitle>
-                  <CardDescription>
-                    ลงทะเบียนเมื่อ{" "}
-                    {me.data.submittedAt
-                      ? new Date(me.data.submittedAt).toLocaleDateString("th-TH")
-                      : "—"}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <dl className="grid gap-6 sm:grid-cols-2">
-                    {details.map(({ label, value, icon: Icon }) => (
-                      <div key={label} className="flex flex-col gap-1">
-                        <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <Icon className="size-4 shrink-0" aria-hidden />
-                          {label}
-                        </dt>
-                        <dd className="break-words whitespace-pre-wrap">{value || "ไม่ได้ระบุ"}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </CardContent>
-              </Card>
+              <Panel
+                icon={ClipboardList}
+                title="ข้อมูลการลงทะเบียน"
+                description={`ลงทะเบียนเมื่อ ${
+                  me.data.submittedAt
+                    ? new Date(me.data.submittedAt).toLocaleDateString("th-TH")
+                    : "—"
+                }`}
+              >
+                <dl className="grid gap-5 sm:grid-cols-2">
+                  {details.map(({ label, value, icon }) => (
+                    <IconFact key={label} icon={icon} label={label}>
+                      <span
+                        className={cn(
+                          "break-words whitespace-pre-wrap",
+                          !value && "font-normal text-ci-bone/40",
+                        )}
+                      >
+                        {value || "ไม่ได้ระบุ"}
+                      </span>
+                    </IconFact>
+                  ))}
+                </dl>
+              </Panel>
               <TicketsCard />
               <AthleteCard />
             </div>
@@ -280,68 +298,53 @@ export function SportCheckinCard() {
   });
   if (code.isPending)
     return (
-      <Card role="status" aria-label="กำลังโหลดรหัสเช็คอิน">
-        <CardContent className="flex flex-col items-center gap-3">
-          <Skeleton className="h-5 w-36 self-start" />
-          <Skeleton className="h-[72px] w-full" />
-          <Skeleton className="h-8 w-40" />
-        </CardContent>
-      </Card>
+      <div role="status" aria-label="กำลังโหลดรหัสเช็คอิน" className={cn(panelBox, "items-center")}>
+        <Skeleton className="h-9 w-44 self-start" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-12 w-48" />
+      </div>
     );
   if (code.isError)
     return (
-      <Card>
-        <CardContent>
-          <ErrorState
-            error={code.error}
-            onRetry={code.refetch}
-            title="โหลดรหัสเช็คอินไม่สำเร็จ"
-            size="sm"
-          />
-        </CardContent>
-      </Card>
+      <div className={panelBox}>
+        <ErrorState
+          error={code.error}
+          onRetry={code.refetch}
+          title="โหลดรหัสเช็คอินไม่สำเร็จ"
+          size="sm"
+        />
+      </div>
     );
   const value = code.data.code;
   if (!value) return null;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 [&_svg]:size-5 [&_svg]:shrink-0">
-          <ScanBarcode className="text-primary" aria-hidden />
-          รหัสเช็คอินกีฬา
-        </CardTitle>
-        <CardDescription>ใช้รายงานตัวก่อนแข่งที่ kiosk ของแมตช์</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col items-center gap-2">
+    <Panel icon={ScanBarcode} title="รหัสเช็คอินกีฬา" description="ใช้รายงานตัวก่อนแข่งที่ kiosk ของแมตช์">
+      <div className="flex flex-col items-center gap-3">
         <Barcode value={value} label={`บาร์โค้ดรหัสเช็คอินกีฬา ${value}`} height={72} width={3} />
-        <p className="font-mono text-3xl font-semibold tracking-[0.3em] tabular-nums">{value}</p>
-      </CardContent>
-    </Card>
+        {/* The padding evens out the space the tracking leaves after the last digit. */}
+        <p className="pl-[0.2em] font-display text-5xl leading-none font-black tracking-[0.2em] tabular-nums">
+          {value}
+        </p>
+      </div>
+    </Panel>
   );
 }
 
 /** The way to /me/tickets, where an event's QR ticket is shown at check-in. */
 function TicketsCard() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 [&_svg]:size-5 [&_svg]:shrink-0">
-          <Ticket className="text-primary" aria-hidden />
-          ตั๋วกิจกรรม
-        </CardTitle>
-        <CardDescription>รับตั๋วกิจกรรม แล้วแสดง QR ที่จุดเช็คอิน</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap gap-2">
-        <Button render={<Link to="/me/tickets" />} nativeButton={false}>
+    <Panel icon={Ticket} title="ตั๋วกิจกรรม" description="รับตั๋วกิจกรรม แล้วแสดง QR ที่จุดเช็คอิน">
+      <div className="flex flex-wrap gap-2">
+        <Link to="/me/tickets" className={ciButton.primary}>
           <Ticket data-icon="inline-start" aria-hidden />
           ตั๋วของฉัน
-        </Button>
-        <Button variant="outline" render={<Link to="/events" />} nativeButton={false}>
+        </Link>
+        <Link to="/events" className={ciButton.quiet}>
           <CalendarRange data-icon="inline-start" aria-hidden />
           ดูกิจกรรม
-        </Button>
-      </CardContent>
-    </Card>
+        </Link>
+      </div>
+    </Panel>
   );
 }
 
@@ -351,45 +354,40 @@ function AthleteCard() {
   const mine = useQuery({ queryKey: ["registrations", "me"], queryFn: () => registrations.me() });
   const items = mine.data?.registrations ?? [];
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 [&_svg]:size-5 [&_svg]:shrink-0">
-          <Trophy className="text-primary" aria-hidden />
-          การสมัครกีฬา
-        </CardTitle>
-        <CardDescription>
-          {mine.isPending
-            ? "กำลังโหลด"
-            : mine.isError
-              ? "โหลดการสมัครไม่สำเร็จ"
-              : items.length === 0
-                ? "ยังไม่ได้สมัครกีฬา สมัครได้หลายประเภท"
-                : `สมัครไว้ ${items.length} ประเภท`}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {items.length > 0 && (
-          <RegistrationRows>
-            {items.map((item) => (
-              <RegistrationRow key={item.id} registration={item} />
-            ))}
-          </RegistrationRows>
-        )}
-        {mine.isPending ? (
-          // Whether it says "สมัคร" or "จัดการ" depends on what has loaded.
-          <Skeleton role="status" aria-label="กำลังโหลด" className="h-9 w-40" />
-        ) : mine.isError ? (
-          <Button variant="outline" className="self-start" onClick={() => void mine.refetch()}>
-            <RotateCw data-icon="inline-start" aria-hidden />
-            ลองโหลดอีกครั้ง
-          </Button>
-        ) : (
-          <Button className="self-start" render={<Link to="/sports" />} nativeButton={false}>
-            <Trophy data-icon="inline-start" aria-hidden />
-            {items.length === 0 ? "สมัครเป็นนักกีฬา" : "จัดการการสมัคร"}
-          </Button>
-        )}
-      </CardContent>
-    </Card>
+    <Panel
+      icon={Trophy}
+      title="การสมัครกีฬา"
+      description={
+        mine.isPending
+          ? "กำลังโหลด"
+          : mine.isError
+            ? "โหลดการสมัครไม่สำเร็จ"
+            : items.length === 0
+              ? "ยังไม่ได้สมัครกีฬา สมัครได้หลายประเภท"
+              : `สมัครไว้ ${items.length} ประเภท`
+      }
+    >
+      {items.length > 0 && (
+        <RegistrationRows>
+          {items.map((item) => (
+            <RegistrationRow key={item.id} registration={item} />
+          ))}
+        </RegistrationRows>
+      )}
+      {mine.isPending ? (
+        // Whether it says "สมัคร" or "จัดการ" depends on what has loaded.
+        <Skeleton role="status" aria-label="กำลังโหลด" className="h-9 w-40" />
+      ) : mine.isError ? (
+        <Button variant="outline" className="self-start" onClick={() => void mine.refetch()}>
+          <RotateCw data-icon="inline-start" aria-hidden />
+          ลองโหลดอีกครั้ง
+        </Button>
+      ) : (
+        <Link to="/sports" className={cn(ciButton.primary, "self-start")}>
+          <Trophy data-icon="inline-start" aria-hidden />
+          {items.length === 0 ? "สมัครเป็นนักกีฬา" : "จัดการการสมัคร"}
+        </Link>
+      )}
+    </Panel>
   );
 }
