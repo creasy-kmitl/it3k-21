@@ -1,8 +1,10 @@
 // Registration staff's view of athlete registrations: list, review, edit and
-// export, each limited to the institutions policies/sports.ts lets them see.
+// export, each limited to the institutions policies/sports.ts lets them see,
+// plus every institution's athletes by name and photo.
 import type { Database } from "@it3k/db";
 import { INSTITUTION_IDS } from "@it3k/db/profile";
 import { user } from "@it3k/db/schema/auth";
+import { userProfile } from "@it3k/db/schema/profile";
 import {
   ATHLETE_SORTS,
   type AthleteSort,
@@ -35,13 +37,7 @@ import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport as allow } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { type MailDeps, queueEmails, recipientOf } from "../../email/mailer";
-import {
-  type SportScope,
-  canSport,
-  inScope,
-  sportAccess,
-  sportAccessIsAsRead,
-} from "../../policies/sports";
+import { canSport, inScope, sportAccess, sportAccessIsAsRead } from "../../policies/sports";
 import { PAGE_SIZE, containsAny } from "../leadership";
 import {
   type RegistrationRow,
@@ -71,6 +67,12 @@ const listQuery = filters.extend({
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 
+const namesQuery = z.strictObject({
+  q: z.string().trim().max(64).optional(),
+  institution: z.enum(INSTITUTION_IDS).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+});
+
 const statusInput = reviewInput.and(z.strictObject({ version: z.number().int().positive() }));
 const editInput = registrationFields.extend({
   studentId: studentIdInput,
@@ -78,9 +80,12 @@ const editInput = registrationFields.extend({
   version: z.number().int().positive(),
 });
 
-function where(scope: SportScope, query: z.infer<typeof filters>): SQL | undefined {
+/** The name in the submitted profile, or the account's until there is one. */
+const shownName = sql<string>`case when coalesce(json_extract(${userProfile.values}, '$.firstName'), '') = '' then ${user.name} else coalesce(json_extract(${userProfile.values}, '$.prefix'), '') || json_extract(${userProfile.values}, '$.firstName') || ' ' || coalesce(json_extract(${userProfile.values}, '$.lastName'), '') end`;
+
+function where(actor: CurrentUser, query: z.infer<typeof filters>): SQL | undefined {
   return and(
-    inScope(scope, sportRegistration.institution),
+    inScope(sportAccess(actor).scope, sportRegistration.institution),
     query.q ? containsAny([user.name, athlete.studentId], query.q) : undefined,
     query.sportId ? eq(sportDivision.sportId, query.sportId) : undefined,
     query.divisionId ? eq(sportRegistration.divisionId, query.divisionId) : undefined,
@@ -138,21 +143,21 @@ function orderFor(sort: AthleteSort): SQL[] {
   }
 }
 
-function ordered(db: Database, scope: SportScope, query: z.infer<typeof filters>) {
+function ordered(db: Database, actor: CurrentUser, query: z.infer<typeof filters>) {
   return selectRegistrations(db)
-    .where(where(scope, query))
+    .where(where(actor, query))
     .orderBy(...orderFor(query.sort));
 }
 
 /** How many registrations the filters match in each status, ignoring the status filter. */
-async function statusCounts(db: Database, scope: SportScope, query: z.infer<typeof filters>) {
+async function statusCounts(db: Database, actor: CurrentUser, query: z.infer<typeof filters>) {
   const rows = await db
     .select({ status: sportRegistration.status, n: count() })
     .from(sportRegistration)
     .innerJoin(sportDivision, eq(sportDivision.id, sportRegistration.divisionId))
     .innerJoin(user, eq(user.id, sportRegistration.userId))
     .leftJoin(athlete, eq(athlete.userId, sportRegistration.userId))
-    .where(where(scope, { ...query, status: undefined }))
+    .where(where(actor, { ...query, status: undefined }))
     .groupBy(sportRegistration.status);
   const counts: Record<RegistrationStatus, number> = { review: 0, approved: 0, rejected: 0 };
   for (const row of rows) counts[row.status] = row.n;
@@ -184,12 +189,11 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
     .get("/", allow("athletes.read"), validate("query", listQuery), async (c) => {
       const { page, ...query } = c.req.valid("query");
       const actor = c.var.user;
-      const { scope: exportScope, readScope } = sportAccess(actor);
       const [rows, counts] = await Promise.all([
-        ordered(c.var.db, readScope, query)
+        ordered(c.var.db, actor, query)
           .limit(PAGE_SIZE + 1)
           .offset((page - 1) * PAGE_SIZE),
-        statusCounts(c.var.db, readScope, query),
+        statusCounts(c.var.db, actor, query),
       ]);
       const total = query.status
         ? counts[query.status]
@@ -202,8 +206,7 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
           counts,
           total,
           pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-          scope: readScope,
-          exportScope,
+          scope: sportAccess(actor).scope,
           canReview: canSport(actor, "athletes.review"),
           canEdit: canSport(actor, "athletes.edit"),
           canExport: canSport(actor, "athletes.export"),
@@ -212,9 +215,38 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
       );
     })
 
+    // One row per athlete, for staff who may not read the registrations. Search
+    // matches only what the row shows, so it cannot confirm anything else.
+    .get("/names", allow("athletes.names"), validate("query", namesQuery), async (c) => {
+      const { q, institution, page } = c.req.valid("query");
+      const rows = await c.var.db
+        .select({
+          name: shownName,
+          image: user.image,
+          institution: sportRegistration.institution,
+        })
+        .from(sportRegistration)
+        .innerJoin(user, eq(user.id, sportRegistration.userId))
+        .leftJoin(userProfile, eq(userProfile.userId, sportRegistration.userId))
+        .where(
+          and(
+            q ? containsAny([shownName], q) : undefined,
+            institution ? eq(sportRegistration.institution, institution) : undefined,
+          ),
+        )
+        .groupBy(user.id, sportRegistration.institution)
+        .orderBy(asc(sportRegistration.institution), asc(shownName), asc(user.id))
+        .limit(PAGE_SIZE + 1)
+        .offset((page - 1) * PAGE_SIZE);
+      return c.json(
+        { items: rows.slice(0, PAGE_SIZE), page, hasMore: rows.length > PAGE_SIZE },
+        200,
+      );
+    })
+
     // Everything the filters match, for a CSV the web app builds.
     .get("/export", allow("athletes.export"), validate("query", filters), async (c) => {
-      const rows = await ordered(c.var.db, sportAccess(c.var.user).scope, c.req.valid("query"));
+      const rows = await ordered(c.var.db, c.var.user, c.req.valid("query"));
       return c.json({ items: rows.map(toItem) }, 200);
     })
 

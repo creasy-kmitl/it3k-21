@@ -168,6 +168,7 @@ export function fakeRegistrationsApi(overrides: Partial<RegistrationsApi> = {}):
 export function fakeAthletesApi(overrides: Partial<AthletesApi> = {}): AthletesApi {
   return {
     list: unexpected("athletes.list"),
+    names: unexpected("athletes.names"),
     exportAll: unexpected("athletes.exportAll"),
     review: unexpected("athletes.review"),
     edit: unexpected("athletes.edit"),

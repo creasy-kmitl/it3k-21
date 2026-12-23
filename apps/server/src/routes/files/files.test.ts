@@ -1167,8 +1167,6 @@ describe("private files", () => {
     await t.seedUser("reg-kmitl", { department: "ทะเบียน", institution: "kmitl" });
     await t.seedUser("reg-kmutnb", { department: "ทะเบียน", institution: "kmutnb-bangkok" });
     await t.seedUser("reg-none", { department: "ทะเบียน" });
-    await t.seedUser("sports-kmutt", { department: "กีฬา", institution: "kmutt" });
-    await t.seedUser("sports-kmutnb", { department: "กีฬา", institution: "kmutnb-bangkok" });
     for (const reader of [
       "athlete",
       "tech-staff",
@@ -1176,15 +1174,12 @@ describe("private files", () => {
       "admin",
       "reg-kmutt",
       "reg-kmitl",
-      "reg-kmutnb",
-      "reg-none",
-      "sports-kmutt",
     ])
       expect({ reader, status: (await content(id, reader)).status }).toEqual({
         reader,
         status: 200,
       });
-    for (const reader of ["sports-kmutnb", "art", "other", "guest"])
+    for (const reader of ["reg-kmutnb", "reg-none", "art", "other", "guest"])
       expect({ reader, status: (await content(id, reader)).status }).toEqual({
         reader,
         status: 404,
