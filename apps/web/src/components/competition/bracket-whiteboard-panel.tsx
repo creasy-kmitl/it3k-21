@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
   GripVertical,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -157,7 +158,9 @@ function DivisionWhiteboard({
       toast.success(vars.message);
       setAnnouncement(vars.message);
       setSelected(null);
-      void queryClient.invalidateQueries({ queryKey: ["competition-matches"] });
+      // Still saving until the bracket shows it: another move before then would
+      // send match versions that are already out of date.
+      return queryClient.invalidateQueries({ queryKey: ["competition-matches"] });
     },
     onError: (error) => {
       toastError(error, "บันทึกตำแหน่งทีมไม่สำเร็จ");
@@ -167,10 +170,7 @@ function DivisionWhiteboard({
 
   if (!hasEditableSlots) {
     return (
-      <section
-        aria-labelledby={`bracket-${bracket.divisionId}`}
-        className="flex flex-col gap-3"
-      >
+      <section aria-labelledby={`bracket-${bracket.divisionId}`} className="flex flex-col gap-3">
         <h2
           id={`bracket-${bracket.divisionId}`}
           className="flex items-center gap-2 text-sm font-semibold"
@@ -201,7 +201,10 @@ function DivisionWhiteboard({
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
-      event.dataTransfer.setData("text/plain", payload.kind === "tray" ? payload.teamId : payload.from.name);
+      event.dataTransfer.setData(
+        "text/plain",
+        payload.kind === "tray" ? payload.teamId : payload.from.name,
+      );
     }
   };
 
@@ -342,8 +345,7 @@ function DivisionWhiteboard({
     save.mutate({ changes, message: "ล้างช่องทั้งหมดแล้ว" });
   };
 
-  const canDropOnTray =
-    dragging?.kind === "slot" && dragging.from.teamId !== null;
+  const canDropOnTray = dragging?.kind === "slot" && dragging.from.teamId !== null;
   const selectedLabel =
     selected?.kind === "tray"
       ? (teamNames.get(selected.teamId) ?? "ทีม")
@@ -351,11 +353,20 @@ function DivisionWhiteboard({
         ? selected.from.name
         : null;
 
+  const savingChanges = save.isPending ? save.variables.changes : [];
+  const savingTeamIds = new Set(savingChanges.map((change) => change.teamId));
+
   const whiteboard: BracketWhiteboardProps = {
     dragging,
     selected,
     hoveredSlotKey,
     busy: save.isPending,
+    saving: new Map(
+      savingChanges.map((change) => [
+        slotKey(change.matchId, change.slot),
+        teams.find((team) => team.id === change.teamId) ?? null,
+      ]),
+    ),
     onSlotDragStart: (slot, event) => startHtmlDrag({ kind: "slot", from: slot }, event),
     onSlotDragOver: (slot, event) => {
       const payload = draggingRef.current;
@@ -388,10 +399,7 @@ function DivisionWhiteboard({
   const unplacedCount = Math.max(0, teams.length - placedTeamIds.size);
 
   return (
-    <section
-      aria-labelledby={`bracket-${bracket.divisionId}`}
-      className="flex flex-col gap-3"
-    >
+    <section aria-labelledby={`bracket-${bracket.divisionId}`} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id={`bracket-${bracket.divisionId}`}
@@ -401,9 +409,21 @@ function DivisionWhiteboard({
           {bracket.sportName} · {bracket.divisionName}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
-            {setup.isPending ? "กำลังโหลดทีม..." : `วางแล้ว ${placedTeamIds.size}/${teams.length} ทีม`}
-          </span>
+          {save.isPending ? (
+            <span
+              role="status"
+              className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+            >
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              กำลังบันทึก...
+            </span>
+          ) : (
+            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+              {setup.isPending
+                ? "กำลังโหลดทีม..."
+                : `วางแล้ว ${placedTeamIds.size}/${teams.length} ทีม`}
+            </span>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -536,7 +556,12 @@ function DivisionWhiteboard({
             ) : setup.isError ? (
               <div className="flex flex-col gap-2 text-xs text-muted-foreground">
                 <span>โหลดรายชื่อทีมไม่สำเร็จ</span>
-                <Button type="button" variant="outline" size="sm" onClick={() => void setup.refetch()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void setup.refetch()}
+                >
                   <RotateCcw data-icon="inline-start" aria-hidden />
                   ลองใหม่
                 </Button>
@@ -548,13 +573,16 @@ function DivisionWhiteboard({
                 {teams.map((team) => {
                   const locked = lockedTeamIds.has(team.id);
                   const placed = placedTeamIds.has(team.id);
+                  const saving = savingTeamIds.has(team.id);
                   const isSelected = selected?.kind === "tray" && selected.teamId === team.id;
                   const isDraggingThis = dragging?.kind === "tray" && dragging.teamId === team.id;
                   return (
                     <li
                       key={team.id}
                       draggable={!save.isPending}
-                      onDragStart={(event) => startHtmlDrag({ kind: "tray", teamId: team.id }, event)}
+                      onDragStart={(event) =>
+                        startHtmlDrag({ kind: "tray", teamId: team.id }, event)
+                      }
                       onDragEnd={clearDrag}
                       className={cn(
                         "flex items-center gap-1.5 rounded-xl border bg-background px-2 py-1.5 text-xs transition-colors",
@@ -562,6 +590,7 @@ function DivisionWhiteboard({
                           ? "border-primary bg-primary/10 ring-2 ring-primary/30"
                           : "border-border hover:border-primary/40",
                         isDraggingThis && "opacity-50",
+                        save.isPending && !saving && "opacity-60",
                       )}
                     >
                       <span
@@ -589,13 +618,16 @@ function DivisionWhiteboard({
                         <span className="min-w-0 flex-1 truncate font-medium">{team.name}</span>
                         <span
                           className={cn(
-                            "shrink-0 rounded-full px-1.5 py-0.5 text-[10px]",
-                            placed
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                              : "bg-muted text-muted-foreground",
+                            "flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px]",
+                            saving
+                              ? "bg-primary/10 text-primary"
+                              : placed
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                : "bg-muted text-muted-foreground",
                           )}
                         >
-                          {locked ? "แข่งแล้ว" : placed ? "วางแล้ว" : "ยังไม่วาง"}
+                          {saving && <Loader2 className="size-3 animate-spin" aria-hidden />}
+                          {saving ? "กำลังวาง" : locked ? "แข่งแล้ว" : placed ? "วางแล้ว" : "ยังไม่วาง"}
                         </span>
                       </button>
                     </li>
@@ -681,7 +713,9 @@ function CreateTeamDialog({
       api.create({ divisionId, institution: input.institution, seq: null, name: input.name }),
     onSuccess: (result) => {
       toast.success(`สร้างทีม ${result.team.label} แล้ว`);
-      void queryClient.invalidateQueries({ queryKey: ["competition-matches", "setup", divisionId] });
+      void queryClient.invalidateQueries({
+        queryKey: ["competition-matches", "setup", divisionId],
+      });
       void queryClient.invalidateQueries({ queryKey: ["competition-teams"] });
       onCreated(result.team.label);
     },

@@ -61,6 +61,30 @@ describe("brackets page", () => {
     expect(links).toEqual(expect.arrayContaining(["/matches/m-sf", "/matches/m-final"]));
   });
 
+  test("names the champion once the final is over, and nobody before", async () => {
+    const final = (status: "live" | "finished") =>
+      publicMatch({
+        id: "m-final",
+        stageName: "ชิงชนะเลิศ",
+        status,
+        sides: publicMatch().sides.map((side, i) => ({
+          ...side,
+          sourceGroupId: `g-${i}`,
+          sourceRank: 1,
+          outcome: status === "live" ? null : i === 0 ? ("win" as const) : ("loss" as const),
+        })),
+      });
+
+    await setup({ filters, matches: async () => ({ items: [final("live")] }) });
+    expect(await screen.findByText("LIVE")).toBeTruthy();
+    expect(screen.queryByText("แชมป์")).toBeNull();
+    cleanup();
+
+    await setup({ filters, matches: async () => ({ items: [final("finished")] }) });
+    const champion = await screen.findByText("แชมป์");
+    expect(champion.closest("p")?.textContent).toContain(publicMatch().sides[0]?.name as string);
+  });
+
   test("shows an empty state when no knockout brackets exist yet", async () => {
     await setup({
       filters,

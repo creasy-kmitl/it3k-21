@@ -1,14 +1,24 @@
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
+import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, CalendarRange, CircleCheck, Ticket as TicketIcon, TicketX } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarRange,
+  CircleCheck,
+  ScanLine,
+  Ticket as TicketIcon,
+  TicketX,
+} from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { EventDateChip, EventWhen, EventWhere } from "@/components/event-when-where";
+import { EventWhere } from "@/components/event-when-where";
 import { ParticipantShell } from "@/components/participant-shell";
-import { SportThumbnail } from "@/components/sport-art";
+import { EventTicket } from "@/components/site/event-ticket";
+import { TicketMasthead, TicketTimes } from "@/components/site/ticket-parts";
+import { ciButton } from "@/components/site/site-header";
 import { TicketQr } from "@/components/ticket-qr";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
@@ -61,7 +71,7 @@ export function TicketView({ eventRef }: { eventRef: string }) {
       {held.isPending ? (
         <div role="status">
           <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-[36rem] w-full rounded-3xl md:h-80" />
+          <Skeleton className="h-[36rem] w-full rounded-3xl bg-ci-bone/5 md:h-80" />
         </div>
       ) : held.isError ? (
         held.error instanceof ApiError && held.error.status === 404 ? (
@@ -72,13 +82,18 @@ export function TicketView({ eventRef }: { eventRef: string }) {
             action={
               <>
                 <Button
+                  className={ciButton.primary}
                   render={<Link to="/events/$eventId" params={{ eventId: eventRef }} />}
                   nativeButton={false}
                 >
                   <CalendarRange data-icon="inline-start" aria-hidden />
                   ไปหน้ากิจกรรม
                 </Button>
-                <Button variant="outline" render={<Link to="/me/tickets" />} nativeButton={false}>
+                <Button
+                  className={ciButton.quiet}
+                  render={<Link to="/me/tickets" />}
+                  nativeButton={false}
+                >
                   <TicketIcon data-icon="inline-start" aria-hidden />
                   ตั๋วของฉัน
                 </Button>
@@ -108,11 +123,7 @@ export function TicketView({ eventRef }: { eventRef: string }) {
   );
 }
 
-/**
- * A paper ticket. Wide screens lay it on its side: the event's picture, the
- * details, a torn line, then the QR stub. Phones stack the same parts, so
- * the QR stays large enough for the kiosk camera.
- */
+/** A ticket to show at the door: the event's ticket with its QR on the stub, large enough for the kiosk camera. */
 function TicketStub({
   ticket,
   number,
@@ -123,69 +134,63 @@ function TicketStub({
 }) {
   const checkedInAt = ticket.checkedInAt;
   return (
-    <article className="flex flex-col overflow-hidden rounded-3xl border bg-card shadow-sm md:flex-row">
-      <div className="relative md:w-52 md:shrink-0">
-        <SportThumbnail
-          src={ticket.event.thumbnailUrl}
-          icon={ticket.event.sports[0]?.icon ?? "general"}
-          seed={ticket.event.id}
-          label={ticket.event.name}
-          className="aspect-[5/2] md:absolute md:inset-0 md:aspect-auto md:h-full"
-        />
-        <EventDateChip startAt={ticket.event.startAt} className="absolute top-3 left-3" />
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-5 md:justify-center md:p-6">
-        <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold tracking-widest text-primary uppercase">
+    <EventTicket
+      event={ticket.event}
+      tone={checkedInAt ? "held" : "open"}
+      picture="above"
+      className="shadow-[0_0_60px_-24px] shadow-ci-scarlet"
+      stub={
+        <div className="flex flex-col items-center gap-4">
+          <TicketQr
+            code={ticket.code}
+            label={`QR ตั๋ว ${ticket.event.name}${ticket.ticketType ? ` ${ticket.ticketType.name}` : ""}${
+              number ? ` ใบที่ ${number.index}` : ""
+            }`}
+            className="max-w-72 rounded-2xl md:max-w-60"
+          />
+          {checkedInAt && (
+            <p className="flex items-center gap-2 font-bold">
+              <CircleCheck className="size-5 text-success" aria-hidden />
+              <span>เช็คอินแล้ว {formatBangkok(Date.parse(checkedInAt), "time")}</span>
+            </p>
+          )}
+          <p className="flex items-start gap-2 text-xs text-ci-bone/60">
+            {!checkedInAt && <ScanLine className="size-4 shrink-0 text-ci-scarlet" aria-hidden />}
+            <span>
+              {checkedInAt
+                ? "ตั๋วนี้ใช้เช็คอินแล้ว"
+                : "แสดง QR นี้ที่จุดเช็คอินหน้างาน เพิ่มความสว่างหน้าจอให้สแกนง่ายขึ้น"}
+            </span>
+          </p>
+          <Button
+            className={cn(ciButton.quiet, "w-full")}
+            render={<Link to="/events/$eventId" params={{ eventId: ticketRef(ticket.event) }} />}
+            nativeButton={false}
+          >
+            <CalendarRange data-icon="inline-start" aria-hidden />
+            ดูรายละเอียดกิจกรรม
+          </Button>
+        </div>
+      }
+    >
+      <TicketMasthead caption="THE 21ST" />
+      <div className="flex flex-col gap-1.5">
+        <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-primary">
           <span>ตั๋วเข้างาน{ticket.ticketType ? ` · ${ticket.ticketType.name}` : ""}</span>
           {number && (
-            <span className="font-medium tracking-normal text-muted-foreground normal-case">
+            <span className="text-xs font-medium text-ci-bone/50">
               ใบที่ {number.index}/{number.total}
             </span>
           )}
         </p>
-        <h1 className="text-xl font-bold text-balance md:text-2xl">{ticket.event.name}</h1>
-        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-          <EventWhen startAt={ticket.event.startAt} endAt={ticket.event.endAt} />
-          <EventWhere venue={ticket.venue} />
-        </div>
-        {checkedInAt ? (
-          <p className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-            <CircleCheck className="size-4" aria-hidden />
-            เช็คอินแล้ว {formatBangkok(Date.parse(checkedInAt), "time")}
-          </p>
-        ) : null}
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start"
-          render={<Link to="/events/$eventId" params={{ eventId: ticketRef(ticket.event) }} />}
-          nativeButton={false}
-        >
-          <CalendarRange data-icon="inline-start" aria-hidden />
-          ดูรายละเอียดกิจกรรม
-        </Button>
+        <h1 className="font-display text-3xl leading-tight font-bold text-balance lg:text-4xl">
+          {ticket.event.name}
+        </h1>
       </div>
-
-      {/* The tear line, with a notch cut out at each end: across on phones, upright on wide screens. */}
-      <div aria-hidden className="relative h-6 shrink-0 md:h-auto md:w-6">
-        <div className="absolute inset-x-6 top-1/2 border-t-2 border-dashed md:inset-x-auto md:top-6 md:bottom-6 md:left-1/2 md:border-t-0 md:border-l-2" />
-        <div className="absolute top-0 -left-3 size-6 rounded-full border bg-background md:-top-3 md:left-0" />
-        <div className="absolute top-0 -right-3 size-6 rounded-full border bg-background md:top-auto md:right-auto md:-bottom-3 md:left-0" />
+      <TicketTimes startAt={ticket.event.startAt} endAt={ticket.event.endAt} />
+      <div className="text-sm text-ci-bone/70">
+        <EventWhere venue={ticket.venue} />
       </div>
-
-      <div className="flex flex-col items-center justify-center gap-3 p-6 pt-3 md:w-64 md:shrink-0 md:p-6">
-        <TicketQr
-          code={ticket.code}
-          label={`QR ตั๋ว ${ticket.event.name}${ticket.ticketType ? ` ${ticket.ticketType.name}` : ""}${
-            number ? ` ใบที่ ${number.index}` : ""
-          }`}
-          className="max-w-72 md:max-w-52"
-        />
-        <p className="text-center text-xs text-muted-foreground">
-          {checkedInAt ? "ตั๋วนี้ใช้เช็คอินแล้ว" : "แสดง QR นี้ที่จุดเช็คอินหน้างาน เพิ่มความสว่างหน้าจอให้สแกนง่ายขึ้น"}
-        </p>
-      </div>
-    </article>
+    </EventTicket>
   );
 }

@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@it3k/ui/components/table";
+import { cn } from "@it3k/ui/lib/utils";
 
 import { SportMark } from "@/components/sport-art";
 import { Crest } from "@/components/site/arena-match";
@@ -21,6 +22,9 @@ const showsSets = (division: StandingsDivision) =>
 const showsPointDiff = (division: StandingsDivision) => division.tiebreaks.includes("pointDiff");
 const showsTftStats = (division: StandingsDivision) =>
   division.tiebreaks.includes("firstPlaces") || division.tiebreaks.includes("topFour");
+
+/** The points, kept in view like a ticket's stub while a phone scrolls the other columns. */
+const pointsColumn = "sticky right-0 w-16 text-center shadow-[inset_1px_0_0] shadow-ci-bone/15";
 
 function GroupTable({
   group,
@@ -36,9 +40,9 @@ function GroupTable({
   const columnCount = tft ? 11 : 9;
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="font-semibold text-ci-bone/80">
+      <h4 className="font-semibold text-ci-bone/80">
         {group.stageName} · {group.name}
-      </h3>
+      </h4>
       <div className="overflow-x-auto rounded-2xl border border-ci-bone/10 bg-ci-bone/[0.03]">
         <Table>
           <TableHeader>
@@ -83,7 +87,7 @@ function GroupTable({
               <TableHead className="text-center" title="ผลต่าง">
                 +/-
               </TableHead>
-              <TableHead className="text-center font-semibold">แต้ม</TableHead>
+              <TableHead className={cn(pointsColumn, "bg-[#161616] font-semibold")}>แต้ม</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -96,9 +100,19 @@ function GroupTable({
             ) : (
               group.rows.map((row) => {
                 const diff = pointDiff ? row.pointDiff : row.scoreDiff;
+                // Before any result everyone shares first place, and nobody leads.
+                const first = row.rank === 1 && row.points > 0;
                 return (
-                  <TableRow key={row.teamId}>
-                    <TableCell className="text-center font-display text-lg font-bold tabular-nums text-ci-bone/60">
+                  <TableRow
+                    key={row.teamId}
+                    className={cn(first && "bg-ci-red/20 hover:bg-ci-red/25")}
+                  >
+                    <TableCell
+                      className={cn(
+                        "text-center font-engraved text-xl text-ci-bone/60",
+                        first && "text-ci-scarlet",
+                      )}
+                    >
                       {row.rank}
                     </TableCell>
                     <TableCell>
@@ -132,7 +146,13 @@ function GroupTable({
                     <TableCell className="text-center tabular-nums">
                       {diff > 0 ? `+${diff}` : diff}
                     </TableCell>
-                    <TableCell className="text-center font-display text-lg font-black tabular-nums text-ci-scarlet">
+                    <TableCell
+                      className={cn(
+                        pointsColumn,
+                        "font-display text-2xl leading-none font-black tabular-nums",
+                        first ? "bg-ci-red" : "bg-[#161616]",
+                      )}
+                    >
                       {row.points}
                     </TableCell>
                   </TableRow>
@@ -161,12 +181,15 @@ export function DivisionStandings({ division }: { division: StandingsDivision })
         <SportMark
           icon={division.sport.icon as SportIcon}
           seed={division.sport.id}
-          className="size-10 rounded-xl"
+          className="size-12 rounded-2xl"
         />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id={`division-${division.id}`} className="text-xl font-bold">
+          <h3
+            id={`division-${division.id}`}
+            className="scroll-mt-24 font-display text-2xl leading-tight font-bold"
+          >
             {division.name}
-          </h2>
+          </h3>
           <p className="text-sm text-ci-bone/50">
             ชนะ {win} · เสมอ {draw} · แพ้ {loss} แต้ม
             {tiebreaks.length > 0 && ` · แต้มเท่ากันดู${tiebreaks.join(" > ")}`}

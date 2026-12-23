@@ -58,7 +58,7 @@ export function DivisionPicker({
                         icon={sport.icon}
                         seed={sport.id}
                         label={sport.name}
-                        className="aspect-square size-8 w-8 rounded-lg"
+                        className="w-14 rounded-md"
                       />
                     </span>
                     <span className="truncate">{sport.name}</span>

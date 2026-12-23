@@ -1,36 +1,35 @@
-import { EVENT_TYPE_LABELS } from "@it3k/db/event-rules";
 import { docFromText, hasContent } from "@it3k/db/rich-text";
 import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
-import { Separator } from "@it3k/ui/components/separator";
 import { Skeleton } from "@it3k/ui/components/skeleton";
+import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   ArrowLeft,
-  CalendarDays,
   CalendarX,
   CircleCheck,
   ExternalLink,
   Lock,
   LogIn,
-  type LucideIcon,
   MapPin,
-  Tag,
+  ScrollText,
   Ticket as TicketIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { Seats, SignInToClaim, useClaimTicket } from "@/components/event-claim";
-import { EventDateChip } from "@/components/event-when-where";
 import { LoadingButton } from "@/components/loading-button";
 import { RichTextView } from "@/components/rich-text-view";
+import { EventPoster, EventTags, STUB_TONES, type StubTone } from "@/components/site/event-ticket";
+import { IconFact } from "@/components/site/icon-fact";
+import { Perforation, TicketMasthead, TicketTimes } from "@/components/site/ticket-parts";
+import { BlockTitle } from "@/components/site/scoreboard";
+import { ciButton } from "@/components/site/site-header";
 import { SiteShell } from "@/components/site/site-shell";
-import { SportThumbnail } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
-import { formatBangkok, formatRange } from "@/lib/bangkok-time";
+import { formatBangkok } from "@/lib/bangkok-time";
 import { ApiError } from "@/lib/leadership";
 import { readViewer } from "@/lib/participant-auth";
 import {
@@ -69,7 +68,7 @@ const missedSignedOut = (error: ApiError) =>
   "signedIn" in error.body &&
   error.body.signedIn === false;
 
-/** One event: details on the left, a sticky card with the ticket action on the right. */
+/** One event: its picture, name and details beside a ticket to claim. */
 export function EventView({ eventId }: { eventId: string }) {
   const { tickets } = useApis();
   const detail = useQuery({
@@ -79,13 +78,16 @@ export function EventView({ eventId }: { eventId: string }) {
 
   if (detail.isPending) {
     return (
-      <div role="status" className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div
+        role="status"
+        className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12"
+      >
         <span className="sr-only">กำลังโหลด</span>
         <div className="flex flex-col gap-4">
-          <Skeleton className="h-10 w-2/3" />
-          <Skeleton className="aspect-video w-full rounded-3xl" />
+          <Skeleton className="aspect-video w-full rounded-3xl bg-ci-bone/5" />
+          <Skeleton className="h-12 w-2/3 bg-ci-bone/5" />
         </div>
-        <Skeleton className="h-96 rounded-3xl" />
+        <Skeleton className="h-96 rounded-3xl bg-ci-bone/5" />
       </div>
     );
   }
@@ -102,6 +104,7 @@ export function EventView({ eventId }: { eventId: string }) {
             description="กิจกรรมนี้อาจเปิดให้เฉพาะบางบัญชี ลองเข้าสู่ระบบก่อน หรืออาจถูกลบไปแล้ว"
             action={
               <Button
+                className={ciButton.primary}
                 render={
                   <Link to="/login" search={{ to: eventPath({ id: eventId, slug: null }) }} />
                 }
@@ -128,45 +131,30 @@ export function EventView({ eventId }: { eventId: string }) {
   const item = detail.data;
   // Events saved before rich content keep their plain description.
   const content = item.content ?? (item.description ? docFromText(item.description) : null);
+  const details = content && hasContent(content) ? content : null;
   return (
-    // Phones stack header, card, then details; wide screens put the card in
-    // its own column beside both, sticky while the details scroll.
-    <article className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-12">
-      <header className="flex flex-col gap-4 lg:col-start-1 lg:row-start-1">
-        <BackToEvents />
-        <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">{item.name}</h1>
-        <span className="flex flex-wrap gap-1.5">
-          <Badge variant="secondary">{EVENT_TYPE_LABELS[item.type]}</Badge>
-          {item.sports.map((sport) => (
-            <Badge key={sport.id} variant="outline">
-              {sport.name}
-            </Badge>
-          ))}
-        </span>
-      </header>
-
-      <aside className="self-start lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <EventCard item={item} />
-      </aside>
-
-      <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-2">
-        <Separator className="hidden lg:block" />
-        {/* The card already shows the picture on phones. */}
-        <SportThumbnail
-          src={item.thumbnailUrl}
-          icon={item.sports[0]?.icon ?? "general"}
-          seed={item.id}
-          label={item.name}
-          className="hidden rounded-3xl border lg:block"
-        />
-        {content && hasContent(content) ? (
-          <section aria-labelledby="about-event" className="flex flex-col gap-2">
-            <h2 id="about-event" className="text-lg font-semibold">
+    <article className="flex w-full flex-col gap-6">
+      <BackToEvents />
+      {/* Phones read the ticket before the details; wide screens keep it beside them, in view. */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:gap-x-12">
+        <header className="flex min-w-0 flex-col gap-4">
+          <EventPoster event={item} className="rounded-3xl border border-ci-bone/10" />
+          <EventTags type={item.type} sports={item.sports} />
+          <h1 className="font-display text-4xl leading-tight font-bold text-balance sm:text-5xl">
+            {item.name}
+          </h1>
+        </header>
+        <aside className="self-start lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <EventCard item={item} />
+        </aside>
+        {details && (
+          <section aria-labelledby="about-event" className="flex min-w-0 flex-col gap-4">
+            <BlockTitle as="h2" id="about-event" icon={ScrollText}>
               รายละเอียด
-            </h2>
-            <RichTextView doc={content} size="lg" />
+            </BlockTitle>
+            <RichTextView doc={details} size="lg" />
           </section>
-        ) : null}
+        )}
       </div>
     </article>
   );
@@ -187,75 +175,45 @@ function BackToEvents() {
   );
 }
 
+/** The event's ticket: when and where, a tear, then the stub to claim it from. */
 function EventCard({ item }: { item: EventDetail }) {
-  const start = Date.parse(item.startAt);
+  const tone: StubTone = item.tickets.length > 0 ? "held" : item.open ? "open" : "shut";
   return (
-    <div className="flex flex-col overflow-hidden rounded-3xl border bg-card shadow-sm">
-      <div className="relative">
-        <SportThumbnail
-          src={item.thumbnailUrl}
-          icon={item.sports[0]?.icon ?? "general"}
-          seed={item.id}
-          label={item.name}
-        />
-        <EventDateChip startAt={item.startAt} className="absolute top-3 left-3" />
+    <div className="flex flex-col overflow-hidden rounded-3xl border border-ci-bone/10 bg-ci-bone/[0.04]">
+      <div className="flex flex-col gap-5 p-5 sm:p-6">
+        <TicketMasthead caption="EVENT TICKET" />
+        <TicketTimes startAt={item.startAt} endAt={item.endAt} />
+        {item.venue && (
+          <dl>
+            <IconFact icon={MapPin} label="สถานที่">
+              {item.venue.externalUrl ? (
+                <a
+                  href={item.venue.externalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+                >
+                  {item.venue.name}
+                  <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                  <span className="sr-only">(เปิดแผนที่)</span>
+                </a>
+              ) : (
+                item.venue.name
+              )}
+            </IconFact>
+          </dl>
+        )}
       </div>
-      <div aria-hidden className="h-1 bg-primary" />
-      <dl className="flex flex-col gap-4 p-5">
-        <Fact icon={CalendarDays} label="วันเวลาจัดงาน">
-          {formatBangkok(start, "day")} · {formatRange(start, Date.parse(item.endAt))}
-        </Fact>
-        {item.venue ? (
-          <Fact icon={MapPin} label="สถานที่">
-            {item.venue.externalUrl ? (
-              <a
-                href={item.venue.externalUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-              >
-                {item.venue.name}
-                <ExternalLink className="size-3.5 shrink-0" aria-hidden />
-                <span className="sr-only">(เปิดแผนที่)</span>
-              </a>
-            ) : (
-              item.venue.name
-            )}
-          </Fact>
-        ) : null}
-        <Fact icon={Tag} label="ประเภท">
-          {[EVENT_TYPE_LABELS[item.type], ...item.sports.map((sport) => sport.name)].join(" · ")}
-        </Fact>
-      </dl>
-      <div className="flex flex-col gap-3 border-t p-5">
+      <Perforation tear="across" />
+      <div className={cn("flex flex-col gap-3 p-5 sm:p-6", STUB_TONES[tone])}>
         <TicketAction item={item} />
       </div>
     </div>
   );
 }
 
-function Fact({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex gap-3">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <dt className="text-sm font-medium">{label}</dt>
-        <dd className="text-sm text-muted-foreground">{children}</dd>
-      </div>
-    </div>
-  );
-}
-
 const phoneBar =
-  "fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden";
+  "fixed inset-x-0 bottom-0 z-30 border-t border-ci-bone/10 bg-ci-ink/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden";
 
 /** The types a caller sees: those they may claim or already hold. */
 export const shownTypes = (item: EventDetail) =>
@@ -278,8 +236,8 @@ function TicketAction({ item }: { item: EventDetail }) {
     <>
       {held.length > 0 && (
         <div className="flex flex-col gap-3">
-          <p className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-            <CircleCheck className="size-4 shrink-0" aria-hidden />
+          <p className="flex items-center gap-2 font-bold">
+            <CircleCheck className="size-5 shrink-0 text-success" aria-hidden />
             {held.length === 1
               ? held[0]?.checkedInAt
                 ? `เช็คอินแล้ว ${formatBangkok(Date.parse(held[0].checkedInAt), "time")}`
@@ -287,8 +245,7 @@ function TicketAction({ item }: { item: EventDetail }) {
               : `คุณมีตั๋ว ${held.length} ใบ${checkedIn > 0 ? ` · เช็คอินแล้ว ${checkedIn} ใบ` : ""}`}
           </p>
           <Button
-            size="lg"
-            className="h-11"
+            className={cn(ciButton.primary, "h-11")}
             render={<Link to="/tickets/$slug" params={{ slug: ticketRef(item) }} />}
             nativeButton={false}
           >
@@ -300,7 +257,7 @@ function TicketAction({ item }: { item: EventDetail }) {
 
       {!item.open ? (
         held.length === 0 && (
-          <Button size="lg" variant="secondary" className="h-11" disabled>
+          <Button className={cn(ciButton.quiet, "h-11")} disabled>
             <Lock data-icon="inline-start" aria-hidden />
             ปิดรับตั๋วแล้ว
           </Button>
@@ -352,8 +309,7 @@ function TicketAction({ item }: { item: EventDetail }) {
         <div className={phoneBar}>
           <LoadingButton
             icon={TicketIcon}
-            size="lg"
-            className="h-11 w-full"
+            className={cn(ciButton.primary, "h-11 w-full")}
             loading={claim.isPending}
             onClick={() => {
               const type = claimable[0];
@@ -428,9 +384,7 @@ function TicketTypeRow({
       {type.refusal !== "sign-in" && (
         <LoadingButton
           icon={TicketIcon}
-          size="lg"
-          variant={type.canClaim ? "default" : "secondary"}
-          className="h-11 w-full"
+          className={cn(type.canClaim ? ciButton.primary : ciButton.quiet, "h-11 w-full")}
           loading={pending}
           disabled={!type.canClaim || disabled}
           aria-label={single ? undefined : `รับตั๋ว ${type.name}`}
@@ -445,6 +399,8 @@ function TicketTypeRow({
   return single ? (
     <div className="flex flex-col gap-3">{body}</div>
   ) : (
-    <div className="flex flex-col gap-3 rounded-2xl border p-4">{body}</div>
+    <div className="flex flex-col gap-3 rounded-2xl border border-ci-bone/10 bg-ci-ink/50 p-4">
+      {body}
+    </div>
   );
 }

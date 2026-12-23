@@ -1,3 +1,4 @@
+import { EVENT_TYPE_LABELS } from "@it3k/db/event-rules";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -7,29 +8,32 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@it3k/ui/components/alert-dialog";
-import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@it3k/ui/components/card";
 import { Skeleton } from "@it3k/ui/components/skeleton";
+import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, CalendarRange, CircleCheck, Ticket as TicketIcon, TicketX } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarRange,
+  CircleCheck,
+  QrCode,
+  Ticket as TicketIcon,
+  TicketX,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { EventDateChip, EventWhen, EventWhere } from "@/components/event-when-where";
+import { EventWhen, EventWhere } from "@/components/event-when-where";
 import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { ParticipantShell } from "@/components/participant-shell";
+import { STUB_TONES } from "@/components/site/event-ticket";
+import { BlockTitle } from "@/components/site/scoreboard";
+import { ciButton } from "@/components/site/site-header";
+import { Perforation, StubTime } from "@/components/site/ticket-parts";
 import { SportThumbnail } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
@@ -71,11 +75,11 @@ export function TicketsView() {
           description="เปิดตั๋วเพื่อแสดง QR ที่จุดเช็คอินของกิจกรรม"
         />
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" render={<Link to="/me" />} nativeButton={false}>
+          <Button className={ciButton.quiet} render={<Link to="/me" />} nativeButton={false}>
             <ArrowLeft data-icon="inline-start" aria-hidden />
             โปรไฟล์ของฉัน
           </Button>
-          <Button render={<Link to="/events" />} nativeButton={false}>
+          <Button className={ciButton.primary} render={<Link to="/events" />} nativeButton={false}>
             <CalendarRange data-icon="inline-start" aria-hidden />
             ดูกิจกรรม
           </Button>
@@ -83,11 +87,11 @@ export function TicketsView() {
       </div>
 
       <section aria-labelledby="my-tickets" className="flex flex-col gap-4">
-        <h2 id="my-tickets" className="text-lg font-semibold">
+        <BlockTitle as="h2" id="my-tickets" icon={CircleCheck}>
           ตั๋วที่รับแล้ว
-        </h2>
+        </BlockTitle>
         {mine.isPending ? (
-          <Skeleton className="h-72 w-full" />
+          <Skeleton className="h-52 w-full rounded-2xl bg-ci-bone/5" />
         ) : mine.isError ? (
           <ErrorState error={mine.error} onRetry={mine.refetch} title="โหลดตั๋วไม่สำเร็จ" />
         ) : mine.data.items.length === 0 ? (
@@ -96,14 +100,18 @@ export function TicketsView() {
             title="ยังไม่มีตั๋ว"
             description="รับตั๋วกิจกรรมที่เปิดอยู่ แล้วแสดง QR ของตั๋วที่จุดเช็คอินหน้างาน"
             action={
-              <Button render={<Link to="/events" />} nativeButton={false}>
+              <Button
+                className={ciButton.primary}
+                render={<Link to="/events" />}
+                nativeButton={false}
+              >
                 <CalendarRange data-icon="inline-start" aria-hidden />
                 รับตั๋วได้ที่หน้ากิจกรรม
               </Button>
             }
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 md:auto-rows-fr md:grid-cols-2 xl:grid-cols-3">
             {mine.data.items.map((ticket) => (
               <TicketCard key={ticket.id} ticket={ticket} />
             ))}
@@ -118,55 +126,77 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
   const [confirming, setConfirming] = useState(false);
   const checkedIn = ticket.checkedInAt !== null;
   return (
-    <Card className="pt-0">
-      <div className="relative">
-        <SportThumbnail
-          src={ticket.event.thumbnailUrl}
-          icon={ticket.event.sports[0]?.icon ?? "general"}
-          seed={ticket.event.id}
-          label={ticket.event.name}
-          className="aspect-[5/2]"
-        />
-        <EventDateChip startAt={ticket.event.startAt} className="absolute top-3 left-3" />
-      </div>
-      <CardHeader>
-        {ticket.ticketType && (
-          <p className="text-xs font-semibold tracking-wide text-primary">
-            {ticket.ticketType.name}
-          </p>
-        )}
-        <CardTitle>{ticket.event.name}</CardTitle>
-        <CardDescription className="flex flex-col gap-1">
-          <EventWhen startAt={ticket.event.startAt} endAt={ticket.event.endAt} />
-          <EventWhere venue={ticket.venue} />
-        </CardDescription>
-      </CardHeader>
-      {checkedIn ? (
-        <CardContent>
-          <Badge>
-            <CircleCheck data-icon="inline-start" aria-hidden />
-            เช็คอินแล้ว {formatBangkok(Date.parse(ticket.checkedInAt ?? ""), "time")}
-          </Badge>
-        </CardContent>
-      ) : null}
-      <CardFooter className="mt-auto flex-wrap gap-2">
-        <Button
-          className="h-11 sm:h-9"
-          render={<Link to="/tickets/$slug" params={{ slug: ticketRef(ticket.event) }} />}
-          nativeButton={false}
+    <>
+      <article className="group relative flex overflow-hidden rounded-2xl border border-ci-bone/10 bg-ci-bone/[0.04] transition duration-300 focus-within:border-ci-scarlet/50 hover:border-ci-scarlet/50 motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <SportThumbnail
+              src={ticket.event.thumbnailUrl}
+              icon={ticket.event.sports[0]?.icon ?? "general"}
+              seed={ticket.event.id}
+              label=""
+              className="w-20 shrink-0 rounded-lg"
+            />
+            <div className="flex min-w-28 flex-1 flex-col gap-0.5">
+              <h3 className="line-clamp-2 font-bold">
+                {/* Its link covers the ticket; the buttons sit above it. */}
+                <Link
+                  to="/tickets/$slug"
+                  params={{ slug: ticketRef(ticket.event) }}
+                  className="outline-none after:absolute after:inset-0 after:content-['']"
+                >
+                  {ticket.event.name}
+                </Link>
+              </h3>
+              <p className="truncate text-xs text-ci-bone/50">
+                {[ticket.ticketType?.name, EVENT_TYPE_LABELS[ticket.event.type]]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5 text-sm text-ci-bone/70">
+            <EventWhen startAt={ticket.event.startAt} endAt={ticket.event.endAt} />
+            <EventWhere venue={ticket.venue} />
+          </div>
+          <div className="relative z-10 mt-auto flex gap-2">
+            <Button
+              className={cn(checkedIn ? ciButton.quiet : ciButton.primary, "h-11 flex-1")}
+              render={<Link to="/tickets/$slug" params={{ slug: ticketRef(ticket.event) }} />}
+              nativeButton={false}
+            >
+              <QrCode data-icon="inline-start" aria-hidden />
+              แสดงตั๋ว
+            </Button>
+            {!checkedIn && (
+              <Button variant="ghost" className="h-11" onClick={() => setConfirming(true)}>
+                <TicketX data-icon="inline-start" aria-hidden />
+                <span className="max-sm:sr-only">ยกเลิกตั๋ว</span>
+              </Button>
+            )}
+          </div>
+        </div>
+        <Perforation tear="upright" />
+        <div
+          className={cn(
+            "flex w-24 shrink-0 flex-col items-center justify-center gap-1.5 px-2 text-center sm:w-28",
+            STUB_TONES[checkedIn ? "held" : "open"],
+          )}
         >
-          <TicketIcon data-icon="inline-start" aria-hidden />
-          แสดงตั๋ว
-        </Button>
-        {!checkedIn && (
-          <Button variant="ghost" className="h-11 sm:h-9" onClick={() => setConfirming(true)}>
-            <TicketX data-icon="inline-start" aria-hidden />
-            ยกเลิกตั๋ว
-          </Button>
-        )}
-      </CardFooter>
+          {ticket.checkedInAt ? (
+            <>
+              <CircleCheck className="size-7 text-success" aria-hidden />
+              <p className="text-xs font-bold">
+                เช็คอินแล้ว {formatBangkok(Date.parse(ticket.checkedInAt), "time")}
+              </p>
+            </>
+          ) : (
+            <StubTime at={Date.parse(ticket.event.startAt)} caption="ADMIT ONE" />
+          )}
+        </div>
+      </article>
       {confirming && <CancelDialog ticket={ticket} onClose={() => setConfirming(false)} />}
-    </Card>
+    </>
   );
 }
 

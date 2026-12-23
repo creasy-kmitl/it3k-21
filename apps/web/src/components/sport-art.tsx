@@ -188,7 +188,12 @@ export function SportMark({
   );
 }
 
-/** The set thumbnail, or the illustration when there is none or it fails to load. */
+const THUMBNAIL_SHAPE = "aspect-video h-auto";
+
+/**
+ * The set thumbnail, or the illustration when there is none or it fails to load.
+ * Always 16:9: callers choose the width, never the shape.
+ */
 export function SportThumbnail({
   src,
   icon,
@@ -209,10 +214,12 @@ export function SportThumbnail({
         src={src}
         alt={label}
         loading="lazy"
-        className={cn("block aspect-video w-full object-cover", className)}
+        className={cn("block w-full object-cover", className, THUMBNAIL_SHAPE)}
         onError={() => setFailed(src)}
       />
     );
   }
-  return <SportArt icon={icon} seed={seed} label={label} className={className} />;
+  return (
+    <SportArt icon={icon} seed={seed} label={label} className={cn(className, THUMBNAIL_SHAPE)} />
+  );
 }

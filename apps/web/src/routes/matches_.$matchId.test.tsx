@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 
 import { MORNING, matchPage } from "@/components/public/test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
@@ -46,11 +46,17 @@ function setup(
   ));
 }
 
+const scoreboard = () => within(screen.getByRole("region", { name: "สกอร์" }));
+/** The score as read, whose digits and colon are separate elements. */
+const scoreText = () => scoreboard().getByText(":").parentElement?.textContent;
+
 describe("match page", () => {
   test("shows the score, period, referees and the timeline first", async () => {
     await setup({ match: async () => matchPage() });
     expect(await screen.findByRole("heading", { name: "ฟุตบอล" })).toBeTruthy();
-    expect(screen.getByText("สจล. พบ มจธ.")).toBeTruthy();
+    expect(scoreboard().getByText("สจล.")).toBeTruthy();
+    expect(scoreboard().getByText("มจธ.")).toBeTruthy();
+    expect(scoreText()).toBe("2:1");
     expect(screen.getByText("ครึ่งที่ 2")).toBeTruthy();
     expect(screen.getByText("กรรมการบี")).toBeTruthy();
     expect(screen.getByText("ประตู")).toBeTruthy();
@@ -65,6 +71,30 @@ describe("match page", () => {
     expect(screen.getByText("สมศักดิ์")).toBeTruthy();
     expect(screen.getByText("มานะ")).toBeTruthy();
     expect(screen.getByText("โค้ชเอ")).toBeTruthy();
+  });
+
+  test("a finished match crowns its winner only", async () => {
+    const [home, away] = matchPage().sides;
+    if (!home || !away) throw new Error("the fixture has two sides");
+    await setup({
+      match: async () =>
+        matchPage({
+          status: "finished",
+          sides: [
+            { ...home, outcome: "win" },
+            { ...away, outcome: "loss" },
+          ],
+        }),
+    });
+    expect(await screen.findAllByRole("img", { name: "ชนะ" })).toHaveLength(1);
+  });
+
+  test("an upcoming match shows its kick-off in place of a score", async () => {
+    await setup({
+      match: async () => matchPage({ status: "scheduled", live: null, timeline: [] }),
+    });
+    expect(await screen.findByText("10:00")).toBeTruthy();
+    expect(scoreboard().queryByText(":")).toBeNull();
   });
 
   test("an unknown match says it is not there", async () => {
@@ -134,7 +164,7 @@ describe("match page", () => {
     });
     await setup({ match: async () => hidden });
     expect(await screen.findByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeTruthy();
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(scoreboard().getByText("VS")).toBeTruthy();
     expect(screen.queryByText("ครึ่งที่ 2")).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: "ไทม์ไลน์" }));
@@ -144,7 +174,9 @@ describe("match page", () => {
     await setup({
       match: async () => matchPage({ status: "finished", hideLiveScore: true }),
     });
-    expect(await screen.findByRole("table")).toBeTruthy();
+    expect(await screen.findByText("จบแล้ว")).toBeTruthy();
+    expect(scoreText()).toBe("2:1");
+    expect(scoreboard().queryByText("VS")).toBeNull();
     expect(screen.queryByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeNull();
     expect(screen.getByText("ประตู")).toBeTruthy();
   });

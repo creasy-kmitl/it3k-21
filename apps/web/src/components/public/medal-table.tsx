@@ -8,7 +8,7 @@ import {
   TableRow,
 } from "@it3k/ui/components/table";
 import { cn } from "@it3k/ui/lib/utils";
-import { Medal } from "lucide-react";
+import { CrownIcon, Medal } from "lucide-react";
 
 import { SportMark } from "@/components/sport-art";
 import { Crest } from "@/components/site/arena-match";
@@ -103,7 +103,7 @@ export function MedalTable({
                         {institution?.short ?? row.institution}
                       </span>
                       {institution && (
-                        <span className="hidden max-w-64 truncate text-xs text-muted-foreground sm:block">
+                        <span className="hidden max-w-64 truncate text-xs text-muted-foreground sm:block ci:md:max-w-md">
                           {institution.name}
                         </span>
                       )}
@@ -127,6 +127,71 @@ export function MedalTable({
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+/** Where each of the first three stands on the podium, and how high. */
+const STEPS = [
+  { order: "order-2", step: "h-28 bg-ci-red sm:h-36" },
+  { order: "order-1", step: "h-20 bg-ci-bone/15 sm:h-24" },
+  { order: "order-3", step: "h-14 bg-ci-bone/10 sm:h-16" },
+] as const;
+
+/** The leading three on their podium, once somebody has a medal. The table below has the rest. */
+export function MedalPodium({ rows }: { rows: Medals["rows"] }) {
+  const leaders = rows.filter((row) => row.points > 0).slice(0, STEPS.length);
+  if (leaders.length === 0) return null;
+  return (
+    <ol
+      aria-label="สถาบันที่นำอยู่"
+      className="ci-grain relative isolate grid grid-cols-3 items-end gap-2 overflow-hidden rounded-3xl border border-ci-scarlet/30 bg-gradient-to-b from-ci-red/40 to-ci-ink px-3 pt-12 sm:gap-4 sm:px-12"
+    >
+      {leaders.map((row, index) => {
+        const first = row.rank === 1;
+        const place = STEPS[index] ?? STEPS[2];
+        return (
+          <li
+            key={row.institution}
+            className={cn("flex min-w-0 flex-col items-center gap-3 text-center", place.order)}
+          >
+            <span className="relative">
+              {first && (
+                <CrownIcon
+                  aria-hidden
+                  className="absolute -top-8 left-1/2 size-8 -translate-x-1/2 fill-amber-400 text-amber-400"
+                />
+              )}
+              <Crest
+                institution={row.institution}
+                className={cn(
+                  "size-16 p-2 sm:size-20 sm:p-3",
+                  first && "size-20 p-3 sm:size-28 sm:p-4",
+                )}
+              />
+            </span>
+            <span className="flex flex-col">
+              <span className="font-bold text-balance sm:text-xl">
+                {institutionOf(row.institution)?.short ?? row.institution}
+              </span>
+              <span className="text-xs text-ci-bone/60 sm:text-sm">
+                {row.gold + row.silver + row.bronze} เหรียญ
+              </span>
+            </span>
+            <span
+              className={cn(
+                "grid w-full place-items-center rounded-t-2xl font-engraved text-4xl sm:text-5xl",
+                place.step,
+              )}
+            >
+              <span>
+                <span className="sr-only">อันดับ </span>
+                {row.rank}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -160,9 +225,15 @@ export function DivisionResults({ divisions }: { divisions: Medals["divisions"] 
                 </span>
               )}
             </div>
-            <ol className="flex flex-col gap-2 text-sm">
+            <ol className="flex flex-col gap-1 text-sm">
               {division.places.map((place) => (
-                <li key={place.team.id} className="flex items-center gap-3">
+                <li
+                  key={place.team.id}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl px-2 py-1",
+                    place.place === 1 && "bg-ci-red/25 py-2 text-base",
+                  )}
+                >
                   <span className="flex w-8 items-center gap-1.5 tabular-nums text-ci-bone/50">
                     <MedalDot place={place.place} />
                     <span>
@@ -171,7 +242,13 @@ export function DivisionResults({ divisions }: { divisions: Medals["divisions"] 
                     </span>
                   </span>
                   <Crest institution={place.team.institution} className="size-7 p-1 shadow-none" />
-                  <span className="min-w-0 truncate font-medium">{place.team.name}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{place.team.name}</span>
+                  {place.place === 1 && (
+                    <CrownIcon
+                      className="size-4 shrink-0 fill-amber-400 text-amber-400"
+                      aria-hidden
+                    />
+                  )}
                 </li>
               ))}
             </ol>
