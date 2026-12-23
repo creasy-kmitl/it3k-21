@@ -1,4 +1,5 @@
 import { CALENDAR_STATUSES } from "@it3k/db/calendar-rules";
+import { Alert, AlertDescription } from "@it3k/ui/components/alert";
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -336,19 +337,18 @@ export function CalendarPage({
       </div>
 
       {items.isError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
-        >
-          <CloudAlert aria-hidden className="size-4 shrink-0" />
-          {items.data
-            ? `โหลดข้อมูลล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลเมื่อ ${formatBangkok(items.dataUpdatedAt, "time")} น.`
-            : `โหลดปฏิทินไม่สำเร็จ: ${describeError(items.error).description}`}
-          <Button variant="outline" size="sm" onClick={() => void items.refetch()}>
-            <RefreshCw data-icon="inline-start" />
-            ลองอีกครั้ง
-          </Button>
-        </div>
+        <Alert variant="destructive">
+          <CloudAlert aria-hidden />
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            {items.data
+              ? `โหลดข้อมูลล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลเมื่อ ${formatBangkok(items.dataUpdatedAt, "time")} น.`
+              : `โหลดปฏิทินไม่สำเร็จ: ${describeError(items.error).description}`}
+            <Button variant="outline" size="sm" onClick={() => void items.refetch()}>
+              <RefreshCw data-icon="inline-start" />
+              ลองอีกครั้ง
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
       {items.data?.truncated && (
         <p role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">

@@ -28,6 +28,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   Copy,
   FileIcon,
   ImagePlus,
@@ -453,6 +454,7 @@ export function FileLibrary({
         )}
         {error && (
           <Alert variant="destructive">
+            <CircleAlert aria-hidden />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}

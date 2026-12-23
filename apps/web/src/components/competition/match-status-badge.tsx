@@ -1,10 +1,10 @@
 import { MATCH_STATUS_LABELS, type MatchStatus } from "@it3k/db/competition-rules";
 import { Badge } from "@it3k/ui/components/badge";
 
-const VARIANTS: Record<MatchStatus, "default" | "secondary" | "destructive" | "outline"> = {
+const VARIANTS: Record<MatchStatus, "default" | "secondary" | "outline"> = {
   scheduled: "outline",
   checkin: "secondary",
-  live: "destructive",
+  live: "default",
   finished: "secondary",
   postponed: "outline",
   cancelled: "outline",
@@ -29,14 +29,7 @@ export function MatchStatusBadge({
   pausedAt?: number | null;
 }) {
   if (status === "live" && pausedAt != null) {
-    return (
-      <Badge
-        variant="outline"
-        className="border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-      >
-        หยุดชั่วคราว
-      </Badge>
-    );
+    return <Badge variant="warning">หยุดชั่วคราว</Badge>;
   }
   return (
     <Badge variant={VARIANTS[status]}>

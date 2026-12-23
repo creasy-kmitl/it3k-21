@@ -64,29 +64,24 @@ export function GenderTag({ gender }: { gender: DivisionGender }) {
   const style = GENDER_STYLES[gender];
   const Icon = style.icon;
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 items-center gap-1 rounded-full px-2 text-xs font-medium",
-        style.className,
-      )}
-    >
-      {Icon && <Icon className="size-3" aria-hidden />}
+    <Badge className={style.className}>
+      {Icon && <Icon data-icon="inline-start" aria-hidden />}
       {GENDER_LABELS[gender]}
-    </span>
+    </Badge>
   );
 }
 
 /** The format with one, two or three figures. */
 export function FormatTag({ format }: { format: DivisionFormat }) {
   return (
-    <span className="inline-flex h-5 items-center gap-1 rounded-full border px-2 text-xs text-muted-foreground">
+    <Badge variant="outline" className="text-muted-foreground">
       <span className="flex -space-x-1" aria-hidden>
         {Array.from({ length: FORMAT_PEOPLE[format] }, (_, i) => (
           <User key={i} className="size-3" />
         ))}
       </span>
       {FORMAT_LABELS[format]}
-    </span>
+    </Badge>
   );
 }
 
