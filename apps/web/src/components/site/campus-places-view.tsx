@@ -14,7 +14,7 @@ import {
 } from "@it3k/ui/components/map";
 import { cn } from "@it3k/ui/lib/utils";
 import { NavigationIcon } from "lucide-react";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 
 import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
 import { useMapZoom } from "@/hooks/use-map-zoom";
@@ -38,16 +38,6 @@ const PLACE_ZOOM = 17;
 
 export function CampusPlacesView({ places, selected, padding, onSelect }: CampusPlacesViewProps) {
   const [me, setMe] = useState<{ longitude: number; latitude: number } | null>(null);
-  // MapLibre paints on a canvas and cannot read CSS variables itself.
-  const zonePaint = useMemo(() => {
-    const scarlet = getComputedStyle(document.documentElement)
-      .getPropertyValue("--color-ci-scarlet")
-      .trim();
-    return {
-      fill: { "fill-color": scarlet, "fill-opacity": 0.1 },
-      line: { "line-color": scarlet, "line-width": 1.5, "line-opacity": 0.8 },
-    };
-  }, []);
 
   return (
     <div className="absolute inset-0" style={{ "--sheet": `${padding.bottom}px` } as CSSProperties}>
@@ -55,12 +45,9 @@ export function CampusPlacesView({ places, selected, padding, onSelect }: Campus
         bounds={CAMPUS_BOUNDS}
         fitBoundsOptions={{ padding: 24 }}
         theme="dark"
-        attributionControl={{
-          compact: true,
-          customAttribution: "ขอบเขตโซน © OpenStreetMap contributors",
-        }}
-        // The map data's credits stay above the phone's sheet.
-        className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:bottom-(--sheet)"
+        // The map data's credits stay above the phone's sheet. MapLibre's own
+        // stylesheet is outside Tailwind's layers, so it takes an important.
+        className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:bottom-(--sheet)!"
       >
         <Camera selected={selected} padding={padding} />
         <MapControls
@@ -70,7 +57,7 @@ export function CampusPlacesView({ places, selected, padding, onSelect }: Campus
           className="top-3 right-3 md:top-auto md:bottom-10"
         />
 
-        <MapGeoJSON data={CAMPUS_ZONES} fillPaint={zonePaint.fill} linePaint={zonePaint.line} />
+        <ZoneOutlines />
         {ZONE_LABELS.map((zone) => (
           <MapMarker key={zone.label} longitude={zone.longitude} latitude={zone.latitude}>
             <MarkerContent className="pointer-events-none">
@@ -106,6 +93,21 @@ export function CampusPlacesView({ places, selected, padding, onSelect }: Campus
       </MapView>
     </div>
   );
+}
+
+/** Rendered inside the map, so only in the browser: the server has no styles to read. */
+function ZoneOutlines() {
+  // MapLibre paints on a canvas and cannot read CSS variables itself.
+  const paint = useMemo(() => {
+    const scarlet = getComputedStyle(document.documentElement)
+      .getPropertyValue("--color-ci-scarlet")
+      .trim();
+    return {
+      fill: { "fill-color": scarlet, "fill-opacity": 0.1 },
+      line: { "line-color": scarlet, "line-width": 1.5, "line-opacity": 0.8 },
+    };
+  }, []);
+  return <MapGeoJSON data={CAMPUS_ZONES} fillPaint={paint.fill} linePaint={paint.line} />;
 }
 
 function PlacePin({
@@ -194,19 +196,43 @@ function PlacePopup({ place, onClose }: { place: CampusPlace; onClose: () => voi
 /** Keeps the view clear of the panel and flies to the chosen place. */
 function Camera({ selected, padding }: Pick<CampusPlacesViewProps, "selected" | "padding">) {
   const { map } = useMap();
+  // The whole campus stays in view while the panel settles, until the reader moves the map.
+  const moved = useRef(false);
+  const shownId = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    map?.easeTo({ padding: { top: 0, right: 0, ...padding }, duration: 300 });
-  }, [map, padding]);
+    if (!map) return;
+    const onMove = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) moved.current = true;
+    };
+    map.on("movestart", onMove);
+    return () => {
+      map.off("movestart", onMove);
+    };
+  }, [map]);
 
   useEffect(() => {
-    if (!map || !selected) return;
-    map.flyTo({
-      center: [selected.longitude, selected.latitude],
-      zoom: Math.max(map.getZoom(), PLACE_ZOOM),
-      duration: 800,
-    });
-  }, [map, selected]);
+    if (!map) return;
+    const next = { top: 0, right: 0, ...padding };
+    const chosen = selected?.id !== shownId.current;
+    shownId.current = selected?.id;
+    // Picking from the phone's list also folds it, so the padding changes
+    // mid-flight; easing to it then would stop the flight halfway.
+    if (selected && (chosen || map.isMoving())) {
+      moved.current = true;
+      map.flyTo({
+        center: [selected.longitude, selected.latitude],
+        zoom: Math.max(map.getZoom(), PLACE_ZOOM),
+        padding: next,
+        duration: 800,
+      });
+    } else if (moved.current) {
+      map.easeTo({ padding: next, duration: 300 });
+    } else {
+      map.setPadding(next);
+      map.fitBounds(CAMPUS_BOUNDS, { padding: 24, animate: false });
+    }
+  }, [map, padding, selected]);
 
   return null;
 }
