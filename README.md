@@ -6,7 +6,7 @@
 
 Staff portal for the IT·3·Kings sports event, connecting IT students from KMUTT, KMUTNB and KMITL.
 
-[เข้าสู่เว็บไซต์](https://it3k.creasy.club) · [เริ่มพัฒนา](#เริ่มพัฒนาในเครื่อง) · [คู่มือนักพัฒนา](docs/development.md)
+[เข้าสู่เว็บไซต์](https://it3kings.com) · [เริ่มพัฒนา](#เริ่มพัฒนาในเครื่อง) · [คู่มือนักพัฒนา](docs/development.md)
 
 ## เกี่ยวกับโปรเจกต์
 

@@ -17,7 +17,7 @@ export type AuthConfig = {
    * The server that owns the Google redirect URI this stage signs in through.
    *
    * Google matches redirect URIs byte for byte -- no wildcards, no regex --
-   * so `it3k-api-pr-7.creasy.club`, which exists only while PR #7 is open,
+   * so `api-pr-7.it3kings.com`, which exists only while PR #7 is open,
    * can never be registered. Stages with a stable hostname (prod, staging,
    * localhost) each own a registered URI and set this to their own
    * `BETTER_AUTH_URL`, which makes {@link oAuthProxy} a no-op; only `pr-*`
@@ -48,7 +48,7 @@ export function createAuth(
       env.CORS_ORIGIN,
       ...desktopOrigins,
       // Populated only on the stage that relays OAuth for previews: it is the
-      // one that has to redirect a browser back to `it3k-pr-7.creasy.club`
+      // one that has to redirect a browser back to `pr-7.it3kings.com`
       // once Google calls it. Better Auth matches these as wildcards -- which
       // is precisely what Google will not do, and the reason a relay exists.
       // Empty everywhere else, so no other stage widens its redirect surface.

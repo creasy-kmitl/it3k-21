@@ -62,7 +62,7 @@ import { containsAny } from "../leadership";
 import { hashLinkPassword } from "./password";
 
 export type LinkRouteDeps = RouteDeps & {
-  /** The web app's origin, which serves `/l/<slug>`; e.g. `https://it3k.creasy.club`. */
+  /** The web app's origin, which serves `/l/<slug>`; e.g. `https://it3kings.com`. */
   webOrigin: string;
 };
 
