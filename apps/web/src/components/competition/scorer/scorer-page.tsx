@@ -3,6 +3,7 @@
 import type { ScoreEventPayload } from "@it3k/db/competition-rules";
 import { pointsPeriodLabel } from "@it3k/db/scoring/points";
 import { atInterval } from "@it3k/db/scoring/sets";
+import { Alert, AlertDescription, AlertTitle } from "@it3k/ui/components/alert";
 import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
@@ -186,18 +187,13 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
       )}
 
       {paused && match.pausedAt !== null && (
-        <div
-          role="status"
-          className="flex items-center gap-2.5 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-destructive"
-        >
-          <OctagonAlert className="size-5 shrink-0" aria-hidden />
-          <div className="min-w-0">
-            <p className="font-semibold">Stop · หยุดฉุกเฉิน</p>
-            <p className="text-sm">
-              หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} น.
-            </p>
-          </div>
-        </div>
+        <Alert variant="destructive" role="status">
+          <OctagonAlert aria-hidden />
+          <AlertTitle>Stop · หยุดฉุกเฉิน</AlertTitle>
+          <AlertDescription>
+            หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} น.
+          </AlertDescription>
+        </Alert>
       )}
 
       <PeriodBar

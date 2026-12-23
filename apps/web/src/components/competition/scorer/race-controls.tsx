@@ -7,9 +7,10 @@ import type {
   ScoreEventRecord,
 } from "@it3k/db/competition-rules";
 import { RACE_STATUS_LABELS, formatRaceValue } from "@it3k/db/scoring/race";
+import { Alert, AlertDescription } from "@it3k/ui/components/alert";
 import { Button } from "@it3k/ui/components/button";
 import { Input } from "@it3k/ui/components/input";
-import { Save, Undo2 } from "lucide-react";
+import { CircleAlert, Save, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 
 import { InstitutionLogo } from "@/components/institution-logo";
@@ -74,13 +75,12 @@ export function RaceControls({
   return (
     <div className="flex flex-col gap-3">
       {sortedDuplicates.length > 0 && (
-        <p
-          role="alert"
-          className="rounded-2xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          อันดับซ้ำในเกมที่ {game}:{" "}
-          {sortedDuplicates.map((place) => `อันดับ ${place}`).join(", ")}
-        </p>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden />
+          <AlertDescription>
+            อันดับซ้ำในเกมที่ {game}: {sortedDuplicates.map((place) => `อันดับ ${place}`).join(", ")}
+          </AlertDescription>
+        </Alert>
       )}
       {config.games > 1 && (
         <fieldset className="flex flex-wrap items-center gap-2">

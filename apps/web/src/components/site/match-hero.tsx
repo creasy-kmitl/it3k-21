@@ -4,6 +4,7 @@ import {
   type MatchStatus,
 } from "@it3k/db/competition-rules";
 import type { SportIcon } from "@it3k/db/sport-rules";
+import { Alert, AlertDescription } from "@it3k/ui/components/alert";
 import { cn } from "@it3k/ui/lib/utils";
 import {
   CalendarDaysIcon,
@@ -183,13 +184,12 @@ export function MatchHero({ match, cover }: { match: MatchPage; cover: string | 
       </header>
 
       {match.status === "live" && match.pausedAt !== null && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-medium text-amber-200"
-        >
-          <OctagonAlertIcon className="size-4 shrink-0" aria-hidden />
-          <span>หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} น.</span>
-        </div>
+        <Alert variant="warning" role="status">
+          <OctagonAlertIcon aria-hidden />
+          <AlertDescription>
+            หยุดการแข่งขันชั่วคราวตั้งแต่ {formatBangkok(match.pausedAt, "time")} น.
+          </AlertDescription>
+        </Alert>
       )}
 
       {versus ? (

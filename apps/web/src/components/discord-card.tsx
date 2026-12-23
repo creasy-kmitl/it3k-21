@@ -147,7 +147,7 @@ export function DiscordCard() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl leading-tight font-bold">Discord Esport</h2>
               {linked ? (
-                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                <Badge variant="success">
                   <BadgeCheck data-icon="inline-start" aria-hidden />
                   เชื่อมแล้ว
                 </Badge>

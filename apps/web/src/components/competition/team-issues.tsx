@@ -1,4 +1,5 @@
 import type { TeamIssue } from "@it3k/db/team-rules";
+import { Alert, AlertDescription } from "@it3k/ui/components/alert";
 import { Badge } from "@it3k/ui/components/badge";
 import { CircleAlert, CircleCheck } from "lucide-react";
 
@@ -13,17 +14,16 @@ export function TeamIssueList({ issues }: { issues: readonly TeamIssue[] }) {
     );
   }
   return (
-    <ul
-      aria-label="สิ่งที่ยังไม่ครบ"
-      className="flex flex-col gap-1.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200"
-    >
-      {issues.map((issue) => (
-        <li key={`${issue.code}-${issue.message}`} className="flex items-start gap-2">
-          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {issue.message}
-        </li>
-      ))}
-    </ul>
+    <Alert variant="warning" role="note">
+      <CircleAlert aria-hidden />
+      <AlertDescription>
+        <ul aria-label="สิ่งที่ยังไม่ครบ" className="flex flex-col gap-1.5">
+          {issues.map((issue) => (
+            <li key={`${issue.code}-${issue.message}`}>{issue.message}</li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -31,10 +31,7 @@ export function TeamIssueList({ issues }: { issues: readonly TeamIssue[] }) {
 export function TeamIssueBadge({ count }: { count: number }) {
   if (count === 0) return null;
   return (
-    <Badge
-      variant="outline"
-      className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-    >
+    <Badge variant="warning">
       <CircleAlert data-icon="inline-start" aria-hidden />
       {count} เรื่อง
     </Badge>
