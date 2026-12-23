@@ -1,64 +1,136 @@
 import { VENUE_CATEGORIES, VENUE_CATEGORY_LABELS, type VenueCategory } from "@it3k/db/event-rules";
+import { Button } from "@it3k/ui/components/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@it3k/ui/components/input-group";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, MapPinnedIcon } from "lucide-react";
-import { Suspense, lazy, useMemo, useState } from "react";
+import { ChevronDownIcon, MapPinnedIcon, RotateCwIcon, SearchIcon } from "lucide-react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useApis } from "@/lib/api-context";
+import {
+  type CampusHits,
+  type PlaceActivity,
+  isOver,
+  placeActivities,
+  searchCampus,
+} from "@/lib/campus-activity";
+import { useMatchList } from "@/lib/public-competition-queries";
 import type { CampusPlace } from "@/lib/public-venues";
+import { TICKETS_KEY } from "@/lib/tickets";
+
+import { EventSummary, LiveDot, MatchSummary, campusRow } from "./campus-activity";
+import { CampusPlaceDetail, Section } from "./campus-place-detail";
 
 const CampusPlacesView = lazy(() =>
   import("./campus-places-view").then((module) => ({ default: module.CampusPlacesView })),
 );
 
+/** What the page's address keeps: the search, and the open place's id. */
+export type CampusSearch = { q?: string; place?: string };
+
+const ALL_MATCHES = {};
+const NO_MATCHES: PlaceActivity["matches"] = [];
+const NO_EVENTS: PlaceActivity["events"] = [];
+const isLive = (activity: PlaceActivity) =>
+  activity.matches.some((match) => match.status === "live");
+
 /**
- * The campus map with its places. Categories are switches, several on at once;
- * it opens on the arenas. Phones get the panel as a sheet along the bottom,
- * wider screens as a card on the left.
+ * The campus map with its places, and what is on at each. Categories are
+ * switches, several on at once; it opens on the arenas. A search looks through
+ * places, events and matches of every category. Phones get the panel as a
+ * sheet along the bottom, wider screens as a card on the left.
  */
-export function CampusPlaces() {
-  const { publicVenues: api } = useApis();
-  const query = useQuery({
+export function CampusPlaces({
+  search,
+  onSearchChange,
+}: {
+  search: CampusSearch;
+  onSearchChange: (next: CampusSearch) => void;
+}) {
+  const { publicVenues, tickets } = useApis();
+  const venues = useQuery({
     queryKey: ["public-venues"],
-    queryFn: () => api.list(),
+    queryFn: () => publicVenues.list(),
     staleTime: 60_000,
   });
-  const places = useMemo(() => query.data?.items ?? [], [query.data]);
+  const events = useQuery({
+    queryKey: [...TICKETS_KEY, "events"],
+    queryFn: () => tickets.openEvents(),
+  });
+  const matches = useMatchList(ALL_MATCHES);
+  const activities = useMemo(
+    () =>
+      placeActivities(
+        venues.data?.items ?? [],
+        events.data?.items ?? NO_EVENTS,
+        matches.data?.items ?? NO_MATCHES,
+      ),
+    [venues.data, events.data, matches.data],
+  );
 
   const [active, setActive] = useState<ReadonlySet<VenueCategory>>(() => new Set(["arena"]));
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [text, setText] = useSearchText(search, onSearchChange);
+  const hits = useMemo(() => searchCampus(activities, text), [activities, text]);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const selected = activities.find(({ place }) => place.id === search.place) ?? null;
+  const select = (place: string | undefined, picked: string | null = null) => {
+    setPickedId(picked);
+    onSearchChange({ q: text.trim() || undefined, place });
+  };
+
+  // The map pins what the list shows, and the open place whatever its category.
+  const listed = useMemo(
+    () =>
+      hits
+        ? hitActivities(activities, hits)
+        : activities.filter((a) => active.has(a.place.category)),
+    [activities, active, hits],
+  );
+  const pins = useMemo(() => {
+    const shown = selected && !listed.includes(selected) ? [...listed, selected] : listed;
+    return shown.map((activity) => ({ place: activity.place, live: isLive(activity) }));
+  }, [listed, selected]);
+
+  // Phones only: folded, over part of the map, or all of it while searching,
+  // which keeps the results clear of the on-screen keyboard.
+  const [sheet, setSheet] = useState<"folded" | "half" | "full">("folded");
+  const full = sheet === "full" && !selected;
   // Same breakpoint as Tailwind's `md:`, where the sheet becomes a side card.
   const isPhone = useMediaQuery("(max-width: 767px)");
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const { width, height } = useElementSize(panel);
-
-  const shown = useMemo(
-    () => places.filter((place) => active.has(place.category)),
-    [places, active],
-  );
-  // Switching a category off also closes the place that was open in it.
-  const selected = shown.find((place) => place.id === selectedId) ?? null;
-
+  // A full sheet hides the map, so the map keeps the room it had.
+  const bottom = Math.round(Math.min(height, (panel?.parentElement?.clientHeight ?? 0) * 0.6));
   const padding = useMemo(
-    () =>
-      isPhone
-        ? { bottom: Math.round(height), left: 0 }
-        : { bottom: 0, left: Math.round(width) + 12 },
-    [isPhone, height, width],
+    () => (isPhone ? { bottom, left: 0 } : { bottom: 0, left: Math.round(width) + 12 }),
+    [isPhone, bottom, width],
   );
 
-  const toggle = (category: VenueCategory) =>
-    setActive((current) => {
-      const next = new Set(current);
-      if (!next.delete(category)) next.add(category);
-      return next;
-    });
+  const failed = [events, matches].filter((query) => query.isError && !query.data);
+  const notice =
+    failed.length > 0 ? (
+      <div className="flex items-center justify-between gap-3 text-sm text-ci-bone/70">
+        โหลดกิจกรรมหรือแมตช์ไม่สำเร็จ
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => failed.forEach((query) => void query.refetch())}
+        >
+          <RotateCwIcon data-icon="inline-start" aria-hidden />
+          ลองใหม่
+        </Button>
+      </div>
+    ) : events.isPending || matches.isPending ? (
+      <div role="status">
+        <span className="sr-only">กำลังโหลดกิจกรรมและแมตช์</span>
+        <Skeleton className="h-11 rounded-xl bg-ci-bone/5" />
+      </div>
+    ) : null;
 
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden bg-ci-ink">
@@ -71,10 +143,10 @@ export function CampusPlaces() {
         }
       >
         <CampusPlacesView
-          places={shown}
-          selected={selected}
+          pins={pins}
+          selected={selected?.place ?? null}
           padding={padding}
-          onSelect={setSelectedId}
+          onSelect={select}
         />
       </Suspense>
 
@@ -82,66 +154,115 @@ export function CampusPlaces() {
         ref={setPanel}
         aria-labelledby="campus-places"
         className={cn(
-          "absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col rounded-t-3xl border-t border-ci-bone/10 bg-ci-ink/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md",
-          "md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-80 md:rounded-3xl md:border md:pb-0 md:shadow-[0_0_80px_-30px] md:shadow-ci-scarlet",
+          "absolute inset-x-0 bottom-0 z-20 flex flex-col border-t border-ci-bone/10 bg-ci-ink/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md",
+          full ? "h-full" : "max-h-[60%] rounded-t-3xl",
+          "md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:h-auto md:max-h-[calc(100%-2rem)] md:w-96 md:rounded-3xl md:border md:pb-0 md:shadow-[0_0_80px_-30px] md:shadow-ci-scarlet",
         )}
       >
-        <div className="flex shrink-0 items-center gap-2 px-4 pt-4 pb-3">
+        <div className={cn("flex shrink-0 items-center gap-2 px-4 pt-3", selected && "sr-only")}>
           <MapPinnedIcon className="size-5 shrink-0 text-ci-scarlet" aria-hidden />
           <h1 id="campus-places" className="font-display text-2xl font-black">
             แผนที่ สจล.
           </h1>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls="campus-places-list"
-            onClick={() => setExpanded((open) => !open)}
-            className="ml-auto flex min-h-11 items-center gap-1 rounded-full px-3 text-sm text-ci-bone/70 hover:text-ci-bone focus-visible:outline-2 focus-visible:outline-ci-bone md:hidden"
-          >
-            รายชื่อ
-            <ChevronDownIcon
-              aria-hidden
-              className={cn("size-4 transition-transform", !expanded && "rotate-180")}
-            />
-          </button>
+          {!selected && (
+            <button
+              type="button"
+              aria-expanded={sheet !== "folded"}
+              aria-controls="campus-places-list"
+              onClick={() => setSheet((now) => (now === "folded" ? "half" : "folded"))}
+              className="ml-auto flex min-h-11 items-center gap-1 rounded-full px-3 text-sm text-ci-bone/70 hover:text-ci-bone focus-visible:outline-2 focus-visible:outline-ci-bone md:hidden"
+            >
+              {sheet === "folded" ? "รายชื่อ" : "ดูแผนที่"}
+              <ChevronDownIcon
+                aria-hidden
+                className={cn("size-4 transition-transform", sheet === "folded" && "rotate-180")}
+              />
+            </button>
+          )}
         </div>
 
-        {query.isPending ? (
-          <div role="status" className="flex gap-2 px-4 pb-4">
+        {venues.isPending ? (
+          <div role="status" className="flex flex-col gap-3 p-4">
             <span className="sr-only">กำลังโหลดสถานที่</span>
-            <Skeleton className="h-9 w-32 rounded-full bg-ci-bone/10" />
-            <Skeleton className="h-9 w-24 rounded-full bg-ci-bone/10" />
+            <Skeleton className="h-11 rounded-full bg-ci-bone/10" />
+            <Skeleton className="h-9 w-48 rounded-full bg-ci-bone/10" />
           </div>
-        ) : query.isError && !query.data ? (
-          <div className="overflow-y-auto px-4 pb-4">
+        ) : venues.isError && !venues.data ? (
+          <div className="overflow-y-auto p-4">
             <ErrorState
-              error={query.error}
-              onRetry={() => query.refetch()}
+              error={venues.error}
+              onRetry={() => venues.refetch()}
               title="โหลดสถานที่ไม่สำเร็จ"
               size="sm"
             />
           </div>
-        ) : places.length === 0 ? (
-          <p className="px-4 pb-4 text-sm text-ci-bone/60">ยังไม่มีสถานที่บนแผนที่</p>
+        ) : activities.length === 0 ? (
+          <p className="p-4 text-sm text-ci-bone/60">ยังไม่มีสถานที่บนแผนที่</p>
+        ) : selected ? (
+          <CampusPlaceDetail
+            key={selected.place.id}
+            activity={selected}
+            pickedId={pickedId}
+            notice={notice}
+            onBack={() => select(undefined)}
+          />
         ) : (
           <>
-            <CategorySwitches places={places} active={active} onToggle={toggle} />
+            <search className="shrink-0 px-4 py-3">
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  // Puts the phone's keyboard away, over the results.
+                  (document.activeElement as HTMLElement | null)?.blur();
+                }}
+              >
+                <InputGroup className="h-11 rounded-full">
+                  <InputGroupAddon>
+                    <SearchIcon aria-hidden />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    enterKeyHint="search"
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    onFocus={() => setSheet("full")}
+                    placeholder="ค้นหาสถานที่ กิจกรรม กีฬา หรือทีม"
+                    aria-label="ค้นหาบนแผนที่"
+                  />
+                </InputGroup>
+              </form>
+            </search>
+            {!hits && (
+              <CategorySwitches
+                activities={activities}
+                active={active}
+                onToggle={(category) =>
+                  setActive((current) => {
+                    const next = new Set(current);
+                    if (!next.delete(category)) next.add(category);
+                    return next;
+                  })
+                }
+              />
+            )}
             <div
               id="campus-places-list"
               className={cn(
                 "min-h-0 overflow-y-auto overscroll-contain border-t border-ci-bone/10 md:block",
-                !expanded && "hidden",
+                sheet === "folded" && "hidden",
               )}
             >
-              <PlaceList
-                places={shown}
-                selectedId={selected?.id ?? null}
-                onSelect={(id) => {
-                  setSelectedId(id);
-                  // On phones the open list would cover most of the map.
-                  setExpanded(false);
-                }}
-              />
+              {hits ? (
+                <SearchResults hits={hits} notice={notice} onSelect={select} />
+              ) : listed.length === 0 ? (
+                <p className="p-4 text-sm text-ci-bone/60">เลือกหมวดเพื่อแสดงสถานที่</p>
+              ) : (
+                <ul className="flex flex-col p-2">
+                  {listed.map((activity) => (
+                    <PlaceRow key={activity.place.id} activity={activity} onSelect={select} />
+                  ))}
+                </ul>
+              )}
             </div>
           </>
         )}
@@ -150,19 +271,46 @@ export function CampusPlaces() {
   );
 }
 
+/** The search box's text: shown at once, and kept in the address once typing pauses. */
+function useSearchText(search: CampusSearch, onSearchChange: (next: CampusSearch) => void) {
+  const q = search.q ?? "";
+  const [text, setText] = useState(q);
+  // Follows the address, but leaves the space someone just typed before a second word.
+  useEffect(() => setText((now) => (now.trim() === q ? now : q)), [q]);
+  useEffect(() => {
+    const next = text.trim();
+    if (next === q) return;
+    const timer = setTimeout(() => onSearchChange({ ...search, q: next || undefined }), 300);
+    return () => clearTimeout(timer);
+  }, [text, q, search, onSearchChange]);
+  return [text, setText] as const;
+}
+
+/** Every place a search found something at. */
+function hitActivities(activities: readonly PlaceActivity[], hits: CampusHits) {
+  const ids = new Set(
+    [...hits.places, ...hits.events, ...hits.matches].map(({ place }) => place.id),
+  );
+  return activities.filter(({ place }) => ids.has(place.id));
+}
+
 function CategorySwitches({
-  places,
+  activities,
   active,
   onToggle,
 }: {
-  places: readonly CampusPlace[];
+  activities: readonly PlaceActivity[];
   active: ReadonlySet<VenueCategory>;
   onToggle: (category: VenueCategory) => void;
 }) {
   return (
-    <fieldset aria-label="หมวดสถานที่" className="flex shrink-0 flex-wrap gap-2 px-4 pb-4">
+    <fieldset
+      aria-label="หมวดสถานที่"
+      // One row that scrolls on phones, where height is scarce.
+      className="flex shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] md:flex-wrap"
+    >
       {VENUE_CATEGORIES.map((category) => {
-        const count = places.filter((place) => place.category === category).length;
+        const count = activities.filter(({ place }) => place.category === category).length;
         if (count === 0) return null;
         const Icon = VENUE_CATEGORY_ICONS[category];
         const on = active.has(category);
@@ -173,7 +321,7 @@ function CategorySwitches({
             aria-pressed={on}
             onClick={() => onToggle(category)}
             className={cn(
-              "flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ci-bone",
+              "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ci-bone",
               on
                 ? "border-transparent bg-ci-red text-ci-bone hover:bg-ci-scarlet"
                 : "border-ci-bone/20 text-ci-bone/80 hover:bg-ci-bone/10",
@@ -189,40 +337,104 @@ function CategorySwitches({
   );
 }
 
-function PlaceList({
-  places,
-  selectedId,
+function PlaceRow({
+  activity,
   onSelect,
 }: {
-  places: readonly CampusPlace[];
-  selectedId: string | null;
+  activity: PlaceActivity;
   onSelect: (id: string) => void;
 }) {
-  if (places.length === 0) {
-    return <p className="p-4 text-sm text-ci-bone/60">เลือกหมวดเพื่อแสดงสถานที่</p>;
-  }
+  const { place, events, matches } = activity;
+  const Icon = VENUE_CATEGORY_ICONS[place.category];
+  const coming = matches.filter((match) => !isOver(match)).length;
+  const summary = [
+    events.length > 0 && `${events.length} กิจกรรม`,
+    coming > 0 && `${coming} แมตช์`,
+  ].filter(Boolean);
   return (
-    <ul className="flex flex-col p-2">
-      {places.map((place) => {
-        const Icon = VENUE_CATEGORY_ICONS[place.category];
-        const selected = place.id === selectedId;
-        return (
-          <li key={place.id}>
-            <button
-              type="button"
-              aria-current={selected || undefined}
-              onClick={() => onSelect(place.id)}
-              className={cn(
-                "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-ci-bone/5 focus-visible:outline-2 focus-visible:outline-ci-bone",
-                selected && "bg-ci-bone/10",
-              )}
-            >
-              <Icon aria-hidden className="size-5 shrink-0 text-ci-scarlet" />
-              {place.name}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <li>
+      <button type="button" onClick={() => onSelect(place.id)} className={campusRow}>
+        <Icon aria-hidden className="size-5 shrink-0 text-ci-scarlet" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="font-medium">{place.name}</span>
+          {summary.length > 0 && (
+            <span className="text-xs text-ci-bone/60">{summary.join(" · ")}</span>
+          )}
+        </span>
+        {isLive(activity) && (
+          <span className="flex shrink-0 items-center gap-1.5 text-xs">
+            <LiveDot />
+            กำลังแข่ง
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
+/** Enough to scan; past it, another word finds it faster than scrolling. */
+const MATCH_ROWS = 30;
+
+/** What a search found. Every row opens its place, with that event or match marked. */
+function SearchResults({
+  hits,
+  notice,
+  onSelect,
+}: {
+  hits: CampusHits;
+  notice: React.ReactNode;
+  onSelect: (place: CampusPlace["id"], picked?: string) => void;
+}) {
+  const total = hits.places.length + hits.events.length + hits.matches.length;
+  const more = hits.matches.length - MATCH_ROWS;
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <p role="status" className={cn("text-sm text-ci-bone/60", total > 0 && "sr-only")}>
+        {total > 0
+          ? `พบ ${total} รายการ`
+          : notice
+            ? "ยังไม่พบ"
+            : "ไม่พบสถานที่ กิจกรรม หรือแมตช์ที่ตรงกับคำค้น"}
+      </p>
+      {hits.places.length > 0 && (
+        <Section title="สถานที่" count={hits.places.length}>
+          {hits.places.map((activity) => (
+            <PlaceRow key={activity.place.id} activity={activity} onSelect={onSelect} />
+          ))}
+        </Section>
+      )}
+      {hits.events.length > 0 && (
+        <Section title="กิจกรรม" count={hits.events.length}>
+          {hits.events.map(({ place, event }) => (
+            <li key={event.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(place.id, event.id)}
+                className={campusRow}
+              >
+                <EventSummary event={event} place={place.name} />
+              </button>
+            </li>
+          ))}
+        </Section>
+      )}
+      {hits.matches.length > 0 && (
+        <Section title="แมตช์" count={hits.matches.length}>
+          {hits.matches.slice(0, MATCH_ROWS).map(({ place, match }) => (
+            <li key={match.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(place.id, match.id)}
+                className={campusRow}
+              >
+                <MatchSummary match={match} place={place.name} />
+              </button>
+            </li>
+          ))}
+        </Section>
+      )}
+      {more > 0 && <p className="text-sm text-ci-bone/60">อีก {more} แมตช์ พิมพ์เพิ่มเพื่อให้แคบลง</p>}
+      {notice}
+    </div>
   );
 }

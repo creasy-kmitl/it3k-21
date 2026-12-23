@@ -1,42 +1,40 @@
 // The map of /map: the campus zones and the pins the page asks for. The page
-// owns which categories are on and which place is open. Kept in its own module
+// owns which places are pinned and which one is open. Kept in its own module
 // so the page lazy-loads maplibre and tests swap it for a stub, since jsdom has
 // no WebGL.
 import {
   MapControls,
   MapGeoJSON,
   MapMarker,
-  MapPopup,
   Map as MapView,
   MarkerContent,
   MarkerLabel,
   useMap,
 } from "@it3k/ui/components/map";
 import { cn } from "@it3k/ui/lib/utils";
-import { NavigationIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 
 import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
 import { useMapZoom } from "@/hooks/use-map-zoom";
 import { CAMPUS_BOUNDS, CAMPUS_ZONES, ZONE_LABELS } from "@/lib/campus-zones";
 import type { CampusPlace } from "@/lib/public-venues";
-import { venueMapUrl } from "@/lib/venues";
 
-import { ciButton } from "./site-header";
+import { LiveDot } from "./campus-activity";
 
 export type CampusPlacesViewProps = {
-  places: readonly CampusPlace[];
+  /** The places to pin, and whether a match is on there now. */
+  pins: readonly { place: CampusPlace; live: boolean }[];
   selected: CampusPlace | null;
   /** Room the panel takes, so a chosen pin is never under it. */
   padding: { bottom: number; left: number };
-  onSelect: (id: string | null) => void;
+  onSelect: (id: string) => void;
 };
 
 /** Below this, names of neighbouring faculties run into each other. */
 const LABEL_ZOOM = 16;
 const PLACE_ZOOM = 17;
 
-export function CampusPlacesView({ places, selected, padding, onSelect }: CampusPlacesViewProps) {
+export function CampusPlacesView({ pins, selected, padding, onSelect }: CampusPlacesViewProps) {
   const [me, setMe] = useState<{ longitude: number; latitude: number } | null>(null);
 
   return (
@@ -79,17 +77,15 @@ export function CampusPlacesView({ places, selected, padding, onSelect }: Campus
           </MapMarker>
         )}
 
-        {places.map((place) => (
+        {pins.map(({ place, live }) => (
           <PlacePin
             key={place.id}
             place={place}
+            live={live}
             selected={place.id === selected?.id}
             onSelect={onSelect}
           />
         ))}
-        {selected && (
-          <PlacePopup key={selected.id} place={selected} onClose={() => onSelect(null)} />
-        )}
       </MapView>
     </div>
   );
@@ -112,10 +108,12 @@ function ZoneOutlines() {
 
 function PlacePin({
   place,
+  live,
   selected,
   onSelect,
 }: {
   place: CampusPlace;
+  live: boolean;
   selected: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -125,19 +123,15 @@ function PlacePin({
     <MapMarker
       longitude={place.longitude}
       latitude={place.latitude}
-      // Keeps the tap from reaching the map, which would close the popup it opens.
-      onClick={(event) => {
-        event.stopPropagation();
-        onSelect(place.id);
-      }}
+      onClick={() => onSelect(place.id)}
     >
       <MarkerContent>
         {/* A real button so keyboards reach pins; its click bubbles to the marker. */}
         <button
           type="button"
-          aria-label={place.name}
+          aria-label={live ? `${place.name} กำลังแข่ง` : place.name}
           aria-pressed={selected}
-          className="grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ci-bone"
+          className="relative grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ci-bone"
         >
           <span
             className={cn(
@@ -147,8 +141,9 @@ function PlacePin({
           >
             <Icon aria-hidden className={selected ? "size-5" : "size-4"} />
           </span>
+          {live && <LiveDot className="absolute top-0.5 right-0.5 size-3 ring-2 ring-ci-ink" />}
         </button>
-        {named && !selected && (
+        {(named || selected) && (
           <MarkerLabel
             position="bottom"
             className="mt-0 max-w-40 truncate rounded-full bg-ci-ink/90 px-2 py-0.5 text-xs text-ci-bone"
@@ -158,38 +153,6 @@ function PlacePin({
         )}
       </MarkerContent>
     </MapMarker>
-  );
-}
-
-function PlacePopup({ place, onClose }: { place: CampusPlace; onClose: () => void }) {
-  const url = venueMapUrl(place);
-  return (
-    <MapPopup
-      longitude={place.longitude}
-      latitude={place.latitude}
-      anchor="bottom"
-      offset={28}
-      closeButton
-      onClose={onClose}
-      className="w-60 rounded-2xl border-ci-bone/10 bg-ci-ink/95 p-4 text-ci-bone"
-    >
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1 pr-6">
-          <p className="text-base font-bold">{place.name}</p>
-          {place.description && (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap text-ci-bone/60">
-              {place.description}
-            </p>
-          )}
-        </div>
-        {url && (
-          <a href={url} target="_blank" rel="noreferrer" className={ciButton.primary}>
-            <NavigationIcon data-icon="inline-start" aria-hidden />
-            เปิดใน Google Maps
-          </a>
-        )}
-      </div>
-    </MapPopup>
   );
 }
 
