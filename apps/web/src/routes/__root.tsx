@@ -147,7 +147,7 @@ function RootDocument() {
           {/*<Header />*/}
           <Outlet />
         </div>
-        <Toaster richColors theme="dark" />
+        <Toaster theme="dark" />
         <ConnectionStatus />
         <ViewModeBanner />
         {ci && <PolicyNotice />}
