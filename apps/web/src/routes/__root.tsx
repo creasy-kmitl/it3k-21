@@ -20,6 +20,68 @@ const SITE_OG_TITLE = `${SITE_TITLE} ครั้งที่ 21 · พบกั
 const SITE_DESCRIPTION =
   "งานกีฬาสานสัมพันธ์ไอทีสามพระจอมฯ กลับมาเป็นครั้งที่ 21 สี่ทีมจาก สจล. มจธ. และ มจพ. โดยมีไอทีลาดกระบังเป็นเจ้าภาพ";
 const SITE_IMAGE_ALT = "IT3K ครั้งที่ 21 สามสถาบัน หนึ่งสนาม ศึกที่ไม่มีใครยอมใคร";
+const SITE_SOCIALS = [
+  "https://www.facebook.com/it3kofficial",
+  "https://www.instagram.com/it3k.official",
+];
+
+/** Who the site is, for search engines. Only the home page carries it. */
+function structuredData(origin: string) {
+  const organization = `${origin}/#organization`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": organization,
+        name: SITE_TITLE,
+        url: `${origin}/`,
+        logo: `${origin}/icon-512.png`,
+        sameAs: SITE_SOCIALS,
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${origin}/#website`,
+        name: SITE_TITLE,
+        url: `${origin}/`,
+        description: SITE_DESCRIPTION,
+        inLanguage: "th-TH",
+        publisher: { "@id": organization },
+      },
+    ],
+  };
+}
+
+/** The page's title, description, canonical address and link preview. */
+export function siteHead({ origin, path }: { origin: string; path: string }) {
+  const isHome = path === "/";
+  // One address per page: no query string, no trailing slash but the root's.
+  const url = `${origin}${path.replace(/\/+$/, "") || "/"}`;
+  const image = `${origin}/og.jpg`;
+  return {
+    meta: [
+      { title: isHome ? SITE_OG_TITLE : SITE_TITLE },
+      { name: "description", content: SITE_DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: SITE_TITLE },
+      { property: "og:title", content: SITE_OG_TITLE },
+      { property: "og:description", content: SITE_DESCRIPTION },
+      { property: "og:url", content: url },
+      { property: "og:image", content: image },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: SITE_IMAGE_ALT },
+      { property: "og:locale", content: "th_TH" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: SITE_OG_TITLE },
+      { name: "twitter:description", content: SITE_DESCRIPTION },
+      { name: "twitter:image", content: image },
+      { name: "twitter:image:alt", content: SITE_IMAGE_ALT },
+      ...(isHome ? [{ "script:ld+json": structuredData(origin) }] : []),
+    ],
+    links: [{ rel: "canonical", href: url }],
+  };
+}
 
 /**
  * Preloads for the fonts the first paint needs. Client-only pages (`ssr:
@@ -38,9 +100,12 @@ export function fontPreloads(matches: readonly { ssr?: boolean | "data-only" }[]
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
-  loader: () => ({ origin: getOrigin() }),
+  loader: ({ location }) => ({ origin: getOrigin(), path: location.pathname }),
   head: ({ loaderData, matches }) => {
-    const ogImage = `${loaderData?.origin ?? ""}/og.jpg`;
+    const site = siteHead({
+      origin: loaderData?.origin ?? "",
+      path: loaderData?.path ?? "/",
+    });
 
     return {
       meta: [
@@ -51,31 +116,15 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
           name: "viewport",
           content: "width=device-width, initial-scale=1",
         },
-        {
-          title: SITE_TITLE,
-        },
-        { name: "description", content: SITE_DESCRIPTION },
-        { property: "og:type", content: "website" },
-        { property: "og:site_name", content: SITE_TITLE },
-        { property: "og:title", content: SITE_OG_TITLE },
-        { property: "og:description", content: SITE_DESCRIPTION },
-        { property: "og:url", content: loaderData?.origin },
-        { property: "og:image", content: ogImage },
-        { property: "og:image:width", content: "1200" },
-        { property: "og:image:height", content: "630" },
-        { property: "og:image:alt", content: SITE_IMAGE_ALT },
-        { property: "og:locale", content: "th_TH" },
+        ...site.meta,
         { name: "theme-color", content: "#c10007" },
-        { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: SITE_OG_TITLE },
-        { name: "twitter:description", content: SITE_DESCRIPTION },
-        { name: "twitter:image", content: ogImage },
       ],
       links: [
         {
           rel: "stylesheet",
           href: appCss,
         },
+        ...site.links,
         ...fontPreloads(matches),
         { rel: "icon", href: "/favicon.ico", sizes: "48x48" },
         { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
