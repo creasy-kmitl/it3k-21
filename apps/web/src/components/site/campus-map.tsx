@@ -1,6 +1,6 @@
 import { INSTITUTIONS } from "@it3k/db/profile";
 import { Skeleton } from "@it3k/ui/components/skeleton";
-import { cn } from "@it3k/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
 import {
   CarFrontIcon,
   type LucideIcon,
@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { Suspense, lazy } from "react";
 
+import { CAMPUS_CENTER } from "@/lib/campus";
+
 import { ciButton } from "./site-header";
 
 const CampusMapView = lazy(() =>
@@ -19,15 +21,10 @@ const CampusMapView = lazy(() =>
 
 const HOST = INSTITUTIONS.find((entry) => entry.id === "kmitl");
 
-/** KMITL, Lat Krabang: the host campus of IT3K 21. */
-const CAMPUS = {
-  longitude: 100.7782,
-  latitude: 13.7299,
-  address: "เลขที่ 1 ซอยฉลองกรุง 1 แขวงลาดกระบัง เขตลาดกระบัง กรุงเทพมหานคร 10520",
-} as const;
+const ADDRESS = "เลขที่ 1 ซอยฉลองกรุง 1 แขวงลาดกระบัง เขตลาดกระบัง กรุงเทพมหานคร 10520";
 
 /** Google Maps directions from wherever the reader is. */
-const CAMPUS_DIRECTIONS = `https://www.google.com/maps/dir/?api=1&destination=${CAMPUS.latitude},${CAMPUS.longitude}`;
+const CAMPUS_DIRECTIONS = `https://www.google.com/maps/dir/?api=1&destination=${CAMPUS_CENTER.latitude},${CAMPUS_CENTER.longitude}`;
 
 const ROUTES: { icon: LucideIcon; title: string; detail: string }[] = [
   {
@@ -49,8 +46,7 @@ const ROUTES: { icon: LucideIcon; title: string; detail: string }[] = [
 
 /**
  * How to reach the host campus: its pin on a dark map, the ways in, and a
- * button for directions. Where each activity happens inside the campus gets
- * its own page later; until then its button says so.
+ * button for directions. Where things are inside the campus is on `/map`.
  */
 export function CampusMap() {
   return (
@@ -65,8 +61,8 @@ export function CampusMap() {
           }
         >
           <CampusMapView
-            longitude={CAMPUS.longitude}
-            latitude={CAMPUS.latitude}
+            longitude={CAMPUS_CENTER.longitude}
+            latitude={CAMPUS_CENTER.latitude}
             label={HOST?.short ?? "สจล."}
             logo={HOST?.logo ?? ""}
           />
@@ -81,7 +77,7 @@ export function CampusMap() {
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-2">
           <h3 className="text-2xl font-bold">{HOST?.name}</h3>
-          <p className="leading-relaxed text-ci-bone/60">{CAMPUS.address}</p>
+          <p className="leading-relaxed text-ci-bone/60">{ADDRESS}</p>
         </div>
 
         <ul className="flex flex-col divide-y divide-ci-bone/10 border-y border-ci-bone/10">
@@ -106,12 +102,10 @@ export function CampusMap() {
             <NavigationIcon data-icon="inline-start" aria-hidden />
             นำทางด้วย Google Maps
           </a>
-          {/* The activity map is not built yet: shown so people know it is coming. */}
-          <button type="button" disabled className={cn(ciButton.quiet, "disabled:opacity-60")}>
+          <Link to="/map" className={ciButton.quiet}>
             <MapPinnedIcon data-icon="inline-start" aria-hidden />
             ดูสถานที่แต่ละกิจกรรม
-            <span className="rounded-full bg-ci-bone/10 px-2 py-0.5 text-xs">เร็ว ๆ นี้</span>
-          </button>
+          </Link>
         </div>
       </div>
     </div>

@@ -77,15 +77,16 @@ describe("home page details", () => {
 });
 
 describe("home page campus map", () => {
-  test("pins the host campus, links directions and says the activity map is coming", async () => {
+  test("pins the host campus, links directions and the map of places", async () => {
     await renderHome({ sports: [], venues: [], days: [] });
     expect(await screen.findByText("แผนที่ สจล.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "ทางไป สจล." })).toBeTruthy();
     expect(screen.getByRole("link", { name: /นำทางด้วย Google Maps/ }).getAttribute("href")).toBe(
       "https://www.google.com/maps/dir/?api=1&destination=13.7299,100.7782",
     );
-    const activities = screen.getByRole("button", { name: /ดูสถานที่แต่ละกิจกรรม/ });
-    expect(activities.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("link", { name: /ดูสถานที่แต่ละกิจกรรม/ }).getAttribute("href")).toBe(
+      "/map",
+    );
   });
 });
 

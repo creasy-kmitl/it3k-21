@@ -5,6 +5,7 @@ import {
   CalendarDaysIcon,
   LogInIcon,
   type LucideIcon,
+  MapIcon,
   MedalIcon,
   NetworkIcon,
   PartyPopperIcon,
@@ -25,6 +26,7 @@ export type SiteLink = {
     | "/login"
     | "/signup"
     | "/events"
+    | "/map"
     | "/sports"
     | "/me"
     | "/me/tickets"
@@ -41,6 +43,7 @@ export const PUBLIC_LINKS = [
   { to: "/brackets", label: "สายการแข่ง", icon: NetworkIcon },
   { to: "/standings", label: "ตารางคะแนน", icon: TrophyIcon },
   { to: "/events", label: "กิจกรรม", icon: PartyPopperIcon },
+  { to: "/map", label: "แผนที่", icon: MapIcon },
 ] as const satisfies readonly SiteLink[];
 
 /**

@@ -22,6 +22,7 @@ import { type CompetitionMatchesApi, competitionMatchesApi } from "./competition
 import { type CompetitionScoresApi, competitionScoresApi } from "./competition-scores";
 import { type CompetitionCheckinsApi, competitionCheckinsApi } from "./competition-checkins";
 import { type PublicCompetitionApi, publicCompetitionApi } from "./public-competition";
+import { type PublicVenuesApi, publicVenuesApi } from "./public-venues";
 import { type BotTokensApi, botTokensApi } from "./bot-tokens";
 
 /** The API clients route pages call; tests swap in fakes with ApiProvider. */
@@ -48,6 +49,7 @@ export type Apis = {
   competitionScores: CompetitionScoresApi;
   competitionCheckins: CompetitionCheckinsApi;
   publicCompetition: PublicCompetitionApi;
+  publicVenues: PublicVenuesApi;
   botTokens: BotTokensApi;
 };
 
@@ -74,6 +76,7 @@ const ApiContext = createContext<Apis>({
   competitionScores: competitionScoresApi,
   competitionCheckins: competitionCheckinsApi,
   publicCompetition: publicCompetitionApi,
+  publicVenues: publicVenuesApi,
   botTokens: botTokensApi,
 });
 

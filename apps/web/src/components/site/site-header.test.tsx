@@ -55,6 +55,7 @@ describe("SiteHeader", () => {
       ["สายการแข่ง", "/brackets"],
       ["ตารางคะแนน", "/standings"],
       ["กิจกรรม", "/events"],
+      ["แผนที่", "/map"],
     ] as const)
       expect(nav.getByRole("link", { name }).getAttribute("href")).toBe(href);
     expect(nav.getByRole("link", { name: "คู่มือ" })).toBeTruthy();
