@@ -45,10 +45,16 @@ export default Alchemy.Stack(
           resources: { [`com.cloudflare.api.account.${accountId}`]: "*" },
         },
         {
-          // Each stage claims its own *.creasy.club hostname, which means CI
-          // has to create DNS records and edge certificates on the zone.
+          // Each stage claims its own *.it3kings.com hostname, which means CI
+          // has to create DNS records and edge certificates on the zone. The
+          // redirects from *.creasy.club are rules on that zone's ruleset.
           effect: "allow",
-          permissionGroups: ["Zone Read", "DNS Write", "SSL and Certificates Write"],
+          permissionGroups: [
+            "Zone Read",
+            "DNS Write",
+            "SSL and Certificates Write",
+            "Dynamic URL Redirects Write",
+          ],
           resources: {
             [`com.cloudflare.api.account.${accountId}`]: {
               "com.cloudflare.api.account.zone.*": "*",

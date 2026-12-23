@@ -31,7 +31,7 @@ const HEADERS: Record<Column, string[]> = {
 export const TEMPLATE_ROWS = [
   ["title", "destination", "slug", "tags", "fallback_url"],
   ["บูธ ROV", "https://forms.example.com/rov", "booth-rov", "booth|rov", ""],
-  ["บูธ Valorant", "https://forms.example.com/valorant", "", "booth", "https://it3k.creasy.club"],
+  ["บูธ Valorant", "https://forms.example.com/valorant", "", "booth", "https://it3kings.com"],
 ];
 
 export type ImportRow = {
