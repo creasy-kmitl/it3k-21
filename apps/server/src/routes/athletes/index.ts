@@ -35,7 +35,13 @@ import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport as allow } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { type MailDeps, queueEmails, recipientOf } from "../../email/mailer";
-import { canSport, inScope, sportAccess, sportAccessIsAsRead } from "../../policies/sports";
+import {
+  type SportScope,
+  canSport,
+  inScope,
+  sportAccess,
+  sportAccessIsAsRead,
+} from "../../policies/sports";
 import { PAGE_SIZE, containsAny } from "../leadership";
 import {
   type RegistrationRow,
@@ -72,9 +78,9 @@ const editInput = registrationFields.extend({
   version: z.number().int().positive(),
 });
 
-function where(actor: CurrentUser, query: z.infer<typeof filters>): SQL | undefined {
+function where(scope: SportScope, query: z.infer<typeof filters>): SQL | undefined {
   return and(
-    inScope(sportAccess(actor).scope, sportRegistration.institution),
+    inScope(scope, sportRegistration.institution),
     query.q ? containsAny([user.name, athlete.studentId], query.q) : undefined,
     query.sportId ? eq(sportDivision.sportId, query.sportId) : undefined,
     query.divisionId ? eq(sportRegistration.divisionId, query.divisionId) : undefined,
@@ -132,21 +138,21 @@ function orderFor(sort: AthleteSort): SQL[] {
   }
 }
 
-function ordered(db: Database, actor: CurrentUser, query: z.infer<typeof filters>) {
+function ordered(db: Database, scope: SportScope, query: z.infer<typeof filters>) {
   return selectRegistrations(db)
-    .where(where(actor, query))
+    .where(where(scope, query))
     .orderBy(...orderFor(query.sort));
 }
 
 /** How many registrations the filters match in each status, ignoring the status filter. */
-async function statusCounts(db: Database, actor: CurrentUser, query: z.infer<typeof filters>) {
+async function statusCounts(db: Database, scope: SportScope, query: z.infer<typeof filters>) {
   const rows = await db
     .select({ status: sportRegistration.status, n: count() })
     .from(sportRegistration)
     .innerJoin(sportDivision, eq(sportDivision.id, sportRegistration.divisionId))
     .innerJoin(user, eq(user.id, sportRegistration.userId))
     .leftJoin(athlete, eq(athlete.userId, sportRegistration.userId))
-    .where(where(actor, { ...query, status: undefined }))
+    .where(where(scope, { ...query, status: undefined }))
     .groupBy(sportRegistration.status);
   const counts: Record<RegistrationStatus, number> = { review: 0, approved: 0, rejected: 0 };
   for (const row of rows) counts[row.status] = row.n;
@@ -178,11 +184,12 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
     .get("/", allow("athletes.read"), validate("query", listQuery), async (c) => {
       const { page, ...query } = c.req.valid("query");
       const actor = c.var.user;
+      const { scope: exportScope, readScope } = sportAccess(actor);
       const [rows, counts] = await Promise.all([
-        ordered(c.var.db, actor, query)
+        ordered(c.var.db, readScope, query)
           .limit(PAGE_SIZE + 1)
           .offset((page - 1) * PAGE_SIZE),
-        statusCounts(c.var.db, actor, query),
+        statusCounts(c.var.db, readScope, query),
       ]);
       const total = query.status
         ? counts[query.status]
@@ -195,7 +202,8 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
           counts,
           total,
           pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-          scope: sportAccess(actor).scope,
+          scope: readScope,
+          exportScope,
           canReview: canSport(actor, "athletes.review"),
           canEdit: canSport(actor, "athletes.edit"),
           canExport: canSport(actor, "athletes.export"),
@@ -206,7 +214,7 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
 
     // Everything the filters match, for a CSV the web app builds.
     .get("/export", allow("athletes.export"), validate("query", filters), async (c) => {
-      const rows = await ordered(c.var.db, c.var.user, c.req.valid("query"));
+      const rows = await ordered(c.var.db, sportAccess(c.var.user).scope, c.req.valid("query"));
       return c.json({ items: rows.map(toItem) }, 200);
     })
 

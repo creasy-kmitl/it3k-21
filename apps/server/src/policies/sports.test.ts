@@ -84,15 +84,18 @@ describe("sport access", () => {
     expect(sportAccess(registration("kmitl")).scope).toEqual({ kind: "all" });
   });
 
-  test("other institutions' registration staff read and export their own athletes", () => {
+  test("other institutions' registration staff read every athlete but export only their own", () => {
     const who = registration("kmutt");
     expect(permissions(who)).toEqual(["athletes.export", "athletes.read"]);
+    expect(sportAccess(who).readScope).toEqual({ kind: "all" });
     expect(sportAccess(who).scope).toEqual({ kind: "institution", institution: "kmutt" });
   });
 
-  test("registration staff without an institution get nothing", () => {
-    expect(permissions(registration(null))).toEqual([]);
-    expect(sportAccess(registration(null)).scope).toEqual({ kind: "none" });
+  test("registration staff without an institution read every athlete and nothing else", () => {
+    const who = registration(null);
+    expect(permissions(who)).toEqual(["athletes.read"]);
+    expect(sportAccess(who).readScope).toEqual({ kind: "all" });
+    expect(sportAccess(who).scope).toEqual({ kind: "none" });
   });
 
   test("other departments, non-members and banned accounts get nothing", () => {
@@ -102,10 +105,13 @@ describe("sport access", () => {
       actor({ departmentCode: "art", leadershipRole: "head", institution: "kmitl" }),
       actor({ role: "participant", departmentCode: "tech-live" }),
       actor({ role: "athlete", departmentCode: "registration", institution: "kmitl" }),
+      actor({ role: "participant", departmentCode: "registration" }),
       actor({ role: "admin", banned: true }),
       actor({ departmentCode: "tech-live", banned: true }),
+      actor({ departmentCode: "registration", institution: "kmutt", banned: true }),
     ]) {
       expect(permissions(who)).toEqual([]);
+      expect(sportAccess(who).readScope).toEqual({ kind: "none" });
     }
   });
 
@@ -149,6 +155,7 @@ describe("sport access", () => {
     ]) {
       expect(permissions(who)).toEqual(["athletes.export", "athletes.read"]);
       expect(sportAccess(who).scope).toEqual({ kind: "institution", institution: "kmutt" });
+      expect(sportAccess(who).readScope).toEqual({ kind: "institution", institution: "kmutt" });
     }
   });
 
