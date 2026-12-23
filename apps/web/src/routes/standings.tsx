@@ -3,6 +3,7 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Medal, Table2, Trophy } from "lucide-react";
+import { useEffect } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
@@ -11,10 +12,12 @@ import { DivisionResults, MedalPodium, MedalTable } from "@/components/public/me
 import { BlockTitle } from "@/components/site/scoreboard";
 import { SiteShell } from "@/components/site/site-shell";
 import { DivisionStandings } from "@/components/public/standings-table";
+import { ShareButton } from "@/components/share-button";
 import { SportMark } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
 import { PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 import { useLiveRoom, useMedals } from "@/lib/public-competition-queries";
+import { divisionShare, medalShare } from "@/lib/story";
 
 // Public, read signed out.
 export const Route = createFileRoute("/standings")({
@@ -49,15 +52,26 @@ export function StandingsView() {
     refetchInterval: 30_000,
   });
   const divisions = standings.data?.divisions ?? [];
+  // A shared link names a division that is not on the page until both tables have loaded.
+  const loaded = !medals.isPending && !standings.isPending;
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (loaded && id) document.getElementById(id)?.scrollIntoView();
+  }, [loaded]);
 
   return (
     <div className="flex flex-col gap-12">
       <PageHeader icon={Medal} title="ตารางคะแนน" description="ตารางเหรียญรวมและตารางคะแนนในสาย" />
 
       <section aria-labelledby="medal-table" className="flex flex-col gap-4">
-        <BlockTitle as="h2" id="medal-table" icon={Trophy}>
-          ตารางเหรียญ
-        </BlockTitle>
+        <div className="flex items-center justify-between gap-2">
+          <BlockTitle as="h2" id="medal-table" icon={Trophy}>
+            ตารางเหรียญ
+          </BlockTitle>
+          {medals.data && (
+            <ShareButton target={medalShare(medals.data.rows, medals.dataUpdatedAt)} />
+          )}
+        </div>
         {medals.isPending ? (
           loading
         ) : medals.isError && !medals.data ? (
@@ -120,7 +134,16 @@ export function StandingsView() {
             description="จะแสดงเมื่อจัดสายการแข่งขันแล้ว"
           />
         ) : (
-          divisions.map((division) => <DivisionStandings key={division.id} division={division} />)
+          divisions.map((division) => {
+            const target = divisionShare(division, standings.dataUpdatedAt);
+            return (
+              <DivisionStandings
+                key={division.id}
+                division={division}
+                action={target.stories.length > 0 && <ShareButton target={target} />}
+              />
+            );
+          })
         )}
       </section>
     </div>

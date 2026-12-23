@@ -4,7 +4,7 @@ import { INSTITUTIONS } from "@it3k/db/profile";
 
 import type { ScoreDisplaySide } from "@/components/competition/score-display";
 import { dateKey, formatBangkok } from "@/lib/bangkok-time";
-import type { PublicMatch, PublicSide } from "@/lib/public-competition";
+import type { MatchPage, PublicMatch, PublicSide } from "@/lib/public-competition";
 
 /** "รอบแบ่งกลุ่ม · สาย A · นัดที่ 3". */
 export function roundLabel(
@@ -38,6 +38,11 @@ export function placeLabel(match: Pick<PublicMatch, "venue" | "court">) {
 
 export function timeLabel(startAt: number | null) {
   return startAt === null ? "ยังไม่กำหนดเวลา" : formatBangkok(startAt, "time");
+}
+
+/** The match's own cover, else the uploaded picture marked as one. */
+export function coverOf(match: Pick<MatchPage, "coverImageUrl" | "images">) {
+  return match.coverImageUrl ?? match.images.find((image) => image.isCover)?.url ?? null;
 }
 
 /** What ScoreDisplay draws for each side. */

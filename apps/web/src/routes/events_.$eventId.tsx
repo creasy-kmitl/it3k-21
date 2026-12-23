@@ -22,6 +22,7 @@ import { ErrorState } from "@/components/error-state";
 import { Seats, SignInToClaim, useClaimTicket } from "@/components/event-claim";
 import { LoadingButton } from "@/components/loading-button";
 import { RichTextView } from "@/components/rich-text-view";
+import { ShareButton } from "@/components/share-button";
 import { EventPoster, EventTags, STUB_TONES, type StubTone } from "@/components/site/event-ticket";
 import { IconFact } from "@/components/site/icon-fact";
 import { Perforation, TicketMasthead, TicketTimes } from "@/components/site/ticket-parts";
@@ -32,6 +33,7 @@ import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
 import { ApiError } from "@/lib/leadership";
 import { readViewer } from "@/lib/participant-auth";
+import { eventShare } from "@/lib/story";
 import {
   CLAIM_REFUSALS,
   type EventDetail,
@@ -134,7 +136,10 @@ export function EventView({ eventId }: { eventId: string }) {
   const details = content && hasContent(content) ? content : null;
   return (
     <article className="flex w-full flex-col gap-6">
-      <BackToEvents />
+      <div className="flex items-center justify-between gap-2">
+        <BackToEvents />
+        <ShareButton target={eventShare(item, detail.dataUpdatedAt)} />
+      </div>
       {/* Phones read the ticket before the details; wide screens keep it beside them, in view. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:gap-x-12">
         <header className="flex min-w-0 flex-col gap-4">

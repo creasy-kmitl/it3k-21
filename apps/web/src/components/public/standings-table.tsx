@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@it3k/ui/components/table";
 import { cn } from "@it3k/ui/lib/utils";
+import type { ReactNode } from "react";
 
 import { SportMark } from "@/components/sport-art";
 import { Crest } from "@/components/site/arena-match";
@@ -19,8 +20,9 @@ type Group = StandingsDivision["groups"][number];
 /** Whether the division plays in sets, so set and point ratios mean something. */
 const showsSets = (division: StandingsDivision) =>
   division.tiebreaks.includes("setRatio") || division.tiebreaks.includes("pointRatio");
-const showsPointDiff = (division: StandingsDivision) => division.tiebreaks.includes("pointDiff");
-const showsTftStats = (division: StandingsDivision) =>
+export const showsPointDiff = (division: StandingsDivision) =>
+  division.tiebreaks.includes("pointDiff");
+export const showsTftStats = (division: StandingsDivision) =>
   division.tiebreaks.includes("firstPlaces") || division.tiebreaks.includes("topFour");
 
 /** The points, kept in view like a ticket's stub while a phone scrolls the other columns. */
@@ -167,7 +169,14 @@ function GroupTable({
 }
 
 /** A division's group tables, with how points are given and ties broken. */
-export function DivisionStandings({ division }: { division: StandingsDivision }) {
+export function DivisionStandings({
+  division,
+  action,
+}: {
+  division: StandingsDivision;
+  /** Shown at the end of the division's heading. */
+  action?: ReactNode;
+}) {
   const sets = showsSets(division);
   const pointDiff = showsPointDiff(division);
   const tft = showsTftStats(division);
@@ -183,7 +192,7 @@ export function DivisionStandings({ division }: { division: StandingsDivision })
           seed={division.sport.id}
           className="size-12 rounded-2xl"
         />
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3
             id={`division-${division.id}`}
             className="scroll-mt-24 font-display text-2xl leading-tight font-bold"
@@ -195,6 +204,7 @@ export function DivisionStandings({ division }: { division: StandingsDivision })
             {tiebreaks.length > 0 && ` · แต้มเท่ากันดู${tiebreaks.join(" > ")}`}
           </p>
         </div>
+        {action}
       </div>
       <div className="flex flex-col gap-6">
         {division.groups.map((group) => (
