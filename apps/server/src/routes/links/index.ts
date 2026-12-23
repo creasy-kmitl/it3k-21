@@ -234,6 +234,9 @@ export function linkState(
 const visitsFrom = (source: VisitSource) =>
   sql<number>`(select coalesce(sum(${shortLinkVisitDay.count}), 0) from ${shortLinkVisitDay} where ${shortLinkVisitDay.linkId} = ${shortLink.id} and ${shortLinkVisitDay.source} = ${source})`;
 
+/** Parameters `selectLinks` binds itself: the source of each visit count. */
+const SELECT_LINKS_PARAMS = 2;
+
 function selectLinks(db: Database) {
   return db
     .select({
@@ -571,7 +574,8 @@ export const createLinkRoutes = (deps: LinkRouteDeps) => {
             const slug = link.slug ?? randomSlug();
             return { id: crypto.randomUUID(), slug, values };
           });
-          const linkColumns = Object.keys(rows[0]?.values ?? {}).length + 2;
+          // Plus id, slug and `updatedAt`, which drizzle binds on insert too ($onUpdate).
+          const linkColumns = Object.keys(rows[0]?.values ?? {}).length + 3;
           try {
             await db.batch([
               abortUnless(db, actor.id, stillLinkCreator()),
@@ -604,7 +608,7 @@ export const createLinkRoutes = (deps: LinkRouteDeps) => {
           }
           const ids: string[] = rows.map((row) => row.id);
           const created = [];
-          for (const run of chunks(ids, MAX_PARAMS)) {
+          for (const run of chunks(ids, MAX_PARAMS - SELECT_LINKS_PARAMS)) {
             created.push(...(await selectLinks(db).where(inArray(shortLink.id, run))));
           }
           const order = new Map(ids.map((id, index) => [id, index]));

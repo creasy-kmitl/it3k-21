@@ -178,6 +178,49 @@ describe("score events", () => {
     expect(board(replay.body).match.scoreSeq).toBe(3);
   });
 
+  test("a full batch of 100 events from the offline queue is stored and scored", async () => {
+    const { match, sides } = await seedMatch(t);
+    const [home, away] = sides.map((s) => s.id) as [string, string];
+    // Every fourth goal is the away side's: 75 to 25.
+    const events = Array.from({ length: 100 }, (_, i) => goal(i % 4 === 3 ? away : home));
+    const { res, body } = await send("tech", "POST", `/${match.id}/events`, { events });
+    expect(res.status).toBe(200);
+    const read = board(body);
+    expect(read.match.scoreSeq).toBe(100);
+    expect(read.events.map((e) => [e.id, e.seq])).toEqual(events.map((e, i) => [e.id, i + 1]));
+    expect(read.sides.map((s) => s.score)).toEqual([75, 25]);
+
+    // The reply was lost, so the phone sends the same batch again.
+    const again = await send("tech", "POST", `/${match.id}/events`, { events });
+    expect(again.res.status).toBe(200);
+    expect(board(again.body).match.scoreSeq).toBe(100);
+    expect(board(again.body).sides.map((s) => s.score)).toEqual([75, 25]);
+  });
+
+  test("a large batch is stored whole or not at all", async () => {
+    const { match, sides } = await seedMatch(t);
+    const home = defined(sides[0]).id;
+    const events = Array.from({ length: 100 }, () => goal(home));
+    // The last id is taken by another match after the route has checked the ids.
+    const other = await seedMatch(t, "basketball-5x5-male");
+    const taken = defined(events[99]).id;
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run(
+        `insert into competition_score_event (id, match_id, seq, type, payload)
+         values ('${taken}', '${other.match.id}', 1, 'score', '{}')`,
+      );
+    };
+    const { res } = await send("tech", "POST", `/${match.id}/events`, { events });
+    expect(res.status).toBe(409);
+    const stored = await t.db
+      .select()
+      .from(competitionScoreEvent)
+      .where(eq(competitionScoreEvent.matchId, match.id));
+    expect(stored).toEqual([]);
+    expect(defined(await loadMatch(t.db, match.id)).scoreSeq).toBe(0);
+  });
+
   test("an id used by another match is refused", async () => {
     const first = await seedMatch(t);
     const other = await seedMatch(t, "basketball-5x5-male");
