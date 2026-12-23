@@ -18,9 +18,10 @@ import {
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { MarkdownView } from "@/components/markdown-view";
-import { scoreHidden } from "@/components/public/match-format";
+import { coverOf, scoreHidden } from "@/components/public/match-format";
 import { MatchTimeline } from "@/components/public/match-timeline";
 import { TeamRoster } from "@/components/public/team-roster";
+import { ShareButton } from "@/components/share-button";
 import { TicketMatch } from "@/components/site/arena-match";
 import { MatchHero } from "@/components/site/match-hero";
 import { BlockTitle } from "@/components/site/scoreboard";
@@ -30,6 +31,7 @@ import { getSessionOrThrow } from "@/lib/auth-client";
 import { ApiError } from "@/lib/leadership";
 import { LIVE_HEARTBEAT_MS, useLiveSocket } from "@/lib/live-socket";
 import { type MatchPage, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
+import { matchShare } from "@/lib/story";
 import { useMe } from "@/lib/users";
 
 // Public, read signed out.
@@ -97,23 +99,6 @@ export function MatchView({ matchId }: { matchId: string }) {
     </Button>
   );
 
-  const toolbar = (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      {back}
-      {canManage && (
-        <Button
-          variant="outline"
-          size="sm"
-          render={<Link to="/staff/matches/$matchId" params={{ matchId }} />}
-          nativeButton={false}
-        >
-          <Pencil data-icon="inline-start" aria-hidden />
-          จัดการแมตช์
-        </Button>
-      )}
-    </div>
-  );
-
   if (query.isPending) {
     return (
       <div role="status" className="flex flex-col gap-4">
@@ -141,7 +126,23 @@ export function MatchView({ matchId }: { matchId: string }) {
   }
   return (
     <div className="flex flex-col gap-5">
-      {toolbar}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {back}
+        <div className="flex items-center gap-2">
+          {canManage && (
+            <Button
+              variant="outline"
+              size="sm"
+              render={<Link to="/staff/matches/$matchId" params={{ matchId }} />}
+              nativeButton={false}
+            >
+              <Pencil data-icon="inline-start" aria-hidden />
+              จัดการแมตช์
+            </Button>
+          )}
+          <ShareButton target={matchShare(query.data)} />
+        </div>
+      </div>
       <MatchDetail match={query.data} />
     </div>
   );
@@ -153,14 +154,13 @@ const tab =
 
 export function MatchDetail({ match }: { match: MatchPage }) {
   const hidden = scoreHidden(match);
-  const cover = match.coverImageUrl ?? match.images.find((image) => image.isCover)?.url ?? null;
   const hasRoster = match.sides.some(
     (side) => side.members.length > 0 || side.officials.length > 0,
   );
 
   return (
     <article className="flex flex-col gap-10">
-      <MatchHero match={match} cover={cover} />
+      <MatchHero match={match} cover={coverOf(match)} />
 
       {match.subMatches.length > 0 && (
         <section className="flex flex-col gap-4">

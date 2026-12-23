@@ -126,6 +126,18 @@ export function ScoreDisplay({ sides, scoring, status, size = "sm" }: ScoreDispl
   );
 }
 
+/** What a side got in a race: its points, time or distance, or why it has none; null before a result. */
+export function raceResult(
+  side: Pick<ScoreDisplaySide, "score" | "detail" | "resultValue">,
+  scoring: Extract<ScoringConfig, { engine: "race" }>,
+) {
+  const status = side.detail?.status;
+  if (status && status !== "ok") return RACE_STATUS_LABELS[status];
+  if (side.score !== null) return `${side.score} คะแนน`;
+  if (side.resultValue === null || scoring.measure === "placement") return null;
+  return formatRaceValue(scoring.measure, side.resultValue);
+}
+
 function RaceDisplay({
   sides,
   scoring,
@@ -139,15 +151,6 @@ function RaceDisplay({
   return (
     <ol className="flex flex-col gap-1">
       {ordered.map((side) => {
-        const status = side.detail?.status;
-        const result =
-          status && status !== "ok"
-            ? RACE_STATUS_LABELS[status]
-            : side.score !== null
-              ? `${side.score} คะแนน`
-              : side.resultValue !== null && scoring.measure !== "placement"
-                ? formatRaceValue(scoring.measure, side.resultValue)
-                : "–";
         return (
           <li key={side.id} className="flex items-center gap-3">
             <span
@@ -168,7 +171,7 @@ function RaceDisplay({
               <span className="truncate">{side.name}</span>
             </span>
             <span className={cn("font-semibold tabular-nums", size === "lg" ? "text-2xl" : "")}>
-              {result}
+              {raceResult(side, scoring) ?? "–"}
             </span>
           </li>
         );
