@@ -1,6 +1,6 @@
 import { MATCH_STATUSES } from "@it3k/db/competition-rules";
 import { Skeleton } from "@it3k/ui/components/skeleton";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { CalendarDays, SearchX, Tv } from "lucide-react";
 import { useCallback, useMemo } from "react";
@@ -22,7 +22,7 @@ import {
   type PublicMatch,
   PUBLIC_COMPETITION_KEY,
 } from "@/lib/public-competition";
-import { useLiveBoard } from "@/lib/public-competition-queries";
+import { useLiveBoard, useMatchList } from "@/lib/public-competition-queries";
 import { isRefreshing } from "@/lib/query-state";
 
 const id = z.string().trim().min(1).max(100).optional().catch(undefined);
@@ -115,13 +115,7 @@ export function MatchesView({
     queryFn: () => api.filters(),
     staleTime: 60_000,
   });
-  const list = useQuery({
-    queryKey: [...PUBLIC_COMPETITION_KEY, "matches", filters],
-    queryFn: () => api.matches(filters),
-    placeholderData: keepPreviousData,
-    refetchInterval: (query) =>
-      query.state.data?.items.some((match) => match.status === "live") ? 10_000 : 60_000,
-  });
+  const list = useMatchList(filters);
 
   const liveMatches = showLive ? (liveBoard.data?.live ?? []) : [];
 
