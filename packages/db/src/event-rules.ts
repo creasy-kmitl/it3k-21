@@ -15,6 +15,22 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   general: "กิจกรรมทั่วไป",
 };
 
+/** The kinds of place on the campus map, in the order its filters show them. */
+export const VENUE_CATEGORIES = ["arena", "building", "food", "toilet", "first-aid"] as const;
+export type VenueCategory = (typeof VENUE_CATEGORIES)[number];
+
+export const VENUE_CATEGORY_LABELS: Record<VenueCategory, string> = {
+  arena: "สนามและจุดจัดกิจกรรม",
+  building: "อาคารคณะ",
+  food: "โรงอาหาร",
+  toilet: "ห้องน้ำ",
+  "first-aid": "จุดปฐมพยาบาล",
+};
+
+/** Whether events and matches can be held there; the rest only help people find their way. */
+export const holdsEvents = (category: VenueCategory) =>
+  category === "arena" || category === "building";
+
 export const CHECKIN_METHODS = ["scan", "manual"] as const;
 export type CheckinMethod = (typeof CHECKIN_METHODS)[number];
 
@@ -124,6 +140,7 @@ export const venueInput = z
   .strictObject({
     name,
     description,
+    category: z.enum(VENUE_CATEGORIES, { error: "เลือกหมวด" }),
     latitude: z
       .number({ error: "กรอกเป็นตัวเลข" })
       .min(-90, "ละติจูดอยู่ระหว่าง -90 ถึง 90")

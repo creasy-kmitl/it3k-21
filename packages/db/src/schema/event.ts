@@ -10,7 +10,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-import { CHECKIN_METHODS, EVENT_TYPES, type TicketRole } from "../event-rules";
+import { CHECKIN_METHODS, EVENT_TYPES, type TicketRole, VENUE_CATEGORIES } from "../event-rules";
 import type { Institution } from "../profile";
 import type { RichTextDoc } from "../rich-text";
 import { user } from "./auth";
@@ -30,7 +30,7 @@ const timestamps = () => ({
     .notNull(),
 });
 
-/** A place events happen, picked from a searchable list. */
+/** A place on the campus map: where events happen, and what people look for around them. */
 export const venue = sqliteTable(
   "venue",
   {
@@ -39,6 +39,9 @@ export const venue = sqliteTable(
       .$defaultFn(() => crypto.randomUUID()),
     name: text("name").notNull(),
     description: text("description"),
+    // Kept valid by `venueInput`, not a CHECK: adding one would rebuild the
+    // table, and on D1 that cascades into the rows that point here.
+    category: text("category", { enum: VENUE_CATEGORIES }).notNull().default("arena"),
     // Both or neither, for a map pin.
     latitude: real("latitude"),
     longitude: real("longitude"),

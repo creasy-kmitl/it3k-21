@@ -10,6 +10,7 @@ let app: ReturnType<typeof createVenueRoutes>;
 const hall = {
   name: "หอประชุมเจ้าพระยาสุรวงษ์ฯ",
   description: "",
+  category: "arena",
   latitude: 13.7299,
   longitude: 100.7782,
   externalUrl: "https://maps.app.goo.gl/example",
@@ -37,7 +38,10 @@ describe("venues", () => {
     await send("tech", "POST", "/", hall);
     const read = await send("art", "GET", "/");
     expect(read.res.status).toBe(200);
-    expect(read.body).toMatchObject({ items: [{ name: hall.name }], canManage: false });
+    expect(read.body).toMatchObject({ canManage: false });
+    expect(read.body.items).toContainEqual(
+      expect.objectContaining({ name: hall.name, category: "arena" }),
+    );
     expect((await send("athlete", "GET", "/")).res.status).toBe(403);
   });
 
@@ -68,6 +72,9 @@ describe("venues", () => {
     expect((await send("tech", "POST", "/", hall)).res.status).toBe(409);
     const half = await send("tech", "POST", "/", { ...hall, name: "สนามกีฬา", longitude: null });
     expect(half.res.status).toBe(400);
+    expect(
+      (await send("tech", "POST", "/", { ...hall, name: "x", category: "parking" })).res.status,
+    ).toBe(400);
     expect(
       (await send("tech", "POST", "/", { ...hall, name: "x", externalUrl: "http://x.test" })).res
         .status,
