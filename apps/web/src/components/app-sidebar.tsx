@@ -84,7 +84,7 @@ export function staffNavGroups(me: NavAccess | undefined): NavMainGroup[] {
         ...(inSports
           ? [{ title: "ประเภทกีฬา", to: "/staff/sports", icon: <MedalIcon /> } as const]
           : []),
-        ...(can("athletes.read")
+        ...(can("athletes.read") || can("athletes.names")
           ? [{ title: "นักกีฬา", to: "/staff/athletes", icon: <TrophyIcon /> } as const]
           : []),
         ...(can("competition.read")

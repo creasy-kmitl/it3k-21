@@ -18,6 +18,8 @@ type Client = ReturnType<typeof hc<AthleteRoutes>>;
 export type AthletePage = InferResponseType<Client["index"]["$get"], 200>;
 export type AthleteItem = AthletePage["items"][number];
 
+export type AthleteNamesPage = InferResponseType<Client["names"]["$get"], 200>;
+
 export type AthleteFilters = {
   q?: string;
   sportId?: string;
@@ -49,6 +51,12 @@ export function createAthletesApi(baseUrl: string, fetchImpl?: ClientRequestOpti
     async list(filters: AthleteFilters & { page: number }) {
       const { page, ...rest } = filters;
       const res = await client.index.$get({ query: { ...query(rest), page: String(page) } });
+      if (!res.ok) throw await toApiError(res);
+      return res.json();
+    },
+    async names(filters: Pick<AthleteFilters, "q" | "institution"> & { page: number }) {
+      const { page, ...rest } = filters;
+      const res = await client.names.$get({ query: { ...query(rest), page: String(page) } });
       if (!res.ok) throw await toApiError(res);
       return res.json();
     },

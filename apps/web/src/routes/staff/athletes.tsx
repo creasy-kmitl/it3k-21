@@ -78,6 +78,7 @@ import {
   parseDraft,
   toDraft,
 } from "@/components/registration-fields";
+import { AthleteNames } from "@/components/athlete-names";
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
 import { InstitutionLabel, InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
@@ -92,13 +93,21 @@ import { csvBlob } from "@/lib/csv";
 import { fileContentUrl } from "@/lib/files";
 import { PrivateFileLink, PrivateImage } from "@/components/private-file";
 import { optional, replacesHistory } from "@/lib/list-search";
+import { useMe } from "@/lib/users";
 import { downloadBlob } from "@/lib/qr-export";
 import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
 import { BusyRegion } from "@/components/busy-region";
 import { isRefreshing } from "@/lib/query-state";
 
+const VIEWS = ["own", "names"] as const;
+const VIEW_SEGMENTS = [
+  { value: "own", label: "สถาบันของฉัน" },
+  { value: "names", label: "ทุกสถาบัน (ชื่อและรูป)" },
+] satisfies { value: (typeof VIEWS)[number]; label: string }[];
+
 const searchSchema = z.object({
+  view: optional(z.enum(VIEWS)),
   q: optional(z.string().max(64)),
   sport: optional(z.string().max(64)),
   status: optional(z.enum(REGISTRATION_STATUSES)),
@@ -117,7 +126,7 @@ function RouteComponent() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
-    <AthletesPage
+    <StaffAthletes
       filters={{
         value: search,
         onChange: (patch) =>
@@ -127,6 +136,57 @@ function RouteComponent() {
           }),
       }}
     />
+  );
+}
+
+/**
+ * Registrations in full for the institutions the account may read, and for
+ * other institutions' ทะเบียน staff also everyone's names and photos.
+ */
+export function StaffAthletes({ filters: control }: { filters?: FilterControl<AthleteSearch> }) {
+  const me = useMe(useApis().users);
+  const [filters, setFilters] = useFilters(control);
+  const shared = { value: filters, onChange: setFilters };
+  if (me.isPending) {
+    return (
+      <div role="status" className="flex flex-col gap-2">
+        <span className="sr-only">กำลังโหลด</span>
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+      </div>
+    );
+  }
+  const access = me.data?.sportAccess;
+  // Whoever reads every registration has no use for the shorter list.
+  if (!access?.permissions.includes("athletes.names") || access.scope.kind === "all")
+    return <AthletesPage filters={shared} />;
+  if (!access.permissions.includes("athletes.read")) return <AthleteNames filters={shared} />;
+
+  const view = filters.view ?? "own";
+  const viewSwitch = (
+    <SegmentedControl
+      label="รายชื่อ"
+      segments={VIEW_SEGMENTS}
+      value={view}
+      // The two lists filter differently, so each starts from the top.
+      onChange={(next) =>
+        setFilters({
+          view: next === "own" ? undefined : next,
+          q: undefined,
+          sport: undefined,
+          status: undefined,
+          institution: undefined,
+          sort: undefined,
+          page: undefined,
+        })
+      }
+      className="w-max"
+    />
+  );
+  return view === "names" ? (
+    <AthleteNames filters={shared} viewSwitch={viewSwitch} />
+  ) : (
+    <AthletesPage filters={shared} viewSwitch={viewSwitch} />
   );
 }
 
@@ -228,7 +288,13 @@ const who = (item: AthleteItem) => `${item.athlete.name} ${item.division.name}`;
  * Athlete registrations for registration staff. The flags from the API only
  * decide which buttons show; the API checks every action and its scope.
  */
-export function AthletesPage({ filters: control }: { filters?: FilterControl<AthleteSearch> }) {
+export function AthletesPage({
+  filters: control,
+  viewSwitch,
+}: {
+  filters?: FilterControl<AthleteSearch>;
+  viewSwitch?: ReactNode;
+}) {
   const { athletes: api, sports: sportsApi } = useApis();
   const queryClient = useQueryClient();
   const [filters, setFilters] = useFilters(control);
@@ -364,12 +430,6 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
 
   const data = list.data;
   const scope = data?.scope;
-  // Set when the viewer sees every institution but may export only this one.
-  const exportOnly =
-    scope?.kind === "all" && data?.exportScope.kind === "institution"
-      ? data.exportScope.institution
-      : null;
-  const exportNote = exportOnly && `เฉพาะ ${institutionShort(exportOnly)}`;
   const counts = data?.counts;
   const allCount = counts ? counts.review + counts.approved + counts.rejected : null;
   const statusTabs = [
@@ -394,7 +454,6 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
   const items = data?.items ?? [];
   const selectable = !!(data?.canReview || data?.canExport);
   const chosen = items.filter((item) => selected.has(item.id));
-  const exportable = exportOnly ? chosen.filter((item) => item.institution === exportOnly) : chosen;
   const allChosen = items.length > 0 && chosen.length === items.length;
   // The dialog follows the row on screen, so it always shows the latest version
   // and closes once the row leaves the list (approved while on "รอตรวจสอบ").
@@ -436,24 +495,18 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>ส่งออกเป็น CSV</DropdownMenuLabel>
-                <DropdownMenuItem
-                  disabled={
-                    !!exportOnly && !!filters.institution && filters.institution !== exportOnly
-                  }
-                  onClick={() => exporting.mutate("filtered")}
-                >
+                <DropdownMenuItem onClick={() => exporting.mutate("filtered")}>
                   <Search aria-hidden />
-                  ตามตัวกรองตอนนี้ ({exportNote ?? `${data.total} รายการ`})
+                  ตามตัวกรองตอนนี้ ({data.total} รายการ)
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => exporting.mutate("all")}>
                   <Download aria-hidden />
-                  ทั้งหมด{exportNote && ` (${exportNote})`}
+                  ทั้งหมด
                 </DropdownMenuItem>
-                {exportable.length > 0 && (
-                  <DropdownMenuItem onClick={() => exporting.mutate(exportable)}>
+                {chosen.length > 0 && (
+                  <DropdownMenuItem onClick={() => exporting.mutate(chosen)}>
                     <Check aria-hidden />
-                    เฉพาะที่เลือก{exportOnly && `ของ ${institutionShort(exportOnly)}`} (
-                    {exportable.length} รายการ)
+                    เฉพาะที่เลือก ({chosen.length} รายการ)
                   </DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
@@ -461,6 +514,8 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
           </DropdownMenu>
         )}
       </div>
+
+      {viewSwitch}
 
       <div className="-mx-1 overflow-x-auto px-1">
         <SegmentedControl
@@ -695,10 +750,9 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
               size="sm"
               icon={Download}
               loading={exporting.isPending}
-              disabled={exportable.length === 0}
-              onClick={() => exporting.mutate(exportable)}
+              onClick={() => exporting.mutate(chosen)}
             >
-              ส่งออก{exportNote && `${exportNote} (${exportable.length} คน)`}
+              ส่งออก
             </LoadingButton>
           )}
           <Button

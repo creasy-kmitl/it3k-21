@@ -5,6 +5,7 @@ import {
   sportRegistration,
   sportRegistrationChange,
   user,
+  userProfile,
 } from "@it3k/db/schema/index";
 import { eq } from "drizzle-orm";
 
@@ -80,33 +81,22 @@ async function send<T = Record<string, unknown>>(
 const ids = (body: { items: Item[] }) => body.items.map((item) => item.athlete.userId).toSorted();
 
 describe("reading", () => {
-  test("managers and registration staff of any institution see every institution", async () => {
-    for (const who of [
-      "admin",
-      "tech",
-      "reg-head",
-      "reg-staff",
-      "kmutt-head",
-      "kmutt-staff",
-      "reg-none",
-    ]) {
+  test("managers and host registration see every institution", async () => {
+    for (const who of ["admin", "tech", "reg-head", "reg-staff"]) {
       const { res, body } = await send<{ items: Item[] }>(who, "GET", "/");
       expect(res.status).toBe(200);
       expect(ids(body)).toEqual(["kmitl-1", "kmutt-1", "kmutt-2"]);
-      const kmitl = await send<{ items: Item[] }>(who, "GET", "/?institution=kmitl");
-      expect(ids(kmitl.body)).toEqual(["kmitl-1"]);
     }
   });
 
-  test("the list says whose athletes the caller sees and whose they may export", async () => {
-    const own = { kind: "institution", institution: "kmutt" };
-    for (const [who, expected] of [
-      ["reg-head", { scope: { kind: "all" }, exportScope: { kind: "all" }, canExport: true }],
-      ["kmutt-staff", { scope: { kind: "all" }, exportScope: own, canExport: true }],
-      ["reg-none", { scope: { kind: "all" }, exportScope: { kind: "none" }, canExport: false }],
-      ["kmutt-sports", { scope: own, exportScope: own, canExport: true }],
-    ] as const) {
-      expect((await send(who, "GET", "/")).body).toMatchObject(expected);
+  test("other institutions' registration see only their own athletes", async () => {
+    for (const who of ["kmutt-head", "kmutt-staff"]) {
+      const { body } = await send<{ items: Item[] }>(who, "GET", "/?institution=kmitl");
+      expect(body.items).toEqual([]);
+      expect(ids((await send<{ items: Item[] }>(who, "GET", "/")).body)).toEqual([
+        "kmutt-1",
+        "kmutt-2",
+      ]);
     }
   });
 
@@ -177,9 +167,8 @@ describe("reading", () => {
     const approved = (await send<Page>("tech", "GET", "/?status=approved")).body;
     expect(approved.counts).toEqual(all.counts);
     expect(approved.total).toBe(1);
-    // Counts cover what the caller may see: sports staff of kmutt only their own.
-    expect((await send<Page>("kmutt-staff", "GET", "/")).body.counts).toEqual(all.counts);
-    const kmutt = (await send<Page>("kmutt-sports", "GET", "/")).body;
+    // Scope still applies: kmutt staff count only their own.
+    const kmutt = (await send<Page>("kmutt-staff", "GET", "/")).body;
     expect(kmutt.counts).toEqual({ review: 1, approved: 1, rejected: 0 });
   });
 
@@ -202,14 +191,52 @@ describe("reading", () => {
     expect((await send("art", "GET", "/")).res.status).toBe(403);
   });
 
-  test("export needs its own right and stays within the caller's institution", async () => {
-    for (const who of ["reg-staff", "reg-none"]) {
-      expect((await send(who, "GET", "/export")).res.status).toBe(403);
-    }
+  test("export follows the same scope and needs its own right", async () => {
+    expect((await send("reg-staff", "GET", "/export")).res.status).toBe(403);
     const { body } = await send<{ items: Item[] }>("kmutt-staff", "GET", "/export");
     expect(ids(body)).toEqual(["kmutt-1", "kmutt-2"]);
-    const kmitl = await send<{ items: Item[] }>("kmutt-staff", "GET", "/export?institution=kmitl");
-    expect(kmitl.body.items).toEqual([]);
+  });
+});
+
+describe("names", () => {
+  type Page = { items: Record<string, unknown>[]; hasMore: boolean };
+  const names = (who: string, query = "") => send<Page>(who, "GET", `/names${query}`);
+
+  test("registration staff outside KMITL get every athlete's name, photo and institution, nothing else", async () => {
+    await t.db.update(user).set({ image: "https://img/1" }).where(eq(user.id, "kmitl-1"));
+    for (const who of ["kmutt-staff", "kmutt-head", "reg-none"]) {
+      const { res, body } = await names(who);
+      expect(res.status).toBe(200);
+      expect(body.items).toEqual([
+        { name: "สมชาย kmitl-1", image: "https://img/1", institution: "kmitl" },
+        { name: "สมชาย kmutt-1", image: null, institution: "kmutt" },
+        { name: "สมชาย kmutt-2", image: null, institution: "kmutt" },
+      ]);
+    }
+  });
+
+  test("an athlete in several divisions is listed once, by account name without a profile", async () => {
+    await registration("kmitl-1", "badminton-singles-male", "kmitl");
+    await t.db.delete(userProfile).where(eq(userProfile.userId, "kmitl-1"));
+    const { body } = await names("kmutt-staff", "?institution=kmitl");
+    expect(body.items.map((item) => item.name)).toEqual(["Athlete kmitl-1"]);
+  });
+
+  test("search matches the name shown and nothing hidden", async () => {
+    expect((await names("kmutt-staff", "?q=kmitl-1")).body.items).toHaveLength(1);
+    // A student id, a phone number, and an account name the profile replaces.
+    for (const hidden of ["id-kmitl-1", "0812345678", "Athlete"]) {
+      expect((await names("kmutt-staff", `?q=${hidden}`)).body.items).toEqual([]);
+    }
+    expect((await names("kmutt-staff", "?status=approved")).res.status).toBe(400);
+  });
+
+  test("the full list stays closed to them", async () => {
+    expect((await send("reg-none", "GET", "/")).res.status).toBe(403);
+    expect((await send("reg-none", "GET", "/export")).res.status).toBe(403);
+    for (const who of ["kmutt-sports", "art"]) {
+      expect((await names(who)).res.status).toBe(403);
+    }
   });
 });
 
@@ -218,11 +245,13 @@ describe("reviewing", () => {
     send<Item & { message?: string }>(who, "PUT", `/${id}/status`, json);
 
   test("other institutions' registration or sports staff, or a leftover seat, cannot review", async () => {
-    for (const who of ["kmutt-staff", "kmutt-head", "kmutt-sports", "reg-none"]) {
-      for (const id of ["r-kmutt-1-football", "r-kmitl-1-football"]) {
-        const res = await review(who, id, { status: "approved", note: "", version: 1 });
-        expect(res.res.status).toBe(403);
-      }
+    for (const who of ["kmutt-staff", "kmutt-head", "kmutt-sports"]) {
+      const res = await review(who, "r-kmutt-1-football", {
+        status: "approved",
+        note: "",
+        version: 1,
+      });
+      expect(res.res.status).toBe(403);
     }
   });
 
@@ -337,17 +366,8 @@ describe("editing", () => {
   });
 
   test("only full managers edit", async () => {
-    for (const who of [
-      "reg-staff",
-      "kmutt-head",
-      "kmutt-staff",
-      "reg-none",
-      "kmutt-sports",
-      "tech-staff",
-    ]) {
-      for (const id of ["r-kmutt-1-football", "r-kmitl-1-football"]) {
-        expect((await send(who, "PUT", `/${id}`, edit)).res.status).toBe(403);
-      }
+    for (const who of ["reg-staff", "kmutt-head", "kmutt-sports", "tech-staff"]) {
+      expect((await send(who, "PUT", "/r-kmutt-1-football", edit)).res.status).toBe(403);
     }
   });
 

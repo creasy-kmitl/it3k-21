@@ -83,6 +83,10 @@ describe("staff menu", () => {
     expect(menu).not.toContain("/staff/standings");
   });
 
+  test("staff who may only see names still get the athletes page", () => {
+    expect(sportsMenu(["athletes.names"])).toContain("/staff/athletes");
+  });
+
   test("only those who may manage bot tokens see the page", () => {
     expect(menu("เครื่องมือ", [])).not.toContain("/staff/bot-tokens");
     expect(menu("เครื่องมือ", [], { canManageBotTokens: true })).toContain("/staff/bot-tokens");

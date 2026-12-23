@@ -10,8 +10,10 @@
 //   registerAthletes, KMITL staff                      kiosk, sport rules and reading athletes, every
 //                                                      institution; set accounts' institutions;
 //                                                      keep score and check athletes in to matches
-//   registerAthletes, any other institution            read athletes, every institution; export its own
-//   registerAthletes without an institution            read athletes, every institution
+//   registerAthletes, any other institution            read and export its own athletes; every
+//                                                      institution's by name and photo only
+//   registerAthletes without an institution            every institution's athletes, by name and
+//                                                      photo only
 //   assistSports, head/vice (KMITL)                    run competitions and edit sport rules
 //   assistSports, KMITL staff                          read competitions and keep score
 //   assistSports, any other institution                read and export its own athletes
@@ -34,6 +36,8 @@ export const SPORT_PERMISSIONS = [
   // Create, edit and delete sports, divisions, venues and events.
   "catalog.manage",
   "athletes.read",
+  // See every institution's athletes, by name and photo only, whatever the scope.
+  "athletes.names",
   // Approve, reject or reopen a registration.
   "athletes.review",
   // Change an athlete's registration details, student id and institution.
@@ -66,24 +70,10 @@ export type SportActor = Pick<
   "role" | "leadershipRole" | "departmentCode" | "institution" | "banned"
 >;
 
-export type SportAccess = {
-  can: ReadonlySet<SportPermission>;
-  /** Whose athletes the actor may export, review and edit, and see at events. */
-  scope: SportScope;
-  /** Whose athlete registrations the actor may look at. */
-  readScope: SportScope;
-};
+export type SportAccess = { can: ReadonlySet<SportPermission>; scope: SportScope };
 
-const NONE: SportAccess = {
-  can: new Set(),
-  scope: { kind: "none" },
-  readScope: { kind: "none" },
-};
-const FULL: SportAccess = {
-  can: new Set(SPORT_PERMISSIONS),
-  scope: { kind: "all" },
-  readScope: { kind: "all" },
-};
+const NONE: SportAccess = { can: new Set(), scope: { kind: "none" } };
+const FULL: SportAccess = { can: new Set(SPORT_PERMISSIONS), scope: { kind: "all" } };
 const RUN_COMPETITIONS = [
   "competition.read",
   "teams.manage",
@@ -94,7 +84,6 @@ const RUN_COMPETITIONS = [
 const STAFF: SportAccess = {
   can: new Set(["kiosk.operate", "athletes.read", "rules.edit", ...RUN_COMPETITIONS]),
   scope: { kind: "all" },
-  readScope: { kind: "all" },
 };
 // Account holders cannot change their own institution once it is set
 // (routes/profile); KMITL's ทะเบียน staff can, along with full rights.
@@ -109,31 +98,28 @@ const REG_KMITL_STAFF: SportAccess = {
     "users.setInstitution",
   ]),
   scope: { kind: "all" },
-  readScope: { kind: "all" },
-};
-// Whose athletes they may export depends on an institution, so they only read.
-const REG_NO_INSTITUTION: SportAccess = {
-  can: new Set(["athletes.read"]),
-  scope: { kind: "none" },
-  readScope: { kind: "all" },
 };
 // The sports department's leaders run competitions but not registrations or
 // the event kiosk; its staff stand by the courts and keep score.
 const SPORTS_LEADER: SportAccess = {
   can: new Set(["rules.edit", ...RUN_COMPETITIONS]),
   scope: { kind: "all" },
-  readScope: { kind: "all" },
 };
 const SPORTS_STAFF: SportAccess = {
   can: new Set(["competition.read", "matches.score"]),
   scope: { kind: "all" },
-  readScope: { kind: "all" },
+};
+const REG_NO_INSTITUTION: SportAccess = {
+  can: new Set(["athletes.names"]),
+  scope: { kind: "none" },
 };
 // Another institution's ทะเบียน or sports staff follow their own athletes'
 // registrations and approval status, but leave reviewing them to KMITL.
-function ownAthletes(institution: Institution): SportAccess {
-  const scope: SportScope = { kind: "institution", institution };
-  return { can: new Set(["athletes.read", "athletes.export"]), scope, readScope: scope };
+function ownAthletes(institution: Institution, also: readonly SportPermission[] = []): SportAccess {
+  return {
+    can: new Set(["athletes.read", "athletes.export", ...also]),
+    scope: { kind: "institution", institution },
+  };
 }
 
 export function sportAccess(actor: SportActor | null): SportAccess {
@@ -151,9 +137,10 @@ export function sportAccess(actor: SportActor | null): SportAccess {
   // A seat always belongs to the account's own department.
   if (actor.leadershipRole && mayHoldSeat(actor.institution)) return FULL;
   if (runs) return STAFF;
+  // Without an institution nobody can tell whose registrations they may read.
   if (!actor.institution) return REG_NO_INSTITUTION;
   if (actor.institution === HOST_INSTITUTION) return REG_KMITL_STAFF;
-  return { ...ownAthletes(actor.institution), readScope: { kind: "all" } };
+  return ownAthletes(actor.institution, ["athletes.names"]);
 }
 
 export function canSport(actor: SportActor | null, permission: SportPermission): boolean {
