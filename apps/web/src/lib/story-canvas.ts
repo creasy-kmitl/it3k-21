@@ -61,8 +61,9 @@ type Pen = { ctx: Context; pictures: Pictures; scale: number };
 /** A band of the picture: how tall it is, and how to draw it from a given top. */
 type Section = { height: number; paint: (top: number) => void };
 
-export async function renderStory(story: Story): Promise<Blob> {
-  const [pictures] = await Promise.all([loadPictures(story), loadFonts(story)]);
+export async function renderStory(story: Story, asOf: string | null): Promise<Blob> {
+  const footer = [asOf, window.location.host].filter(Boolean).join(" · ");
+  const [pictures] = await Promise.all([loadPictures(story), loadFonts(story, footer)]);
   const { canvas, context: ctx } = canvasOf(WIDTH, HEIGHT);
   const pen = { ctx, pictures, scale: 1 };
   paintBackdrop(pen, story);
@@ -73,10 +74,10 @@ export async function renderStory(story: Story): Promise<Blob> {
     sections = sectionsOf(pen, story);
   }
   stack(sections);
-  paintText(ctx, layout(ctx, window.location.host, { face: "sans", size: 34, width: INNER }), {
+  paintText(ctx, layout(ctx, footer, { face: "sans", size: 34, min: 26, width: INNER }), {
     x: MIDDLE,
     top: SAFE_BOTTOM - 62,
-    fill: bone(0.6),
+    fill: bone(asOf ? 0.8 : 0.6),
   });
   paintGrain(ctx);
   return toBlob(canvas, STORY_TYPE);
@@ -99,8 +100,8 @@ function sectionsOf(pen: Pen, story: Story): Section[] {
  * Canvas text does not load webfonts, and Thai sits in files of its own, so
  * ask for the very letters to be drawn. A face that fails falls back.
  */
-async function loadFonts(story: Story) {
-  const text = `${JSON.stringify(story)}${window.location.host} IT3K THE 21ST ON AIR KICK OFF VS`;
+async function loadFonts(story: Story, footer: string) {
+  const text = `${JSON.stringify(story)}${footer} IT3K THE 21ST ON AIR KICK OFF VS`;
   await Promise.allSettled(
     Object.entries(FACES).map(([face, family]) =>
       document.fonts.load(`${WEIGHTS[face as Face]} 100px ${family}`, text),

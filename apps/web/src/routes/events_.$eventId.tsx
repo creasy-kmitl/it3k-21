@@ -138,7 +138,7 @@ export function EventView({ eventId }: { eventId: string }) {
     <article className="flex w-full flex-col gap-6">
       <div className="flex items-center justify-between gap-2">
         <BackToEvents />
-        <ShareButton target={eventShare(item)} />
+        <ShareButton target={eventShare(item, detail.dataUpdatedAt)} />
       </div>
       {/* Phones read the ticket before the details; wide screens keep it beside them, in view. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:gap-x-12">

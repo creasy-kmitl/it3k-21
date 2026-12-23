@@ -154,14 +154,14 @@ describe("a match's story", () => {
   });
 
   test("names no athletes, staff or referees", () => {
-    const story = JSON.stringify(matchShare(matchPage()));
+    const story = JSON.stringify(matchShare(matchPage(), MORNING));
     for (const name of ["สมชาย", "สมศักดิ์", "มานะ", "โค้ชเอ", "กรรมการบี"]) {
       expect(story).not.toContain(name);
     }
   });
 
   test("shares its page under a title without the score", () => {
-    const target = matchShare(matchPage());
+    const target = matchShare(matchPage(), MORNING);
     expect(target.title).toBe("ฟุตบอล · สจล. พบ มจธ.");
     expect(target.path).toBe("/matches/m-1");
   });
@@ -181,7 +181,7 @@ describe("the medal table's story", () => {
       ["1", "มจธ.", "2", "1", "3", true],
       ["2", "สจล.", "2", "1", "3", false],
     ]);
-    expect(JSON.stringify(medalShare([medalRow("kmutt", 1, 987)]))).not.toContain("987");
+    expect(JSON.stringify(medalShare([medalRow("kmutt", 1, 987)], MORNING))).not.toContain("987");
   });
 
   test("before any result nobody leads", () => {
@@ -237,7 +237,7 @@ const tables = (target: ReturnType<typeof divisionShare>) =>
 
 describe("a division's stories", () => {
   test("one picture per group that has teams, with a leader only once there are points", () => {
-    const target = divisionShare(division());
+    const target = divisionShare(division(), MORNING);
     expect(target.path).toBe("/standings#division-d-1");
     expect(target.stories.map(({ label }) => label)).toEqual(["สาย A", "สาย B"]);
     expect(
@@ -273,6 +273,7 @@ describe("a division's stories", () => {
           { id: "b", stageName: "รอบสอง", name: "สาย A", rows },
         ],
       }),
+      MORNING,
     );
     expect(target.stories.map(({ label }) => label)).toEqual(["รอบแรก · สาย A", "รอบสอง · สาย A"]);
   });
@@ -281,7 +282,7 @@ describe("a division's stories", () => {
     const groups = [{ id: "a", stageName: "Round Robin", name: "A", rows: [row("A1", 1, 2)] }];
     const points = { win: 1, draw: 0, loss: 0, forfeit: 0 };
     const headings = (tiebreaks: StandingsDivision["tiebreaks"]) =>
-      tables(divisionShare(division({ groups, points, tiebreaks })))[0]?.[0];
+      tables(divisionShare(division({ groups, points, tiebreaks }), MORNING))[0]?.[0];
     expect(headings(["firstPlaces", "topFour"])).toEqual({
       แข่ง: "3",
       "อันดับ 1": "2",
@@ -315,7 +316,7 @@ describe("an event's story", () => {
   } as unknown as EventDetail;
 
   test("says what, when and where, and links by its slug", () => {
-    const target = eventShare(event);
+    const target = eventShare(event, MORNING);
     expect(target.path).toBe("/events/concert");
     expect(target.stories[0]?.story).toEqual({
       kind: "event",
@@ -328,7 +329,33 @@ describe("an event's story", () => {
     });
   });
 
+  test("says when it was true until the event ends", () => {
+    const end = Date.parse(event.endAt);
+    expect(eventShare(event, end - HOUR).asOf).toStartWith("ข้อมูล ณ ");
+    expect(eventShare(event, end).asOf).toBeNull();
+  });
+
   test("says nothing about the viewer's own ticket", () => {
-    expect(JSON.stringify(eventShare(event))).not.toMatch(/tk-secret|543|21|signedIn/);
+    expect(JSON.stringify(eventShare(event, MORNING))).not.toMatch(/tk-secret|543|21|signedIn/);
+  });
+});
+
+describe("when a picture was true", () => {
+  const NOW = "ข้อมูล ณ 25 ธ.ค. 69 10:00 น.";
+
+  test("a match says it until it is finished or cancelled", () => {
+    const asOf = (status: MatchPage["status"]) => matchShare(matchPage({ status }), MORNING).asOf;
+    expect((["scheduled", "checkin", "live", "postponed"] as const).map(asOf)).toEqual([
+      NOW,
+      NOW,
+      NOW,
+      NOW,
+    ]);
+    expect((["finished", "cancelled"] as const).map(asOf)).toEqual([null, null]);
+  });
+
+  test("tables always do", () => {
+    expect(medalShare([], MORNING).asOf).toBe(NOW);
+    expect(divisionShare(division(), MORNING).asOf).toBe(NOW);
   });
 });

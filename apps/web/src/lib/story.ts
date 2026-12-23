@@ -80,8 +80,12 @@ export type ShareTarget = {
   /** From the site's root; the origin is added when sharing. */
   path: string;
   fileName: string;
+  /** When the pictures were true, for what may still change; null once it is settled. */
+  asOf: string | null;
   stories: { label: string; story: Story }[];
 };
+
+const asOfLabel = (ms: number) => `ข้อมูล ณ ${formatBangkok(ms, "dateTime")} น.`;
 
 const teamOf = (side: { name: string; team: { institution: string } | null }): Team => ({
   name: side.name || "รอผล",
@@ -205,12 +209,15 @@ export function matchStory(match: MatchPage): MatchStory {
   };
 }
 
-export function matchShare(match: MatchPage): ShareTarget {
+/** `loadedAt` is when the data arrived, here and below: a stale page must not pass for news. */
+export function matchShare(match: MatchPage, loadedAt: number): ShareTarget {
+  const settled = match.status === "finished" || match.status === "cancelled";
   const what = versusOf(match) ? sidesLabel(match.sides) : roundLabel(match);
   return {
     title: [match.division.name, what].filter(Boolean).join(" · "),
     path: `/matches/${encodeURIComponent(match.id)}`,
     fileName: `it3k-match-${match.id}.jpg`,
+    asOf: settled ? null : asOfLabel(loadedAt),
     stories: [{ label: match.division.name, story: matchStory(match) }],
   };
 }
@@ -239,11 +246,12 @@ export function medalStory(rows: Medals["rows"]): TableStory {
   };
 }
 
-export function medalShare(rows: Medals["rows"]): ShareTarget {
+export function medalShare(rows: Medals["rows"], loadedAt: number): ShareTarget {
   return {
     title: "ตารางเหรียญ IT3Kings",
     path: "/standings",
     fileName: "it3k-medals.jpg",
+    asOf: asOfLabel(loadedAt),
     stories: [{ label: "ตารางเหรียญ", story: medalStory(rows) }],
   };
 }
@@ -288,13 +296,14 @@ export function standingsStory(division: StandingsDivision, group: Group): Table
 }
 
 /** One picture per group that has teams. */
-export function divisionShare(division: StandingsDivision): ShareTarget {
+export function divisionShare(division: StandingsDivision, loadedAt: number): ShareTarget {
   const groups = division.groups.filter((group) => group.rows.length > 0);
   const oneStage = new Set(groups.map((group) => group.stageName)).size === 1;
   return {
     title: `ตารางคะแนน ${division.name}`,
     path: `/standings#division-${division.id}`,
     fileName: `it3k-standings-${division.id}.jpg`,
+    asOf: asOfLabel(loadedAt),
     stories: groups.map((group) => ({
       label: oneStage ? group.name : `${group.stageName} · ${group.name}`,
       story: standingsStory(division, group),
@@ -315,11 +324,12 @@ export function eventStory(event: EventDetail): EventStory {
   };
 }
 
-export function eventShare(event: EventDetail): ShareTarget {
+export function eventShare(event: EventDetail, loadedAt: number): ShareTarget {
   return {
     title: event.name,
     path: eventPath(event),
     fileName: `it3k-event-${ticketRef(event)}.jpg`,
+    asOf: Date.parse(event.endAt) <= loadedAt ? null : asOfLabel(loadedAt),
     stories: [{ label: event.name, story: eventStory(event) }],
   };
 }

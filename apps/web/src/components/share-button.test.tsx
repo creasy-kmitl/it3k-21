@@ -18,6 +18,7 @@ const target = (...titles: string[]): ShareTarget => ({
   title: "ตารางคะแนน ฟุตบอล",
   path: "/standings#division-d-1",
   fileName: "it3k.jpg",
+  asOf: "10:00",
   stories: titles.map((title) => ({ label: title, story: table(title) })),
 });
 const LINK = "http://localhost/standings#division-d-1";
@@ -47,7 +48,10 @@ afterEach(() => {
   for (const key of stubbed) Reflect.deleteProperty(navigator, key);
 });
 
-function setup(draw: (story: Story) => Promise<Blob>, first = target("สาย A")) {
+function setup(
+  draw: (story: Story, asOf: string | null) => Promise<Blob>,
+  first = target("สาย A"),
+) {
   const client = new QueryClient();
   const ui = (shown: ShareTarget) => (
     <QueryClientProvider client={client}>
@@ -123,17 +127,17 @@ describe("sharing the picture", () => {
   test("draws again when the story changes, not when it only arrives again", async () => {
     browser({ share, canShare: () => true });
     const drawn: string[] = [];
-    const { show } = setup(async (story) => {
-      if (story.kind === "table") drawn.push(story.title);
+    const { show } = setup(async (story, asOf) => {
+      if (story.kind === "table") drawn.push(`${story.title} ${asOf}`);
       return picture(story);
     });
     await ready();
-    show(target("สาย A"));
+    show({ ...target("สาย A"), asOf: "10:01" });
     await ready();
-    expect(drawn).toEqual(["สาย A"]);
-    show(target("2 : 1"));
+    expect(drawn).toEqual(["สาย A 10:00"]);
+    show({ ...target("2 : 1"), asOf: "10:02" });
     await waitFor(() => expect(button("แชร์ลงสตอรี่").disabled).toBe(false));
-    expect(drawn).toEqual(["สาย A", "2 : 1"]);
+    expect(drawn).toEqual(["สาย A 10:00", "2 : 1 10:02"]);
     fireEvent.click(button("แชร์ลงสตอรี่"));
     expect(await shared[0]?.files?.[0]?.text()).toBe("2 : 1");
   });

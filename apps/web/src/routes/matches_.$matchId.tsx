@@ -140,7 +140,7 @@ export function MatchView({ matchId }: { matchId: string }) {
               จัดการแมตช์
             </Button>
           )}
-          <ShareButton target={matchShare(query.data)} />
+          <ShareButton target={matchShare(query.data, query.dataUpdatedAt)} />
         </div>
       </div>
       <MatchDetail match={query.data} />

@@ -21,7 +21,7 @@ import { canShareFile, share } from "@/lib/share";
 import type { ShareTarget, Story } from "@/lib/story";
 import { STORY_TYPE, renderStory } from "@/lib/story-canvas";
 
-type Draw = (story: Story) => Promise<Blob>;
+type Draw = (story: Story, asOf: string | null) => Promise<Blob>;
 
 /** Opens a picture made for an Instagram story, and the page's link, ready to share. */
 export function ShareButton({
@@ -60,12 +60,13 @@ export function ShareButton({
 /**
  * The story as a file, drawn ahead of the tap because the share sheet only
  * opens straight from one. Keyed by what the story says, so a poll that
- * changes nothing draws nothing, and an outdated drawing is dropped.
+ * changes nothing draws nothing, and an outdated drawing is dropped. `asOf` stays
+ * out of the key for that: the time on the picture is when it was drawn from.
  */
-function useStoryPicture(story: Story | undefined, draw: Draw) {
+function useStoryPicture(story: Story | undefined, asOf: string | null, draw: Draw) {
   return useQuery({
     queryKey: ["story-picture", story],
-    queryFn: () => (story ? draw(story) : Promise.reject(new Error("no story"))),
+    queryFn: () => (story ? draw(story, asOf) : Promise.reject(new Error("no story"))),
     enabled: !!story,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
@@ -106,7 +107,7 @@ async function shareFile(file: File) {
 function ShareOptions({ target, draw }: { target: ShareTarget; draw: Draw }) {
   const [chosen, setChosen] = useState(target.stories[0]?.label);
   const picked = target.stories.find(({ label }) => label === chosen) ?? target.stories[0];
-  const picture = useStoryPicture(picked?.story, draw);
+  const picture = useStoryPicture(picked?.story, target.asOf, draw);
   const url = useObjectUrl(picture.data);
   const asFile = (parts: BlobPart[]) => new File(parts, target.fileName, { type: STORY_TYPE });
   const file = picture.data && asFile([picture.data]);

@@ -68,7 +68,9 @@ export function StandingsView() {
           <BlockTitle as="h2" id="medal-table" icon={Trophy}>
             ตารางเหรียญ
           </BlockTitle>
-          {medals.data && <ShareButton target={medalShare(medals.data.rows)} />}
+          {medals.data && (
+            <ShareButton target={medalShare(medals.data.rows, medals.dataUpdatedAt)} />
+          )}
         </div>
         {medals.isPending ? (
           loading
@@ -133,7 +135,7 @@ export function StandingsView() {
           />
         ) : (
           divisions.map((division) => {
-            const target = divisionShare(division);
+            const target = divisionShare(division, standings.dataUpdatedAt);
             return (
               <DivisionStandings
                 key={division.id}
