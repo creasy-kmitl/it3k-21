@@ -86,6 +86,15 @@ html {
   /* A reel that slides by half its width, so a list drawn twice loops without a seam. */
   --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
 
+  /* A kiosk result's bar, running down until it clears itself. */
+  --animate-countdown: countdown var(--countdown, 3s) linear forwards;
+
+  @keyframes countdown {
+    to {
+      transform: scaleX(0);
+    }
+  }
+
   @keyframes marquee {
     from {
       transform: translateX(0);

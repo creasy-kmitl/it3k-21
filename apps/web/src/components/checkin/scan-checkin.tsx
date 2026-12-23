@@ -91,7 +91,7 @@ export function useScanCheckIn({ eventKey, id }: { eventKey: string; id: string 
   onCode.current = (raw: string) => {
     if (pending) return;
     const code = gate(raw);
-    // A ticket's QR, or the profile barcode (an account id).
+    // A ticket's QR, or an account id typed by hand.
     if (code) checkIn.mutate(parseScan(code));
   };
   const handleCode = useCallback((code: string) => onCode.current(code), []);
@@ -127,10 +127,11 @@ export function useScanCheckIn({ eventKey, id }: { eventKey: string; id: string 
 
 export type ScanCheckIn = ReturnType<typeof useScanCheckIn>;
 
+/** Staff pages keep their colours; the full-screen kiosk (`ci:`) takes the posters'. */
 const TONES = {
-  success: "bg-emerald-600 text-white",
-  warning: "bg-amber-500 text-black",
-  error: "bg-destructive text-white",
+  success: "bg-emerald-600 text-white ci:bg-ci-green ci:text-ci-bone",
+  warning: "bg-amber-500 text-black ci:bg-amber-400 ci:text-ci-ink",
+  error: "bg-destructive text-white ci:bg-ci-scarlet ci:text-ci-bone",
 } as const;
 
 /**
@@ -192,17 +193,28 @@ export function ticketLabel(ticket: CheckinTicket) {
     : ticket.typeName;
 }
 
+/** The aiming frame's four corners, on the full-screen kiosk. */
+const CORNERS = [
+  "-top-1 -left-1 rounded-tl-2xl border-t-8 border-l-8",
+  "-top-1 -right-1 rounded-tr-2xl border-t-8 border-r-8",
+  "-bottom-1 -left-1 rounded-bl-2xl border-b-8 border-l-8",
+  "-right-1 -bottom-1 rounded-br-2xl border-r-8 border-b-8",
+];
+
 /** The camera preview, scanning frames while it runs, with a switch for multi-camera devices. */
 export function CheckinCamera({
   decoderFactory,
   onCode,
   className,
+  status,
   children,
 }: {
   decoderFactory: () => Promise<Decoder>;
   onCode: (code: string) => void;
   /** Sizing for where the camera sits; the box is 16:9 unless this changes it. */
   className?: string;
+  /** Under the aiming frame while the camera runs, such as "ready". */
+  status?: React.ReactNode;
   /** Laid over the camera, such as a result. */
   children?: React.ReactNode;
 }) {
@@ -267,7 +279,7 @@ export function CheckinCamera({
     // over it, so starting the camera never moves anything.
     <section
       className={cn(
-        "relative aspect-video w-full overflow-hidden rounded-3xl border bg-muted",
+        "relative aspect-video w-full overflow-hidden rounded-3xl border bg-muted ci:border-ci-scarlet/40 ci:bg-ci-bone/[0.04] ci:shadow-[0_0_60px_-24px] ci:shadow-ci-scarlet",
         className,
       )}
     >
@@ -281,8 +293,21 @@ export function CheckinCamera({
       {state === "on" && (
         <div
           aria-hidden
-          className="pointer-events-none absolute top-1/2 left-1/2 aspect-[3/2] h-[72%] -translate-1/2 rounded-2xl border-4 border-white/80 shadow-[0_0_0_9999px_rgb(0_0_0/0.25)]"
-        />
+          className="pointer-events-none absolute top-1/2 left-1/2 aspect-[3/2] h-[72%] -translate-1/2 rounded-2xl border-4 border-white/80 shadow-[0_0_0_9999px_rgb(0_0_0/0.25)] ci:border-2 ci:border-ci-bone/40 ci:shadow-[0_0_0_9999px_rgb(11_11_11/0.55)]"
+        >
+          {CORNERS.map((corner) => (
+            <span
+              key={corner}
+              className={cn(
+                "absolute hidden size-12 border-ci-scarlet ci:block wide:size-16",
+                corner,
+              )}
+            />
+          ))}
+        </div>
+      )}
+      {state === "on" && status && (
+        <div className="absolute inset-x-0 bottom-[2.5%] flex justify-center">{status}</div>
       )}
       {state !== "on" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto p-6 text-center text-muted-foreground wide-xl:text-lg">
@@ -324,6 +349,7 @@ export function ScanForm({
   input,
   keepFocused = false,
   label = "รหัสตั๋วหรือรหัสผู้ใช้",
+  placeholder = "สแกนด้วยเครื่องสแกน หรือพิมพ์รหัสแล้วกด Enter",
   className,
   inputClassName,
   buttonClassName,
@@ -335,6 +361,7 @@ export function ScanForm({
   keepFocused?: boolean;
   /** What the box asks for, read out by screen readers. */
   label?: string;
+  placeholder?: string;
   className?: string;
   inputClassName?: string;
   buttonClassName?: string;
@@ -353,7 +380,7 @@ export function ScanForm({
         ref={input}
         autoComplete="off"
         aria-label={label}
-        placeholder="สแกนด้วยเครื่องสแกน หรือพิมพ์รหัสแล้วกด Enter"
+        placeholder={placeholder}
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
         onBlur={keepFocused ? () => focusOnDesk(input) : undefined}
