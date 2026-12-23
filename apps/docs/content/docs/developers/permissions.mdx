@@ -48,16 +48,19 @@ route ถาม policy เสมอ ห้ามเช็กบทบาท ท�
 
 ### ระบบกีฬา (`sportAccess`)
 
-| ผู้ใช้                                                        | permissions                                                                                                                    | ขอบเขต       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------ |
-| admin, หัวหน้า/รอง `runSports` หรือ `registerAthletes` (สจล.) | ทั้งหมด                                                                                                                        | ทุกสถาบัน    |
-| สตาฟ `runSports`                                              | `kiosk.operate`, `athletes.read`, `rules.edit` + แข่งขันทั้งหมด                                                                | ทุกสถาบัน    |
-| สตาฟ `registerAthletes` สจล.                                  | `kiosk.operate`, `athletes.read`, `rules.edit`, `competition.read`, `matches.score`, `matches.checkin`, `users.setInstitution` | ทุกสถาบัน    |
-| สตาฟ `registerAthletes` สถาบันอื่น                            | `athletes.read`, `athletes.export`                                                                                             | สถาบันตัวเอง |
-| สตาฟ `registerAthletes` ไม่มีสถาบัน                           | —                                                                                                                              | —            |
-| หัวหน้า/รอง `assistSports` (สจล.)                             | `rules.edit` + แข่งขันทั้งหมด                                                                                                  | ทุกสถาบัน    |
-| สตาฟ `assistSports` สจล.                                      | `competition.read`, `matches.score`                                                                                            | ทุกสถาบัน    |
-| สตาฟ `assistSports` สถาบันอื่น                                | —                                                                                                                              | —            |
+| ผู้ใช้                                                        | permissions                                                                                                                    | ขอบเขต                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| admin, หัวหน้า/รอง `runSports` หรือ `registerAthletes` (สจล.) | ทั้งหมด                                                                                                                        | ทุกสถาบัน                              |
+| สตาฟ `runSports`                                              | `kiosk.operate`, `athletes.read`, `rules.edit` + แข่งขันทั้งหมด                                                                | ทุกสถาบัน                              |
+| สตาฟ `registerAthletes` สจล.                                  | `kiosk.operate`, `athletes.read`, `rules.edit`, `competition.read`, `matches.score`, `matches.checkin`, `users.setInstitution` | ทุกสถาบัน                              |
+| สตาฟ `registerAthletes` สถาบันอื่น                            | `athletes.read`, `athletes.export`                                                                                             | สถาบันตัวเอง (อ่านนักกีฬาได้ทุกสถาบัน) |
+| สตาฟ `registerAthletes` ไม่มีสถาบัน                           | `athletes.read`                                                                                                                | — (อ่านนักกีฬาได้ทุกสถาบัน)            |
+| หัวหน้า/รอง `assistSports` (สจล.)                             | `rules.edit` + แข่งขันทั้งหมด                                                                                                  | ทุกสถาบัน                              |
+| สตาฟ `assistSports` สจล.                                      | `competition.read`, `matches.score`                                                                                            | ทุกสถาบัน                              |
+| สตาฟ `assistSports` สถาบันอื่น                                | —                                                                                                                              | —                                      |
+
+ขอบเขตมีสองค่า `readScope` ใช้กับการดูใบสมัครนักกีฬาและรูปบัตรนักศึกษา ส่วน `scope` ใช้กับการส่งออก อนุมัติ แก้ไข และรายชื่อผู้เข้าร่วมกิจกรรม
+สองค่านี้ต่างกันเฉพาะสตาฟ `registerAthletes` ที่ไม่ใช่ สจล.
 
 "แข่งขันทั้งหมด" คือ `competition.read`, `teams.manage`, `matches.manage`, `matches.score` และ `matches.checkin`
 แยกจาก `kiosk.operate` เพื่อให้ฝ่ายกีฬาจัดการแข่งได้โดยไม่ได้ Kiosk เช็คอินของกิจกรรมไปด้วย

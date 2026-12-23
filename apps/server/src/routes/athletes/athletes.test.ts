@@ -50,6 +50,7 @@ beforeEach(async () => {
   // One head seat per department, so the other institution's leader is vicehead.
   await t.seedUser("kmutt-head", { department: "ทะเบียน", seat: "vicehead", institution: "kmutt" });
   await t.seedUser("kmutt-staff", { department: "ทะเบียน", institution: "kmutt" });
+  await t.seedUser("reg-none", { department: "ทะเบียน" });
   await t.seedUser("kmutt-sports", { department: "กีฬา", institution: "kmutt" });
   await t.seedUser("art", { department: "Art", institution: "kmitl" });
   for (const [id, institution] of [
@@ -79,22 +80,33 @@ async function send<T = Record<string, unknown>>(
 const ids = (body: { items: Item[] }) => body.items.map((item) => item.athlete.userId).toSorted();
 
 describe("reading", () => {
-  test("managers and host registration see every institution", async () => {
-    for (const who of ["admin", "tech", "reg-head", "reg-staff"]) {
+  test("managers and registration staff of any institution see every institution", async () => {
+    for (const who of [
+      "admin",
+      "tech",
+      "reg-head",
+      "reg-staff",
+      "kmutt-head",
+      "kmutt-staff",
+      "reg-none",
+    ]) {
       const { res, body } = await send<{ items: Item[] }>(who, "GET", "/");
       expect(res.status).toBe(200);
       expect(ids(body)).toEqual(["kmitl-1", "kmutt-1", "kmutt-2"]);
+      const kmitl = await send<{ items: Item[] }>(who, "GET", "/?institution=kmitl");
+      expect(ids(kmitl.body)).toEqual(["kmitl-1"]);
     }
   });
 
-  test("other institutions' registration see only their own athletes", async () => {
-    for (const who of ["kmutt-head", "kmutt-staff"]) {
-      const { body } = await send<{ items: Item[] }>(who, "GET", "/?institution=kmitl");
-      expect(body.items).toEqual([]);
-      expect(ids((await send<{ items: Item[] }>(who, "GET", "/")).body)).toEqual([
-        "kmutt-1",
-        "kmutt-2",
-      ]);
+  test("the list says whose athletes the caller sees and whose they may export", async () => {
+    const own = { kind: "institution", institution: "kmutt" };
+    for (const [who, expected] of [
+      ["reg-head", { scope: { kind: "all" }, exportScope: { kind: "all" }, canExport: true }],
+      ["kmutt-staff", { scope: { kind: "all" }, exportScope: own, canExport: true }],
+      ["reg-none", { scope: { kind: "all" }, exportScope: { kind: "none" }, canExport: false }],
+      ["kmutt-sports", { scope: own, exportScope: own, canExport: true }],
+    ] as const) {
+      expect((await send(who, "GET", "/")).body).toMatchObject(expected);
     }
   });
 
@@ -165,8 +177,9 @@ describe("reading", () => {
     const approved = (await send<Page>("tech", "GET", "/?status=approved")).body;
     expect(approved.counts).toEqual(all.counts);
     expect(approved.total).toBe(1);
-    // Scope still applies: kmutt staff count only their own.
-    const kmutt = (await send<Page>("kmutt-staff", "GET", "/")).body;
+    // Counts cover what the caller may see: sports staff of kmutt only their own.
+    expect((await send<Page>("kmutt-staff", "GET", "/")).body.counts).toEqual(all.counts);
+    const kmutt = (await send<Page>("kmutt-sports", "GET", "/")).body;
     expect(kmutt.counts).toEqual({ review: 1, approved: 1, rejected: 0 });
   });
 
@@ -189,10 +202,14 @@ describe("reading", () => {
     expect((await send("art", "GET", "/")).res.status).toBe(403);
   });
 
-  test("export follows the same scope and needs its own right", async () => {
-    expect((await send("reg-staff", "GET", "/export")).res.status).toBe(403);
+  test("export needs its own right and stays within the caller's institution", async () => {
+    for (const who of ["reg-staff", "reg-none"]) {
+      expect((await send(who, "GET", "/export")).res.status).toBe(403);
+    }
     const { body } = await send<{ items: Item[] }>("kmutt-staff", "GET", "/export");
     expect(ids(body)).toEqual(["kmutt-1", "kmutt-2"]);
+    const kmitl = await send<{ items: Item[] }>("kmutt-staff", "GET", "/export?institution=kmitl");
+    expect(kmitl.body.items).toEqual([]);
   });
 });
 
@@ -201,13 +218,11 @@ describe("reviewing", () => {
     send<Item & { message?: string }>(who, "PUT", `/${id}/status`, json);
 
   test("other institutions' registration or sports staff, or a leftover seat, cannot review", async () => {
-    for (const who of ["kmutt-staff", "kmutt-head", "kmutt-sports"]) {
-      const res = await review(who, "r-kmutt-1-football", {
-        status: "approved",
-        note: "",
-        version: 1,
-      });
-      expect(res.res.status).toBe(403);
+    for (const who of ["kmutt-staff", "kmutt-head", "kmutt-sports", "reg-none"]) {
+      for (const id of ["r-kmutt-1-football", "r-kmitl-1-football"]) {
+        const res = await review(who, id, { status: "approved", note: "", version: 1 });
+        expect(res.res.status).toBe(403);
+      }
     }
   });
 
@@ -322,8 +337,17 @@ describe("editing", () => {
   });
 
   test("only full managers edit", async () => {
-    for (const who of ["reg-staff", "kmutt-head", "kmutt-sports", "tech-staff"]) {
-      expect((await send(who, "PUT", "/r-kmutt-1-football", edit)).res.status).toBe(403);
+    for (const who of [
+      "reg-staff",
+      "kmutt-head",
+      "kmutt-staff",
+      "reg-none",
+      "kmutt-sports",
+      "tech-staff",
+    ]) {
+      for (const id of ["r-kmutt-1-football", "r-kmitl-1-football"]) {
+        expect((await send(who, "PUT", `/${id}`, edit)).res.status).toBe(403);
+      }
     }
   });
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 import type { AthleteItem, AthletePage, AthletesApi } from "@/lib/athletes";
@@ -71,6 +71,7 @@ function listPage(overrides: Partial<AthletePage> = {}): AthletePage {
     page: 1,
     hasMore: false,
     scope: { kind: "institution", institution: "kmutt" },
+    exportScope: { kind: "institution", institution: "kmutt" },
     canReview: true,
     canEdit: false,
     canExport: true,
@@ -207,6 +208,7 @@ describe("/staff/athletes", () => {
     const view = setup(
       listPage({
         scope: { kind: "all" },
+        exportScope: { kind: "none" },
         canReview: false,
         canEdit: false,
         canExport: false,
@@ -227,12 +229,15 @@ describe("/staff/athletes", () => {
 
   test("managers edit the student id, institution and fields", async () => {
     const edited: unknown[] = [];
-    const view = setup(listPage({ scope: { kind: "all" }, canEdit: true }), {
-      edit: async (id, json) => {
-        edited.push([id, json]);
-        return item();
+    const view = setup(
+      listPage({ scope: { kind: "all" }, exportScope: { kind: "all" }, canEdit: true }),
+      {
+        edit: async (id, json) => {
+          edited.push([id, json]);
+          return item();
+        },
       },
-    });
+    );
     const details = await openDetails(view);
     fireEvent.click(details.getByRole("button", { name: "แก้ไขข้อมูล" }));
     fireEvent.change(view.getByLabelText("รหัสนักศึกษา"), { target: { value: "65070002" } });
@@ -295,6 +300,74 @@ describe("/staff/athletes lists", () => {
     fireEvent.click(await view.findByRole("button", { name: "ส่งออก CSV" }));
     fireEvent.click(await view.findByRole("menuitem", { name: "ทั้งหมด" }));
     await waitFor(() => expect(exported).toEqual([{}]));
+  });
+
+  describe("for staff who see every institution but export only their own", () => {
+    const own = item();
+    const other = item({
+      id: "r-2",
+      userId: "u-2",
+      institution: "kmitl",
+      athlete: { ...item().athlete, userId: "u-2", name: "Somsri K" },
+    });
+    const page = listPage({
+      items: [own, other],
+      scope: { kind: "all" },
+      canReview: false,
+      counts: { review: 2, approved: 0, rejected: 0 },
+      total: 2,
+    });
+
+    test("the menu names their institution instead of the whole list's total", async () => {
+      const exported: unknown[] = [];
+      const view = setup(page, {
+        exportAll: async (filters) => {
+          exported.push(filters);
+          return { items: [own] };
+        },
+      });
+      fireEvent.click(await view.findByRole("button", { name: "ส่งออก CSV" }));
+      expect(
+        await view.findByRole("menuitem", { name: "ตามตัวกรองตอนนี้ (เฉพาะ มจธ.)" }),
+      ).toBeTruthy();
+      expect(view.queryByText(/2 รายการ/)).toBeNull();
+      fireEvent.click(view.getByRole("menuitem", { name: "ทั้งหมด (เฉพาะ มจธ.)" }));
+      await waitFor(() => expect(exported).toEqual([{}]));
+    });
+
+    test("filtering to another institution leaves nothing to export by filter", async () => {
+      const view = setup(page);
+      await choose(await view.findByRole("combobox", { name: "สถาบัน" }), "สจล.");
+      fireEvent.click(await view.findByRole("button", { name: "ส่งออก CSV" }));
+      const byFilter = await view.findByRole("menuitem", { name: /ตามตัวกรองตอนนี้/ });
+      expect(byFilter.getAttribute("aria-disabled")).toBe("true");
+    });
+
+    test("a selection exports only their institution's rows", async () => {
+      const saved: Blob[] = [];
+      const spies = [
+        spyOn(URL, "createObjectURL").mockImplementation(((blob: Blob) => {
+          saved.push(blob);
+          return "blob:test";
+        }) as typeof URL.createObjectURL),
+        spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {}),
+      ];
+      try {
+        const view = setup(page);
+        fireEvent.click(await view.findByRole("checkbox", { name: "เลือก Somsri K ฟุตบอลชาย" }));
+        const none = view.getByRole("button", { name: "ส่งออกเฉพาะ มจธ. (0 คน)" });
+        expect(none.hasAttribute("disabled")).toBe(true);
+
+        fireEvent.click(view.getByRole("checkbox", { name: "เลือก Somchai G ฟุตบอลชาย" }));
+        fireEvent.click(view.getByRole("button", { name: "ส่งออกเฉพาะ มจธ. (1 คน)" }));
+        await waitFor(() => expect(saved).toHaveLength(1));
+        const csv = (await saved[0]?.text()) ?? "";
+        expect(csv).toContain("r-1");
+        expect(csv).not.toContain("r-2");
+      } finally {
+        for (const spy of spies) spy.mockRestore();
+      }
+    });
   });
 
   test("approving several at once reviews each one", async () => {

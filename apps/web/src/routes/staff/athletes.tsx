@@ -364,6 +364,12 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
 
   const data = list.data;
   const scope = data?.scope;
+  // Set when the viewer sees every institution but may export only this one.
+  const exportOnly =
+    scope?.kind === "all" && data?.exportScope.kind === "institution"
+      ? data.exportScope.institution
+      : null;
+  const exportNote = exportOnly && `เฉพาะ ${institutionShort(exportOnly)}`;
   const counts = data?.counts;
   const allCount = counts ? counts.review + counts.approved + counts.rejected : null;
   const statusTabs = [
@@ -388,6 +394,7 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
   const items = data?.items ?? [];
   const selectable = !!(data?.canReview || data?.canExport);
   const chosen = items.filter((item) => selected.has(item.id));
+  const exportable = exportOnly ? chosen.filter((item) => item.institution === exportOnly) : chosen;
   const allChosen = items.length > 0 && chosen.length === items.length;
   // The dialog follows the row on screen, so it always shows the latest version
   // and closes once the row leaves the list (approved while on "รอตรวจสอบ").
@@ -429,18 +436,24 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>ส่งออกเป็น CSV</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => exporting.mutate("filtered")}>
+                <DropdownMenuItem
+                  disabled={
+                    !!exportOnly && !!filters.institution && filters.institution !== exportOnly
+                  }
+                  onClick={() => exporting.mutate("filtered")}
+                >
                   <Search aria-hidden />
-                  ตามตัวกรองตอนนี้ ({data.total} รายการ)
+                  ตามตัวกรองตอนนี้ ({exportNote ?? `${data.total} รายการ`})
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => exporting.mutate("all")}>
                   <Download aria-hidden />
-                  ทั้งหมด
+                  ทั้งหมด{exportNote && ` (${exportNote})`}
                 </DropdownMenuItem>
-                {chosen.length > 0 && (
-                  <DropdownMenuItem onClick={() => exporting.mutate(chosen)}>
+                {exportable.length > 0 && (
+                  <DropdownMenuItem onClick={() => exporting.mutate(exportable)}>
                     <Check aria-hidden />
-                    เฉพาะที่เลือก ({chosen.length} รายการ)
+                    เฉพาะที่เลือก{exportOnly && `ของ ${institutionShort(exportOnly)}`} (
+                    {exportable.length} รายการ)
                   </DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
@@ -682,9 +695,10 @@ export function AthletesPage({ filters: control }: { filters?: FilterControl<Ath
               size="sm"
               icon={Download}
               loading={exporting.isPending}
-              onClick={() => exporting.mutate(chosen)}
+              disabled={exportable.length === 0}
+              onClick={() => exporting.mutate(exportable)}
             >
-              ส่งออก
+              ส่งออก{exportNote && `${exportNote} (${exportable.length} คน)`}
             </LoadingButton>
           )}
           <Button

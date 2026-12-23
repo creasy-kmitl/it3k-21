@@ -41,7 +41,7 @@ export const studentCardGrant: FileGrant = {
     sql`(exists (select 1 from ${athlete} where ${athlete.studentCardFileId} = ${fileId}) or exists (select 1 from ${sportRegistration} where ${sportRegistration.studentCardFileId} = ${fileId}))`,
   readableBy: (actor, fileId) => {
     if (!canSport(actor, "athletes.read")) return null;
-    return sql`exists (select 1 from ${sportRegistration} where ${sportRegistration.studentCardFileId} = ${fileId} and ${inScope(sportAccess(actor).scope, sportRegistration.institution)})`;
+    return sql`exists (select 1 from ${sportRegistration} where ${sportRegistration.studentCardFileId} = ${fileId} and ${inScope(sportAccess(actor).readScope, sportRegistration.institution)})`;
   },
   requiresPrivate: true,
 };
