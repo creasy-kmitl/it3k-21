@@ -119,7 +119,7 @@ function ComingSoonPage() {
                 rel="noopener noreferrer"
                 className={cn(buttonVariants({ variant: "outline", size: "lg" }), className)}
               >
-                <Icon data-icon="inline-start" aria-hidden />
+                <Icon data-icon="inline-start" aria-hidden title="" />
                 {label}
               </a>
             ))}
