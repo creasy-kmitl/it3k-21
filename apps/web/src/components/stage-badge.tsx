@@ -20,8 +20,7 @@ export function StageBadge({ placement }: { placement: "nav" | "floating" }) {
       )}
     >
       <FlaskConical aria-hidden className="size-3.5" />
-      {/* Tablets fit the nav's links beside it only without the words. */}
-      <span className={cn(placement === "nav" && "md:max-lg:sr-only")}>ไม่ใช่เว็บจริง</span>
+      <span>ไม่ใช่เว็บจริง</span>
       <span className="font-mono tracking-wide uppercase">{DEPLOY_STAGE}</span>
     </p>
   );

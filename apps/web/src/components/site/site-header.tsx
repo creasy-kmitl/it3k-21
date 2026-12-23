@@ -39,7 +39,7 @@ export const ciButton = {
 };
 
 const navLink =
-  "rounded-full px-3 py-1.5 text-sm font-medium text-ci-bone/70 transition-colors hover:text-ci-bone data-[status=active]:text-ci-bone data-[status=active]:bg-ci-bone/10";
+  "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-ci-bone/70 transition-colors hover:text-ci-bone data-[status=active]:text-ci-bone data-[status=active]:bg-ci-bone/10";
 
 /**
  * The home page's bar: the public pages for everyone, then what the account
@@ -59,16 +59,16 @@ export function SiteHeader({ menuClient }: { menuClient?: UserMenuClient }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-ci-bone/5 bg-ci-ink/75 backdrop-blur-md">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-6 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 xl:gap-6">
         <Link to="/" aria-label="IT3Kings หน้าแรก" className="flex items-baseline gap-2">
           <Wordmark className="text-3xl text-ci-bone" />
-          <span className="hidden font-display text-xs font-semibold tracking-[0.3em] text-ci-bone/50 sm:inline">
+          <span className="hidden font-display text-xs font-semibold tracking-[0.3em] text-ci-bone/50 sm:inline lg:hidden xl:inline">
             THE 21ST
           </span>
         </Link>
         <StageBadge placement="nav" />
 
-        <nav aria-label="เมนูหลัก" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="เมนูหลัก" className="hidden items-center gap-1 lg:flex">
           {PUBLIC_LINKS.map((link) => (
             <Link key={link.to} to={link.to} className={navLink}>
               {link.label}
@@ -84,10 +84,10 @@ export function SiteHeader({ menuClient }: { menuClient?: UserMenuClient }) {
             <Skeleton
               role="status"
               aria-label="กำลังโหลด"
-              className="hidden h-10 w-28 rounded-full bg-ci-bone/10 md:block"
+              className="hidden h-10 w-28 rounded-full bg-ci-bone/10 lg:block"
             />
           ) : (
-            <div className="hidden items-center gap-2 md:flex">
+            <div className="hidden items-center gap-2 lg:flex">
               {actions.map((action, index) => (
                 <Link
                   key={action.to}
@@ -95,8 +95,8 @@ export function SiteHeader({ menuClient }: { menuClient?: UserMenuClient }) {
                   search={action.search}
                   className={cn(
                     index === 0 ? ciButton.primary : ciButton.quiet,
-                    // Room for one on tablets; the rest wait for wide screens.
-                    index > 0 && "hidden lg:inline-flex",
+                    // Room for one beside the links; the rest wait for wide screens.
+                    index > 0 && "hidden xl:inline-flex",
                   )}
                 >
                   <action.icon data-icon="inline-start" aria-hidden />
@@ -140,7 +140,7 @@ function MobileMenu({
         aria-label="เปิดเมนู"
         className={cn(
           buttonVariants({ variant: "ghost", size: user ? "default" : "icon" }),
-          "text-ci-bone hover:bg-ci-bone/10 md:hidden",
+          "text-ci-bone hover:bg-ci-bone/10 lg:hidden",
           user && "h-auto gap-2 rounded-full border border-ci-bone/15 p-1 pr-3",
         )}
       >
