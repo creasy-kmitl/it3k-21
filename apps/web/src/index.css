@@ -1,4 +1,64 @@
 @import "@it3k/ui/globals.css";
+/* The CI's display face, used by the coming soon page. Only the Latin file exists; Thai falls back to Plex. */
+@import "@fontsource-variable/alumni-sans/wght.css";
+
+/* The "Villain" CI: blood red, ink and bone. */
+@theme {
+  --color-ci-red: #7c0504;
+  --color-ci-scarlet: #c00000;
+  --color-ci-ink: #0b0b0b;
+  --color-ci-bone: #ececec;
+  --font-display: "Alumni Sans Variable", "IBM Plex Sans Thai", sans-serif;
+}
+
+/* The page is dark on a light site: carry the ink past its edges (overscroll, scrollbar). */
+html:has([data-coming-soon]) {
+  color-scheme: dark;
+
+  &,
+  & body {
+    background-color: var(--color-ci-ink);
+  }
+}
+
+/* Thai display text falls back to Plex at 700; never fake a heavier weight. */
+@utility font-display {
+  font-family: var(--font-display);
+  font-synthesis-weight: none;
+}
+
+/*
+ * The posters' metal and blood lettering. The gradient only paints inside the
+ * box, so the padding gives Thai tone marks and lower vowels room past a tight
+ * line height, and the margin takes that room back from the layout.
+ */
+@utility text-silver {
+  margin-block: -0.25em;
+  padding-block: 0.25em;
+  background-image: linear-gradient(180deg, #f5f5f5 0%, #b3b3b3 55%, #6f6f6f 100%);
+  background-clip: text;
+  color: transparent;
+}
+@utility text-blood {
+  margin-block: -0.25em;
+  padding-block: 0.25em;
+  background-image: linear-gradient(180deg, #d10a08 0%, #7c0504 70%, #4b0302 100%);
+  background-clip: text;
+  color: transparent;
+}
+
+/* The posters' film grain, laid over a section with `relative`. */
+@utility ci-grain {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.08;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
 
 /* Reserve the scrollbar's space, so short and long pages are the same width. */
 html {

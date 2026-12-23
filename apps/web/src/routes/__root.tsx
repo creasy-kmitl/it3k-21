@@ -15,8 +15,11 @@ export interface RouterAppContext {
 }
 
 const SITE_TITLE = "IT3Kings";
+/** The link preview, in the coming soon page's words. */
+const SITE_OG_TITLE = `${SITE_TITLE} ครั้งที่ 21 · พบกันเร็ว ๆ นี้`;
 const SITE_DESCRIPTION =
-  "มหกรรมแข่งขันกีฬาสานสัมพันธ์ของนักศึกษาด้านเทคโนโลยีสารสนเทศจาก 3 สถาบันพระจอมเกล้า (มจธ., มจพ. และ สจล.)";
+  "งานกีฬาสานสัมพันธ์ไอทีสามพระจอมฯ กลับมาเป็นครั้งที่ 21 สี่ทีมจาก สจล. มจธ. และ มจพ. โดยมีไอทีลาดกระบังเป็นเจ้าภาพ";
+const SITE_IMAGE_ALT = "IT3K ครั้งที่ 21 สามสถาบัน หนึ่งสนาม ศึกที่ไม่มีใครยอมใคร";
 
 /**
  * Preloads for the fonts the first paint needs. Client-only pages (`ssr:
@@ -37,7 +40,7 @@ export function fontPreloads(matches: readonly { ssr?: boolean | "data-only" }[]
 export const Route = createRootRouteWithContext<RouterAppContext>()({
   loader: () => ({ origin: getOrigin() }),
   head: ({ loaderData, matches }) => {
-    const ogImage = `${loaderData?.origin ?? ""}/og.png`;
+    const ogImage = `${loaderData?.origin ?? ""}/og.jpg`;
 
     return {
       meta: [
@@ -54,17 +57,17 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         { name: "description", content: SITE_DESCRIPTION },
         { property: "og:type", content: "website" },
         { property: "og:site_name", content: SITE_TITLE },
-        { property: "og:title", content: SITE_TITLE },
+        { property: "og:title", content: SITE_OG_TITLE },
         { property: "og:description", content: SITE_DESCRIPTION },
         { property: "og:url", content: loaderData?.origin },
         { property: "og:image", content: ogImage },
         { property: "og:image:width", content: "1200" },
         { property: "og:image:height", content: "630" },
-        { property: "og:image:alt", content: `${SITE_TITLE} — ${SITE_DESCRIPTION}` },
+        { property: "og:image:alt", content: SITE_IMAGE_ALT },
         { property: "og:locale", content: "th_TH" },
         { name: "theme-color", content: "#c10007" },
         { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: SITE_TITLE },
+        { name: "twitter:title", content: SITE_OG_TITLE },
         { name: "twitter:description", content: SITE_DESCRIPTION },
         { name: "twitter:image", content: ogImage },
       ],
