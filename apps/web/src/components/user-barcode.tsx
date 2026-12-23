@@ -41,13 +41,8 @@ export function Barcode({
   return failed ? (
     <p className="text-sm text-muted-foreground">แสดงบาร์โค้ดไม่สำเร็จ</p>
   ) : (
-    <div className={cn("overflow-x-auto rounded-xl", className)}>
+    <div className={cn("w-fit max-w-full overflow-x-auto rounded-xl", className)}>
       <svg ref={element} role="img" aria-label={label} className="h-auto max-w-full" />
     </div>
   );
-}
-
-/** The account id as a barcode, which the event kiosk reads. */
-export function UserBarcode({ id }: { id: string }) {
-  return <Barcode value={id} label={`บาร์โค้ดรหัสผู้ใช้ ${id}`} />;
 }
