@@ -14,37 +14,36 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group font-sans!"
       icons={{
         success: (
-          <CircleCheckIcon className="size-4 text-(--toast-accent)" />
+          <CircleCheckIcon className="size-5 text-success" />
         ),
         info: (
-          <InfoIcon className="size-4 text-(--toast-accent)" />
+          <InfoIcon className="size-5 text-muted-foreground" />
         ),
         warning: (
-          <TriangleAlertIcon className="size-4 text-(--toast-accent)" />
+          <TriangleAlertIcon className="size-5 text-warning" />
         ),
         error: (
-          <OctagonXIcon className="size-4 text-(--toast-accent)" />
+          <OctagonXIcon className="size-5 text-destructive" />
         ),
         loading: (
-          <Loader2Icon className="size-4 animate-spin text-(--toast-accent)" />
+          <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
         ),
       }}
       style={
         {
-          "--normal-text": "var(--popover-foreground)",
+          "--normal-bg":
+            "color-mix(in oklab, var(--background) 85%, transparent)",
+          "--normal-text": "var(--foreground)",
+          "--normal-border":
+            "color-mix(in oklab, var(--foreground) 10%, transparent)",
           "--border-radius": "calc(var(--radius) + 8px)",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
-          // The colours derive from the accent, so they are set where it is.
-          toast:
-            "[--toast-accent:var(--muted-foreground)] [--normal-bg:color-mix(in_oklab,var(--toast-accent)_10%,var(--popover))] [--normal-border:color-mix(in_oklab,var(--toast-accent)_40%,transparent)] shadow-[0_8px_24px_-8px_#000,0_0_24px_-8px_color-mix(in_oklab,var(--toast-accent)_60%,transparent)]!",
-          title: "font-semibold!",
-          description: "text-foreground/70!",
-          success: "[--toast-accent:var(--success)]!",
-          warning: "[--toast-accent:var(--warning)]!",
-          error: "[--toast-accent:var(--destructive)]!",
+          toast: "items-start! gap-3! text-sm! shadow-2xl! backdrop-blur-md",
+          icon: "mx-0! size-5!",
+          description: "text-foreground/80!",
         },
       }}
       {...props}
