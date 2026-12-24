@@ -114,7 +114,7 @@ describe("/map", () => {
     expect(view.getByRole("button", { name: "หมุด สนามกีฬากลาง กำลังแข่ง" })).toBeTruthy();
   });
 
-  test("a pin opens its place with links to its events and matches, and back closes it", async () => {
+  test("a pin opens its place with its events and matches, and back closes it", async () => {
     const view = await setup();
     fireEvent.click(await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ }));
     expect(await view.findByRole("heading", { name: "สนามกีฬากลาง" })).toBeTruthy();
@@ -123,15 +123,62 @@ describe("/map", () => {
       "destination=13.73,100.78",
     );
     expect(view.getByRole("button", { name: "แชร์ สนามกีฬากลาง" })).toBeTruthy();
-    expect(view.getByRole("link", { name: /พิธีเปิด/ }).getAttribute("href")).toBe("/events/opening");
-    expect(view.getByRole("link", { name: /สจล\. พบ มจธ\./ }).getAttribute("href")).toBe(
-      "/matches/final",
-    );
+    expect(view.getByRole("button", { name: /พิธีเปิด/ })).toBeTruthy();
+    expect(view.getByRole("button", { name: /สจล\. พบ มจธ\./ })).toBeTruthy();
     expect(view.address()).toEqual({ q: undefined, place: "field" });
 
     fireEvent.click(view.getByRole("button", { name: "กลับไปรายชื่อสถานที่" }));
     expect(view.queryByText(/^เปิดอยู่/)).toBeNull();
     expect(view.getByRole("searchbox")).toBeTruthy();
+  });
+
+  test("picking a match previews it on the map, and back returns to its row", async () => {
+    const view = await setup({ initial: { place: "field" } });
+    fireEvent.click(await view.findByRole("button", { name: /สจล\. พบ มจธ\./ }));
+    expect(view.getByRole("heading", { name: "แมตช์" })).toBeTruthy();
+    expect(view.getByText("เปิดอยู่ สนามกีฬากลาง")).toBeTruthy();
+    expect(view.getByRole("link", { name: "ดูหน้าแมตช์" }).getAttribute("href")).toBe(
+      "/matches/final",
+    );
+    // The preview is already at the place, so nothing in it links back to the map.
+    expect(
+      view.getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/map")),
+    ).toEqual([]);
+    expect(view.address()).toEqual({ place: "field", item: "final" });
+
+    fireEvent.click(view.getByRole("button", { name: "กลับไปที่ สนามกีฬากลาง" }));
+    expect(view.address()).toEqual({ place: "field" });
+    const row = view.getByRole("button", { current: true });
+    expect(row.textContent).toContain("สจล. พบ มจธ.");
+    expect(document.activeElement).toBe(row);
+  });
+
+  test("picking an event previews when it is, what it is and the seats left", async () => {
+    const event = { ...OPENING, capacity: 100, remaining: 40 };
+    const view = await setup({
+      initial: { place: "field" },
+      events: async () => ({ signedIn: false, items: [event] }),
+    });
+    fireEvent.click(await view.findByRole("button", { name: /พิธีเปิด/ }));
+    expect(view.getByRole("heading", { name: "พิธีเปิด" })).toBeTruthy();
+    expect(view.getByText("ขบวนพาเหรด")).toBeTruthy();
+    expect(view.getByText("09:00–12:00")).toBeTruthy();
+    expect(view.getByText("เหลือ 40 ที่")).toBeTruthy();
+    expect(view.getByRole("link", { name: "ดูหน้ากิจกรรม" }).getAttribute("href")).toBe(
+      "/events/opening",
+    );
+    fireEvent.click(view.getByRole("button", { name: "กลับไปรายชื่อสถานที่" }));
+    expect(view.getByRole("searchbox")).toBeTruthy();
+    expect(view.address()).toEqual({});
+  });
+
+  test("an address with an item opens its preview, or its place when it is no longer there", async () => {
+    const view = await setup({ initial: { place: "field", item: "final" } });
+    expect(await view.findByRole("link", { name: "ดูหน้าแมตช์" })).toBeTruthy();
+    cleanup();
+    const gone = await setup({ initial: { place: "field", item: "moved-away" } });
+    expect(await gone.findByRole("heading", { name: "สนามกีฬากลาง" })).toBeTruthy();
+    expect(await gone.findByRole("button", { name: /พิธีเปิด/ })).toBeTruthy();
   });
 
   test("a search reaches every category and pins only what it found", async () => {
@@ -145,9 +192,11 @@ describe("/map", () => {
     const results = within(view.getByRole("region", { name: /^แมตช์/ }));
     fireEvent.click(results.getByRole("button"));
     expect(await view.findByText("เปิดอยู่ หอประชุมใหญ่")).toBeTruthy();
-    expect(view.getByRole("link", { current: true }).getAttribute("href")).toBe("/matches/chess");
+    expect(view.getByRole("link", { name: "ดูหน้าแมตช์" }).getAttribute("href")).toBe(
+      "/matches/chess",
+    );
 
-    // Back returns to the same results.
+    // Closing returns to the same results.
     fireEvent.click(view.getByRole("button", { name: "กลับไปรายชื่อสถานที่" }));
     expect(view.getByRole("searchbox").getAttribute("value")).toBe("หมากรุก");
   });
@@ -312,7 +361,7 @@ describe("/map", () => {
       },
     });
     expect(await view.findByText("โหลดกิจกรรมหรือแมตช์ไม่สำเร็จ")).toBeTruthy();
-    expect(await view.findByRole("link", { name: /สจล\. พบ มจธ\./ })).toBeTruthy();
+    expect(await view.findByRole("button", { name: /สจล\. พบ มจธ\./ })).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: /ลองใหม่/ }));
     await waitFor(() => expect(calls).toBe(2));
   });

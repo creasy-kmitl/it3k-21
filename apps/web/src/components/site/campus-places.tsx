@@ -26,6 +26,7 @@ import {
   type CampusHits,
   type PlaceActivity,
   isOver,
+  itemAt,
   onNowLabel,
   placeActivities,
   searchCampus,
@@ -36,14 +37,15 @@ import type { CampusCategory, CampusPlace } from "@/lib/public-venues";
 import { TICKETS_KEY } from "@/lib/tickets";
 
 import { EventSummary, LiveDot, MatchSummary, campusRow } from "./campus-activity";
+import { CampusItemPreview } from "./campus-item-preview";
 import { CampusPlaceDetail, Section } from "./campus-place-detail";
 
 const CampusPlacesView = lazy(() =>
   import("./campus-places-view").then((module) => ({ default: module.CampusPlacesView })),
 );
 
-/** What the page's address keeps: the search, and the open place's id. */
-export type CampusSearch = { q?: string; place?: string };
+/** What the page's address keeps: the search, the open place's id, and that of its previewed event or match. */
+export type CampusSearch = { q?: string; place?: string; item?: string };
 
 const ALL_MATCHES = {};
 const NO_MATCHES: PlaceActivity["matches"] = [];
@@ -114,11 +116,15 @@ export function CampusPlaces({
   const [me, setMe] = useState<Position | null>(null);
   const [text, setText] = useSearchText(search, onSearchChange);
   const hits = useMemo(() => searchCampus(activities, text), [activities, text]);
-  const [pickedId, setPickedId] = useState<string | null>(null);
+  // Outlives the preview, so its row is marked once the place shows again.
+  const [pickedId, setPickedId] = useState(search.item ?? null);
   const selected = activities.find(({ place }) => place.id === search.place) ?? null;
-  const select = (place: string | undefined, picked: string | null = null) => {
-    setPickedId(picked);
-    onSearchChange({ q: text.trim() || undefined, place });
+  const previewed = selected && search.item ? itemAt(selected, search.item) : null;
+  const show = (place?: string, item?: string) =>
+    onSearchChange({ q: text.trim() || undefined, place, item });
+  const select = (place?: string, item?: string) => {
+    setPickedId(item ?? null);
+    show(place, item);
   };
 
   // The map pins what the list shows, and the open place whatever its category.
@@ -274,6 +280,14 @@ export function CampusPlaces({
           </div>
         ) : activities.length === 0 ? (
           <p className="p-4 text-sm text-ci-bone/60">ยังไม่มีสถานที่บนแผนที่</p>
+        ) : selected && previewed ? (
+          <CampusItemPreview
+            key={search.item}
+            item={previewed}
+            place={selected.place}
+            onBack={() => show(selected.place.id)}
+            onClose={() => select()}
+          />
         ) : selected ? (
           <CampusPlaceDetail
             key={selected.place.id}
@@ -282,7 +296,8 @@ export function CampusPlaces({
             loadedAt={loadedAt}
             pickedId={pickedId}
             notice={notice}
-            onBack={() => select(undefined)}
+            onPick={(item) => select(selected.place.id, item)}
+            onBack={() => select()}
           />
         ) : (
           <>
@@ -505,7 +520,7 @@ function PlaceRow({
 /** Enough to scan; past it, another word finds it faster than scrolling. */
 const MATCH_ROWS = 30;
 
-/** What a search found. Every row opens its place, with that event or match marked. */
+/** What a search found. A place's row opens it; an event's or match's previews it there. */
 function SearchResults({
   hits,
   me,
@@ -515,7 +530,7 @@ function SearchResults({
   hits: CampusHits;
   me: Position | null;
   notice: React.ReactNode;
-  onSelect: (place: CampusPlace["id"], picked?: string) => void;
+  onSelect: (place: CampusPlace["id"], item?: string) => void;
 }) {
   const total = hits.places.length + hits.events.length + hits.matches.length;
   const more = hits.matches.length - MATCH_ROWS;

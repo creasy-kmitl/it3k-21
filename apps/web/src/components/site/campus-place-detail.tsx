@@ -1,5 +1,4 @@
 import { cn } from "@it3k/ui/lib/utils";
-import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon, NavigationIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
@@ -8,7 +7,6 @@ import { ShareButton } from "@/components/share-button";
 import { type PlaceActivity, isOver } from "@/lib/campus-activity";
 import { type Position, distanceLabel, metresBetween } from "@/lib/distance";
 import { placeShare } from "@/lib/story";
-import { ticketRef } from "@/lib/tickets";
 import { directionsUrl } from "@/lib/venues";
 
 import { EventSummary, MatchSummary, campusRow } from "./campus-activity";
@@ -21,16 +19,19 @@ export function CampusPlaceDetail({
   loadedAt,
   pickedId,
   notice,
+  onPick,
   onBack,
 }: {
   activity: PlaceActivity;
   me: Position | null;
   /** When the place and what is on there were read. */
   loadedAt: number;
-  /** The event or match a search led here for: marked, and scrolled to. */
+  /** The event or match previewed last: marked, and scrolled to. */
   pickedId: string | null;
   /** Shown while the events or matches are loading, or failed to. */
   notice: ReactNode;
+  /** Previews one of the events or matches. */
+  onPick: (id: string) => void;
   onBack: () => void;
 }) {
   const { place, events, matches } = activity;
@@ -38,27 +39,28 @@ export function CampusPlaceDetail({
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
 
-  // The row that opened this is gone, and keyboard focus with it.
+  // What opened this is gone, and keyboard focus with it: back to the row
+  // whose preview just closed, or else to the top.
   useEffect(() => {
-    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+    const picked = body.current?.querySelector<HTMLElement>("[aria-current]");
+    picked?.scrollIntoView?.({ block: "nearest" });
+    if (document.activeElement === document.body) {
+      (picked ?? heading.current)?.focus({ preventScroll: true });
+    }
   }, []);
-  useEffect(() => {
-    if (pickedId)
-      body.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest" });
-  }, [pickedId]);
 
   const coming = matches.filter((match) => !isOver(match));
   const over = matches.filter(isOver);
   const matchRow = (match: (typeof matches)[number]) => (
     <li key={match.id}>
-      <Link
-        to="/matches/$matchId"
-        params={{ matchId: match.id }}
+      <button
+        type="button"
+        onClick={() => onPick(match.id)}
         aria-current={match.id === pickedId || undefined}
         className={campusRow}
       >
         <MatchSummary match={match} />
-      </Link>
+      </button>
     </li>
   );
 
@@ -129,14 +131,14 @@ export function CampusPlaceDetail({
           <Section title="กิจกรรม" count={events.length}>
             {events.map((event) => (
               <li key={event.id}>
-                <Link
-                  to="/events/$eventId"
-                  params={{ eventId: ticketRef(event) }}
+                <button
+                  type="button"
+                  onClick={() => onPick(event.id)}
                   aria-current={event.id === pickedId || undefined}
                   className={campusRow}
                 >
                   <EventSummary event={event} />
-                </Link>
+                </button>
               </li>
             ))}
           </Section>
