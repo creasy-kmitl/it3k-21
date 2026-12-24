@@ -26,6 +26,16 @@ export type CampusHits = { places: PlaceActivity[]; events: EventHit[]; matches:
 export const isOver = (match: PublicMatch) =>
   match.status === "finished" || match.status === "cancelled";
 
+/** Whether an event has started and not ended. */
+export const isUnderWay = (event: Pick<OpenEvent, "startAt" | "endAt">, now: number) =>
+  Date.parse(event.startAt) <= now && now < Date.parse(event.endAt);
+
+/** What a place says while something is on there; null when nothing is. */
+export function onNowLabel({ events, matches }: PlaceActivity, now: number) {
+  if (matches.some((match) => match.status === "live")) return "กำลังแข่ง";
+  return events.some((event) => isUnderWay(event, now)) ? "กำลังจัด" : null;
+}
+
 const turn = (match: PublicMatch) => (match.status === "live" ? 0 : isOver(match) ? 2 : 1);
 
 /** On now, then coming up (soonest first, no time last), then over (latest first). */

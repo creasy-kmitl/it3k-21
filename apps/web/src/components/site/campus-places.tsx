@@ -16,11 +16,13 @@ import { ErrorState } from "@/components/error-state";
 import { categoryIcon } from "@/components/venues/category-icons";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useNow } from "@/hooks/use-now";
 import { useApis } from "@/lib/api-context";
 import {
   type CampusHits,
   type PlaceActivity,
   isOver,
+  onNowLabel,
   placeActivities,
   searchCampus,
 } from "@/lib/campus-activity";
@@ -42,13 +44,13 @@ export type CampusSearch = { q?: string; place?: string };
 const ALL_MATCHES = {};
 const NO_MATCHES: PlaceActivity["matches"] = [];
 const NO_EVENTS: PlaceActivity["events"] = [];
+const NO_IDS: ReadonlySet<string> = new Set();
 const NO_CATEGORIES: CampusCategory[] = [];
-const isLive = (activity: PlaceActivity) =>
-  activity.matches.some((match) => match.status === "live");
 
 /**
  * The campus map with its places, and what is on at each. Categories are
- * switches, several on at once; staff choose which it opens on. A search looks
+ * switches, several on at once; staff choose which it opens on. "On now" stands
+ * in for them all. A search looks
  * through places, events and matches of every category. Once the map has found
  * the reader, the nearest places come first. Phones get the panel as a sheet
  * along the bottom, wider screens as a card on the left.
@@ -93,6 +95,13 @@ export function CampusPlaces({
       new Set(categories.filter((category) => category.shownFirst).map((category) => category.id)),
     [switched, categories],
   );
+  // Instead of the categories, whatever is on at this moment in any of them.
+  const [onlyNow, setOnlyNow] = useState(false);
+  const now = useNow();
+  const underWay = useMemo(
+    () => activities.filter((activity) => onNowLabel(activity, now)),
+    [activities, now],
+  );
   const [me, setMe] = useState<Position | null>(null);
   const [text, setText] = useSearchText(search, onSearchChange);
   const hits = useMemo(() => searchCampus(activities, text), [activities, text]);
@@ -106,14 +115,16 @@ export function CampusPlaces({
   // The map pins what the list shows, and the open place whatever its category.
   const listed = useMemo(() => {
     if (hits) return hitActivities(activities, hits);
-    const shown = activities.filter((a) => active.has(a.place.category.id));
+    const shown = onlyNow
+      ? [...underWay]
+      : activities.filter((a) => active.has(a.place.category.id));
     if (!me) return shown;
     return shown.sort((a, b) => metresBetween(me, a.place) - metresBetween(me, b.place));
-  }, [activities, active, hits, me]);
+  }, [activities, active, onlyNow, underWay, hits, me]);
   const pins = useMemo(() => {
     const shown = selected && !listed.includes(selected) ? [...listed, selected] : listed;
-    return shown.map((activity) => ({ place: activity.place, live: isLive(activity) }));
-  }, [listed, selected]);
+    return shown.map((activity) => ({ place: activity.place, onNow: onNowLabel(activity, now) }));
+  }, [listed, selected, now]);
 
   // Phones only: folded, over part of the map, or all of it while searching,
   // which keeps the results clear of the on-screen keyboard.
@@ -273,11 +284,16 @@ export function CampusPlaces({
               <CategorySwitches
                 categories={categories}
                 activities={activities}
-                active={active}
+                active={onlyNow ? NO_IDS : active}
+                underWay={underWay.length}
+                onlyNow={onlyNow}
+                onToggleNow={() => setOnlyNow(!onlyNow)}
                 onToggle={(id) => {
-                  const next = new Set(active);
+                  // From "on now" a category starts afresh: it was not lit, so a tap turns it on.
+                  const next = new Set(onlyNow ? NO_IDS : active);
                   if (!next.delete(id)) next.add(id);
                   setSwitched(next);
+                  setOnlyNow(false);
                 }}
               />
             )}
@@ -291,7 +307,9 @@ export function CampusPlaces({
               {hits ? (
                 <SearchResults hits={hits} me={me} notice={notice} onSelect={select} />
               ) : listed.length === 0 ? (
-                <p className="p-4 text-sm text-ci-bone/60">เลือกหมวดเพื่อแสดงสถานที่</p>
+                <p className="p-4 text-sm text-ci-bone/60">
+                  {onlyNow ? "ตอนนี้ไม่มีอะไรจัดอยู่" : "เลือกหมวดเพื่อแสดงสถานที่"}
+                </p>
               ) : (
                 <ul className="flex flex-col p-2">
                   {listed.map((activity) => (
@@ -339,11 +357,18 @@ function CategorySwitches({
   categories,
   activities,
   active,
+  underWay,
+  onlyNow,
+  onToggleNow,
   onToggle,
 }: {
   categories: readonly CampusCategory[];
   activities: readonly PlaceActivity[];
   active: ReadonlySet<string>;
+  /** How many places have something on now. */
+  underWay: number;
+  onlyNow: boolean;
+  onToggleNow: () => void;
   onToggle: (id: string) => void;
 }) {
   return (
@@ -353,31 +378,58 @@ function CategorySwitches({
       // default as wide as its content, which leaves nothing to scroll.
       className="flex min-w-0 shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] md:flex-wrap"
     >
+      {(underWay > 0 || onlyNow) && (
+        <Switch on={onlyNow} count={underWay} onToggle={onToggleNow}>
+          <LiveDot className={cn(onlyNow && "bg-ci-bone")} />
+          กำลังจัดอยู่
+        </Switch>
+      )}
       {categories.map((category) => {
         const count = activities.filter(({ place }) => place.category.id === category.id).length;
         if (count === 0) return null;
         const Icon = categoryIcon(category);
-        const on = active.has(category.id);
         return (
-          <button
+          <Switch
             key={category.id}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onToggle(category.id)}
-            className={cn(
-              "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ci-bone",
-              on
-                ? "border-transparent bg-ci-red text-ci-bone hover:bg-ci-scarlet"
-                : "border-ci-bone/20 text-ci-bone/80 hover:bg-ci-bone/10",
-            )}
+            on={active.has(category.id)}
+            count={count}
+            onToggle={() => onToggle(category.id)}
           >
             <Icon aria-hidden className="size-4" />
             {category.name}
-            <span className="text-xs opacity-70">{count}</span>
-          </button>
+          </Switch>
         );
       })}
     </fieldset>
+  );
+}
+
+function Switch({
+  on,
+  count,
+  onToggle,
+  children,
+}: {
+  on: boolean;
+  count: number;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className={cn(
+        "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ci-bone",
+        on
+          ? "border-transparent bg-ci-red text-ci-bone hover:bg-ci-scarlet"
+          : "border-ci-bone/20 text-ci-bone/80 hover:bg-ci-bone/10",
+      )}
+    >
+      {children}
+      <span className="text-xs opacity-70">{count}</span>
+    </button>
   );
 }
 
@@ -392,6 +444,7 @@ function PlaceRow({
 }) {
   const { place, events, matches } = activity;
   const Icon = categoryIcon(place.category);
+  const onNow = onNowLabel(activity, useNow());
   const coming = matches.filter((match) => !isOver(match)).length;
   const summary = [
     me && distanceLabel(metresBetween(me, place)),
@@ -408,10 +461,10 @@ function PlaceRow({
             <span className="text-xs text-ci-bone/60">{summary.join(" · ")}</span>
           )}
         </span>
-        {isLive(activity) && (
+        {onNow && (
           <span className="flex shrink-0 items-center gap-1.5 text-xs">
             <LiveDot />
-            กำลังแข่ง
+            {onNow}
           </span>
         )}
       </button>

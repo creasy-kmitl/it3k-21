@@ -23,8 +23,8 @@ import type { CampusPlace } from "@/lib/public-venues";
 import { LiveDot } from "./campus-activity";
 
 export type CampusPlacesViewProps = {
-  /** The places to pin, and whether a match is on there now. */
-  pins: readonly { place: CampusPlace; live: boolean }[];
+  /** The places to pin, and what each says while something is on there. */
+  pins: readonly { place: CampusPlace; onNow: string | null }[];
   selected: CampusPlace | null;
   /** Room the panel takes, so a chosen pin is never under it. */
   padding: { bottom: number; left: number };
@@ -86,11 +86,11 @@ export function CampusPlacesView({
           </MapMarker>
         )}
 
-        {pins.map(({ place, live }) => (
+        {pins.map(({ place, onNow }) => (
           <PlacePin
             key={place.id}
             place={place}
-            live={live}
+            onNow={onNow}
             selected={place.id === selected?.id}
             onSelect={onSelect}
           />
@@ -117,12 +117,12 @@ function ZoneOutlines() {
 
 function PlacePin({
   place,
-  live,
+  onNow,
   selected,
   onSelect,
 }: {
   place: CampusPlace;
-  live: boolean;
+  onNow: string | null;
   selected: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -138,7 +138,7 @@ function PlacePin({
         {/* A real button so keyboards reach pins; its click bubbles to the marker. */}
         <button
           type="button"
-          aria-label={live ? `${place.name} กำลังแข่ง` : place.name}
+          aria-label={onNow ? `${place.name} ${onNow}` : place.name}
           aria-pressed={selected}
           className="relative grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ci-bone"
         >
@@ -150,7 +150,7 @@ function PlacePin({
           >
             <Icon aria-hidden className={selected ? "size-5" : "size-4"} />
           </span>
-          {live && <LiveDot className="absolute top-0.5 right-0.5 size-3 ring-2 ring-ci-ink" />}
+          {onNow && <LiveDot className="absolute top-0.5 right-0.5 size-3 ring-2 ring-ci-ink" />}
         </button>
         {(named || selected) && (
           <MarkerLabel

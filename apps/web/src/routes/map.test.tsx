@@ -21,10 +21,10 @@ mock.module("@/components/site/campus-places-view", () => ({
       <button type="button" onClick={() => onLocate({ latitude: 13.75, longitude: 100.78 })}>
         หาตำแหน่งฉัน
       </button>
-      {pins.map(({ place, live }) => (
+      {pins.map(({ place, onNow }) => (
         <button key={place.id} type="button" onClick={() => onSelect(place.id)}>
           หมุด {place.name}
-          {live && " สด"}
+          {onNow && ` ${onNow}`}
         </button>
       ))}
       {selected && <p>เปิดอยู่ {selected.name}</p>}
@@ -96,6 +96,7 @@ describe("/map", () => {
     expect(view.queryByRole("button", { name: "หมุด โรงอาหารเฟส 3" })).toBeNull();
     const switches = within(view.getByRole("group", { name: "หมวดสถานที่" }));
     expect(switches.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "กำลังจัดอยู่1",
       "สนามและจุดจัดกิจกรรม1",
       "อาคารคณะ1",
       "โรงอาหาร1",
@@ -107,7 +108,7 @@ describe("/map", () => {
     const row = await view.findByRole("button", { name: /1 กิจกรรม · 1 แมตช์/ });
     expect(row.textContent).toContain("สนามกีฬากลาง");
     expect(row.textContent).toContain("กำลังแข่ง");
-    expect(view.getByRole("button", { name: "หมุด สนามกีฬากลาง สด" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "หมุด สนามกีฬากลาง กำลังแข่ง" })).toBeTruthy();
   });
 
   test("a pin opens its place with links to its events and matches, and back closes it", async () => {
@@ -192,6 +193,34 @@ describe("/map", () => {
     expect(rows()).toEqual(["ก สนามไกล", "ฮ สนามใกล้"]);
     fireEvent.click(await view.findByRole("button", { name: "หาตำแหน่งฉัน" }));
     expect(rows()).toEqual(["ฮ สนามใกล้110 ม.", "ก สนามไกล2.2 กม."]);
+  });
+
+  test("shows only what is on now, whatever its category, and goes back to the categories", async () => {
+    const hour = 3_600_000;
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+    const fair = campusEvent({
+      id: "fair",
+      venue: { id: "canteen", name: "โรงอาหารเฟส 3", externalUrl: null, onMap: true },
+      startAt: at(-hour),
+      endAt: at(hour),
+    });
+    const view = await setup({ events: async () => ({ signedIn: false, items: [fair] }) });
+    const rows = () =>
+      within(view.getByRole("list"))
+        .getAllByRole("button")
+        .map((row) => row.textContent);
+    const now = await view.findByRole("button", { name: /^กำลังจัดอยู่/ });
+    fireEvent.click(now);
+    expect(rows()).toEqual([
+      expect.stringMatching(/^สนามกีฬากลาง.*กำลังแข่ง$/),
+      expect.stringMatching(/^โรงอาหารเฟส 3.*กำลังจัด$/),
+    ]);
+    fireEvent.click(now);
+    expect(rows().join()).not.toContain("โรงอาหาร");
+    fireEvent.click(now);
+    fireEvent.click(view.getByRole("button", { name: /^โรงอาหาร\d/ }));
+    expect(now.getAttribute("aria-pressed")).toBe("false");
+    expect(rows().join()).not.toContain("สนามกีฬากลาง");
   });
 
   test("offers the way back only when another page led here", async () => {
