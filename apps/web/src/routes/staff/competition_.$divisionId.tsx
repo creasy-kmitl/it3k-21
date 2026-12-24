@@ -63,11 +63,11 @@ import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
+import { usePageName } from "@/lib/page-name";
 import type { CompetitionDivision } from "@/lib/competition-divisions";
 import { toastError } from "@/lib/errors";
 
 export const Route = createFileRoute("/staff/competition_/$divisionId")({
-  head: () => ({ meta: [{ title: "ตั้งค่าการแข่งขัน · IT3Kings" }] }),
   component: RouteComponent,
 });
 
@@ -206,6 +206,7 @@ export function CompetitionSettingsPage({
     queryKey: ["competition-divisions", divisionId],
     queryFn: () => api.get(divisionId),
   });
+  usePageName(division.data && `ตั้งค่า ${division.data.division.name}`);
 
   return (
     <div className="flex flex-1 flex-col gap-4 sm:gap-6">
@@ -213,10 +214,10 @@ export function CompetitionSettingsPage({
         variant="ghost"
         size="sm"
         className="-ml-2 self-start"
-        render={<Link to="/staff/teams" />}
+        render={<Link to="/staff/teams/$divisionId" params={{ divisionId }} />}
         nativeButton={false}
       >
-        <ArrowLeft data-icon="inline-start" aria-hidden /> ทีมแข่ง
+        <ArrowLeft data-icon="inline-start" aria-hidden /> กลับไปจัดทีม
       </Button>
       {division.isPending ? (
         <div role="status" className="flex flex-col gap-3">
@@ -296,10 +297,10 @@ function SettingsForm({
           type="button"
           variant="outline"
           size="sm"
-          render={<Link to="/staff/teams/$divisionId" params={{ divisionId: division.id }} />}
+          render={<Link to="/staff/sports" />}
           nativeButton={false}
         >
-          <Users2 data-icon="inline-start" aria-hidden /> จัดทีม
+          <Medal data-icon="inline-start" aria-hidden /> ข้อมูลรับสมัคร
         </Button>
       </div>
       {!canManage && (

@@ -7,7 +7,10 @@ import { choose, fakeEmailsApi, fakeUsersApi, renderRoute } from "@/test/query";
 
 import { Route, parseEmails, toAudience } from "./email";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
 
 function me(canSendEmail: boolean): Me {
   return {
@@ -170,6 +173,40 @@ describe("EmailPage", () => {
     await waitFor(() =>
       expect((screen.getByLabelText("หัวเรื่อง") as HTMLInputElement).value).toBe(""),
     );
+  });
+
+  test("a draft survives leaving the page, until it is thrown away", async () => {
+    setup(true);
+    fireEvent.change(await screen.findByLabelText("หัวเรื่อง"), { target: { value: "แจ้งข่าว" } });
+    fireEvent.click(await screen.findByRole("button", { name: "ระบุเอง" }));
+    fireEvent.change(screen.getByLabelText("อีเมลอื่น"), { target: { value: "a@example.com" } });
+    await typeBody("สวัสดีทุกคน");
+    expect(screen.queryByText("กู้ร่างที่เขียนค้างไว้ให้แล้ว")).toBeNull();
+    cleanup();
+
+    setup(true);
+    expect(await screen.findByText("กู้ร่างที่เขียนค้างไว้ให้แล้ว")).toBeTruthy();
+    const subject = () => (screen.getByLabelText("หัวเรื่อง") as HTMLInputElement).value;
+    expect(subject()).toBe("แจ้งข่าว");
+    expect(((await screen.findByLabelText("อีเมลอื่น")) as HTMLInputElement).value).toBe(
+      "a@example.com",
+    );
+    const body = await screen.findByRole("textbox", { name: "เนื้อหาอีเมล" });
+    await waitFor(() => expect(body.textContent).toContain("สวัสดีทุกคน"));
+
+    fireEvent.click(screen.getByRole("button", { name: "ล้างร่าง" }));
+    await waitFor(() => expect(subject()).toBe(""));
+    await waitFor(() => expect(body.textContent).not.toContain("สวัสดีทุกคน"));
+    cleanup();
+    setup(true);
+    await screen.findByLabelText("หัวเรื่อง");
+    expect(screen.queryByText("กู้ร่างที่เขียนค้างไว้ให้แล้ว")).toBeNull();
+  });
+
+  test("a broken saved draft is ignored", async () => {
+    sessionStorage.setItem("it3k:email-draft:me", '{"subject":"x","content":{"type":"nope"}}');
+    setup(true);
+    expect(((await screen.findByLabelText("หัวเรื่อง")) as HTMLInputElement).value).toBe("");
   });
 
   test("cannot send when nobody matches", async () => {
