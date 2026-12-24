@@ -55,12 +55,13 @@ import {
   Mail,
   Search,
   Send,
+  Trash2,
   Trophy,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -73,6 +74,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { SportMark } from "@/components/sport-art";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useApis } from "@/lib/api-context";
+import { readEmailDraft, writeEmailDraft } from "@/lib/email-draft";
 import {
   type ComposeEmail,
   type EmailAudiences,
@@ -280,7 +282,10 @@ function PeoplePicker({
           aria-label="ผลการค้นหา"
         >
           {(results.isPending || typing) && (
-            <li role="status" className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
+            <li
+              role="status"
+              className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground"
+            >
               <Spinner className="size-3.5" aria-hidden />
               กำลังค้นหา…
             </li>
@@ -618,19 +623,80 @@ function HistoryTable() {
  */
 export function EmailPage() {
   const apis = useApis();
-  const queryClient = useQueryClient();
   const me = useMe(apis.users);
-  const allowed = !!me.data?.canSendEmail;
+  const header = (
+    <PageHeader
+      icon={Mail}
+      title="ส่งอีเมล"
+      description="เขียนอีเมลพร้อมรูป แล้วส่งถึงผู้เข้าร่วม นักกีฬา หรือผู้ถือตั๋ว"
+    />
+  );
+
+  if (me.isPending) {
+    return (
+      <div className="flex flex-1 flex-col gap-6">
+        {header}
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+  if (me.isError || !me.data.canSendEmail) {
+    return (
+      <div className="flex flex-1 flex-col gap-6">
+        {header}
+        <ErrorState
+          error={me.error ?? new ApiError(403, "คุณไม่มีสิทธิ์ส่งอีเมล")}
+          onRetry={me.isError ? me.refetch : undefined}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      {header}
+      <Composer userId={me.data.id} />
+    </div>
+  );
+}
+
+/** The email being written, and below it the ones already sent. */
+function Composer({ userId }: { userId: string }) {
+  const apis = useApis();
+  const queryClient = useQueryClient();
   const audiences = useQuery({
     queryKey: [...EMAILS_KEY, "audiences"],
     queryFn: () => apis.emails.audiences(),
-    enabled: allowed,
   });
-  const [subject, setSubject] = useState("");
-  const [content, setContent] = useState<RichTextDoc>(EMPTY_DOC);
-  const [audience, setAudience] = useState<AudienceDraft>(EMPTY_AUDIENCE);
+  const [saved] = useState(() => readEmailDraft(userId, EMPTY_AUDIENCE));
+  const [subject, setSubject] = useState(saved?.subject ?? "");
+  const [content, setContent] = useState<RichTextDoc>(saved?.content ?? EMPTY_DOC);
+  const [audience, setAudience] = useState<AudienceDraft>(saved?.audience ?? EMPTY_AUDIENCE);
+  const written = subject.trim() !== "" || hasContent(content);
+  useEffect(
+    () => writeEmailDraft(userId, written ? { subject, content, audience } : null),
+    [userId, written, subject, content, audience],
+  );
   const [preview, setPreview] = useState<EmailPreview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+
+  const discard = () => {
+    setSubject("");
+    setContent(EMPTY_DOC);
+    setAudience(EMPTY_AUDIENCE);
+    setProblem(null);
+    toast.success("ล้างร่างแล้ว", {
+      duration: 10_000,
+      action: {
+        label: "เลิกทำ",
+        onClick: () => {
+          setSubject(subject);
+          setContent(content);
+          setAudience(audience);
+        },
+      },
+    });
+  };
 
   const compose = (): { json: ComposeEmail } | { error: string } => {
     const target = toAudience(audience);
@@ -657,41 +723,17 @@ export function EmailPage() {
     onError: (error) => toastError(error, "ส่งอีเมลไม่สำเร็จ"),
   });
 
-  const header = (
-    <PageHeader
-      icon={Mail}
-      title="ส่งอีเมล"
-      description="เขียนอีเมลพร้อมรูป แล้วส่งถึงผู้เข้าร่วม นักกีฬา หรือผู้ถือตั๋ว"
-    />
-  );
-
-  if (me.isPending) {
-    return (
-      <div className="flex flex-1 flex-col gap-6">
-        {header}
-        <Skeleton className="h-96 w-full" />
-      </div>
-    );
-  }
-  if (me.isError || !allowed) {
-    return (
-      <div className="flex flex-1 flex-col gap-6">
-        {header}
-        <ErrorState
-          error={me.error ?? new ApiError(403, "คุณไม่มีสิทธิ์ส่งอีเมล")}
-          onRetry={me.isError ? me.refetch : undefined}
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      {header}
+    <>
       <section
         className="flex flex-col gap-5 rounded-xl border bg-card p-4 sm:p-6"
         aria-label="เขียนอีเมล"
       >
+        {saved && written && (
+          <p role="status" className="text-sm text-muted-foreground">
+            กู้ร่างที่เขียนค้างไว้ให้แล้ว
+          </p>
+        )}
         <Row label="หัวเรื่อง" htmlFor="email-subject">
           <Input
             id="email-subject"
@@ -723,7 +765,7 @@ export function EmailPage() {
 
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">เนื้อหา</span>
-          <RichTextEditor userId={me.data.id} value={content} onChange={setContent} />
+          <RichTextEditor userId={userId} value={content} onChange={setContent} />
         </div>
 
         {problem && (
@@ -731,7 +773,13 @@ export function EmailPage() {
             {problem}
           </p>
         )}
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          {written && (
+            <Button type="button" variant="ghost" onClick={discard}>
+              <Trash2 data-icon="inline-start" aria-hidden />
+              ล้างร่าง
+            </Button>
+          )}
           <LoadingButton
             loading={previewMutation.isPending}
             icon={Eye}
@@ -775,6 +823,6 @@ export function EmailPage() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }

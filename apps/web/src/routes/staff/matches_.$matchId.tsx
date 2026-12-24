@@ -58,9 +58,9 @@ import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchDetail, MatchDetailResponse } from "@/lib/competition-matches";
 import { toastError } from "@/lib/errors";
 import { lastMatchSearch } from "@/lib/match-search";
+import { usePageName } from "@/lib/page-name";
 
 export const Route = createFileRoute("/staff/matches_/$matchId")({
-  head: () => ({ meta: [{ title: "แมตช์ · IT3Kings" }] }),
   component: RouteComponent,
 });
 
@@ -88,6 +88,12 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
   const [dialog, setDialog] = useState<"edit" | "delete" | "image" | "submatch" | null>(null);
 
   const match = detail.data?.match;
+  usePageName(
+    match &&
+      (match.participants.length === 2
+        ? match.participants.map((side) => side.name).join(" พบ ")
+        : matchHeading(match)),
+  );
   const canManage = detail.data?.canManage ?? false;
   const editing = dialog === "edit" && match;
   // Loaded ahead for anyone who may edit, so the edit dialog does not open empty.

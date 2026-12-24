@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { hc } from "hono/client";
 import type { ClientRequestOptions, InferRequestType, InferResponseType } from "hono/client";
 
@@ -81,11 +81,12 @@ export type UsersApi = ReturnType<typeof createUsersApi>;
 export const usersApi = createUsersApi(ENV.VITE_SERVER_URL);
 
 /** The signed-in account's role, department and seat, fresh from the server. */
+export const meQuery = (api: UsersApi = usersApi) =>
+  queryOptions({ queryKey: ["users", "me"], queryFn: () => api.me(), staleTime: 60_000 });
+
 export function useMe(api: UsersApi = usersApi, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: ["users", "me"],
-    queryFn: () => api.me(),
-    staleTime: 60_000,
+    ...meQuery(api),
     // The API answers members only; everyone else would get a 403.
     enabled,
   });

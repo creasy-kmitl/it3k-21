@@ -303,7 +303,11 @@ function Actions({
     onSuccess: async () => {
       toast.success("ลบรายการแล้ว");
       onDeleted();
-      await queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["calendar"],
+        // The item is gone, so loading it again would only be a 404.
+        predicate: ({ queryKey: [, kind, id] }) => !(kind === "item" && id === item.id),
+      });
     },
     onError,
     onSettled: (_data, error) => refreshOnConflict(error),

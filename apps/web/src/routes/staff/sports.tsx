@@ -31,6 +31,7 @@ import {
   Pencil,
   Plus,
   ScrollText,
+  Settings2,
   Shirt,
   TextAlignStart,
   Trash2,
@@ -57,6 +58,7 @@ import { PageHeader } from "@/components/page-header";
 import { DivisionBadges, FormatTag, GenderTag } from "@/components/sport-badges";
 import { SportArt, SportThumbnail } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
+import { useMe } from "@/lib/users";
 import type { Division, Sport } from "@/lib/sports";
 import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
@@ -98,8 +100,10 @@ type Editing =
 
 /** Sports and the divisions athletes register for. The API enforces who may edit. */
 export function SportsPage() {
-  const { sports: api } = useApis();
+  const { sports: api, users } = useApis();
   const sports = useQuery({ queryKey: ["sports"], queryFn: () => api.list() });
+  const me = useMe(users);
+  const seesCompetition = me.data?.sportAccess.permissions.includes("competition.read") ?? false;
   const [editing, setEditing] = useState<Editing | null>(null);
   const canManage = sports.data?.canManage ?? false;
   const divisionCount = sports.data?.items.reduce((n, s) => n + s.divisions.length, 0) ?? 0;
@@ -109,7 +113,7 @@ export function SportsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <PageHeader
           icon={Medal}
-          title="กีฬา"
+          title="ประเภทกีฬา"
           description={
             sports.data
               ? `${sports.data.items.length} กีฬา · ${divisionCount} ประเภท`
@@ -137,7 +141,13 @@ export function SportsPage() {
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sports.data.items.map((sport) => (
-            <SportCard key={sport.id} sport={sport} canManage={canManage} onEdit={setEditing} />
+            <SportCard
+              key={sport.id}
+              sport={sport}
+              canManage={canManage}
+              seesCompetition={seesCompetition}
+              onEdit={setEditing}
+            />
           ))}
         </ul>
       )}
@@ -150,10 +160,13 @@ export function SportsPage() {
 function SportCard({
   sport,
   canManage,
+  seesCompetition,
   onEdit,
 }: {
   sport: Sport;
   canManage: boolean;
+  /** Links each division to how it competes, which is set on another page. */
+  seesCompetition: boolean;
   onEdit: (editing: Editing) => void;
 }) {
   return (
@@ -205,6 +218,20 @@ function SportCard({
               </span>
               <DivisionBadges division={division} />
             </div>
+            {seesCompetition && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`ตั้งค่าการแข่งขัน ${division.name}`}
+                title="ตั้งค่าการแข่งขัน"
+                render={
+                  <Link to="/staff/competition/$divisionId" params={{ divisionId: division.id }} />
+                }
+                nativeButton={false}
+              >
+                <Settings2 />
+              </Button>
+            )}
             {canManage && (
               <div className="flex shrink-0">
                 <Button

@@ -21,6 +21,7 @@ import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
 import { RulesEditor } from "@/components/rules-editor";
 import { useApis } from "@/lib/api-context";
+import { usePageName } from "@/lib/page-name";
 
 const searchSchema = z.object({
   division: z.string().min(1).optional().catch(undefined),
@@ -28,7 +29,6 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/staff/sports_/$sportId/rules")({
   validateSearch: (search) => searchSchema.parse(search),
-  head: () => ({ meta: [{ title: "กติกา · IT3Kings" }] }),
   component: RouteComponent,
 });
 
@@ -101,6 +101,7 @@ export function SportRulesPage({
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["sport-rules"] });
 
+  usePageName(sport.data && `กติกา${sport.data.sport.name}`);
   const current = divisionId === undefined ? sport : division;
   const chosen = sport.data?.divisions.find((item) => item.id === divisionId);
 

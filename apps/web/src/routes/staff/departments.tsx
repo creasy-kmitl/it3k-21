@@ -52,13 +52,17 @@ import { type Department, type DepartmentInput, departmentsApi } from "@/lib/dep
 import { DEPARTMENT_CODE_MAX_LENGTH, DEPARTMENT_CODE_PATTERN } from "@it3k/db/department-codes";
 import { ApiError, isSignedOut } from "@/lib/leadership";
 import { toastError } from "@/lib/errors";
+import { meQuery } from "@/lib/users";
 
 export const Route = createFileRoute("/staff/departments")({
   component: RouteComponent,
   // Not a query, so the router's 401 handling does not see it: sign in and come back.
-  // The API decides who runs this page (admins and ทะเบียน KMITL leaders): a 403 goes home.
-  loader: async ({ location }) => {
+  // The API decides who runs this page (admins and ทะเบียน KMITL leaders); everyone else goes
+  // home, without asking for a list they would be refused. A 403 can still come if rights change.
+  loader: async ({ location, context }) => {
     try {
+      const me = await context.queryClient.ensureQueryData(meQuery());
+      if (!me.canManageDepartments) throw redirect({ to: "/staff/dashboard" });
       return await departmentsApi.list();
     } catch (error) {
       if (isSignedOut(error)) throw redirect({ to: "/login", search: { to: location.href } });

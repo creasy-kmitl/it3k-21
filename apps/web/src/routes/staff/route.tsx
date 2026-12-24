@@ -4,18 +4,22 @@ import {
   BreadcrumbItem,
   BreadcrumbList,
   BreadcrumbPage,
+  BreadcrumbSeparator,
 } from "@it3k/ui/components/breadcrumb";
 import { Separator } from "@it3k/ui/components/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@it3k/ui/components/sidebar";
 import { TooltipProvider } from "@it3k/ui/components/tooltip";
 import { cn } from "@it3k/ui/lib/utils";
-import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-router";
+import { Link, Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { SessionBoundary } from "@/components/session-boundary";
 import { StageBadge } from "@/components/stage-badge";
 import { NotificationBell } from "@/components/calendar/notification-bell";
 import { getSessionOrThrow } from "@/lib/auth-client";
+import { lastMatchSearch } from "@/lib/match-search";
+import { useCurrentPageName } from "@/lib/page-name";
 import { clearCacheOnUserChange } from "@/lib/query-cache";
 
 // Every staff page shares one column, so the header and page title stay put
@@ -40,7 +44,26 @@ const PAGE_TITLES: Record<string, string> = {
   "/staff/events": "กิจกรรม",
   "/staff/venues": "สถานที่",
   "/staff/email": "ส่งอีเมล",
+  "/staff/standings": "อันดับและเหรียญ",
+  "/staff/bot-tokens": "Bot token",
 };
+
+/** Pages one level down: the list each belongs to, and its title until it names itself. */
+const CHILD_PAGES = [
+  { under: "/staff/matches/", parent: "/staff/matches", title: "รายละเอียดแมตช์" },
+  { under: "/staff/teams/", parent: "/staff/teams", title: "จัดทีม" },
+  { under: "/staff/competition/", parent: "/staff/teams", title: "ตั้งค่าการแข่งขัน" },
+  { under: "/staff/events/", parent: "/staff/events", title: "รายละเอียดกิจกรรม" },
+  { under: "/staff/sports/", parent: "/staff/sports", title: "กติกา" },
+] as const;
+
+/** What the header calls a staff page, and the list above it, if any. */
+export function staffPage(pathname: string) {
+  const child = CHILD_PAGES.find((page) => pathname.startsWith(page.under));
+  return child
+    ? { title: child.title, parent: { to: child.parent, title: PAGE_TITLES[child.parent] } }
+    : { title: PAGE_TITLES[pathname], parent: null };
+}
 
 /**
  * Where to send someone who may not see staff pages, or null to let them in.
@@ -68,7 +91,7 @@ export const Route = createFileRoute("/staff")({
     return { session };
   },
   head: ({ matches }) => {
-    const title = PAGE_TITLES[matches.at(-1)?.pathname ?? ""];
+    const { title } = staffPage(matches.at(-1)?.pathname ?? "");
     return { meta: title ? [{ title: `${title} · IT3Kings` }] : [] };
   },
 });
@@ -76,7 +99,11 @@ export const Route = createFileRoute("/staff")({
 function AuthLayout() {
   const { session } = Route.useRouteContext();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const title = PAGE_TITLES[pathname];
+  const page = staffPage(pathname);
+  const title = useCurrentPageName() ?? page.title;
+  useEffect(() => {
+    if (title) document.title = `${title} · IT3Kings`;
+  }, [title]);
 
   return (
     <SessionBoundary key={session.data?.user.id} userId={session.data?.user.id ?? ""}>
@@ -95,10 +122,24 @@ function AuthLayout() {
                   className="mr-2 data-vertical:h-4 data-vertical:self-auto"
                 />
                 {title && (
-                  <Breadcrumb>
-                    <BreadcrumbList>
-                      <BreadcrumbItem>
-                        <BreadcrumbPage>{title}</BreadcrumbPage>
+                  <Breadcrumb className="min-w-0">
+                    <BreadcrumbList className="flex-nowrap">
+                      {page.parent && (
+                        <>
+                          <BreadcrumbItem className="shrink-0">
+                            <Link
+                              to={page.parent.to}
+                              search={page.parent.to === "/staff/matches" ? lastMatchSearch() : {}}
+                              className="transition-colors hover:text-foreground"
+                            >
+                              {page.parent.title}
+                            </Link>
+                          </BreadcrumbItem>
+                          <BreadcrumbSeparator />
+                        </>
+                      )}
+                      <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
                       </BreadcrumbItem>
                     </BreadcrumbList>
                   </Breadcrumb>

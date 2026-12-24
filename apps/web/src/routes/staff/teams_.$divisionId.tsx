@@ -43,6 +43,7 @@ import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
+import { usePageName } from "@/lib/page-name";
 import type { DivisionTeamsPage as PageData, Team } from "@/lib/competition-teams";
 import { toastError } from "@/lib/errors";
 
@@ -53,7 +54,6 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/staff/teams_/$divisionId")({
   validateSearch: (search) => searchSchema.parse(search),
-  head: () => ({ meta: [{ title: "ทีมแข่ง · IT3Kings" }] }),
   component: RouteComponent,
 });
 
@@ -134,6 +134,7 @@ export function DivisionTeamsPage({
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
   const data = page.data;
+  usePageName(data && `จัดทีม ${data.division.name}`);
   const institution = chosenInstitution ?? firstInstitution(data);
   const teams = (data?.teams ?? []).filter((team) => team.institution === institution);
   const team = teams.find((item) => item.id === teamId) ?? teams[0];

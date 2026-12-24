@@ -6,7 +6,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@it3k/ui/components/ta
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CalendarCheck, ExternalLink, MapPin, Pencil, Ticket, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarCheck,
+  ExternalLink,
+  MapPin,
+  Pencil,
+  Ticket,
+  Users,
+} from "lucide-react";
 import { z } from "zod";
 
 import { ErrorState } from "@/components/error-state";
@@ -15,6 +23,7 @@ import { EventParticipants } from "@/components/events/event-participants";
 import { PageHeader } from "@/components/page-header";
 import { ShortcutHint } from "@/components/shortcut-hint";
 import { useApis } from "@/lib/api-context";
+import { usePageName } from "@/lib/page-name";
 import type { Decoder } from "@/lib/kiosk";
 import { eventTime, ticketSummary } from "./events";
 
@@ -27,7 +36,6 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/staff/events_/$eventId")({
   validateSearch: (search) => searchSchema.parse(search),
-  head: () => ({ meta: [{ title: "กิจกรรม · IT3Kings" }] }),
   component: RouteComponent,
 });
 
@@ -47,7 +55,10 @@ function RouteComponent() {
   );
 }
 
-const TAB_HOTKEYS = { participants: "Mod+1", edit: "Mod+2" } as const satisfies Record<EventTab, string>;
+const TAB_HOTKEYS = { participants: "Mod+1", edit: "Mod+2" } as const satisfies Record<
+  EventTab,
+  string
+>;
 
 /** One event for staff: its participants and check-in, and for managers its edit tab. */
 export function EventPage({
@@ -65,6 +76,7 @@ export function EventPage({
 }) {
   const { events: api } = useApis();
   const event = useQuery({ queryKey: ["events", eventId], queryFn: () => api.get(eventId) });
+  usePageName(event.data?.name);
   const canManage = !!event.data?.canManage;
   // Someone who cannot edit lands on the participants even from an edit link.
   const shown: EventTab = tab === "edit" && !canManage ? "participants" : tab;
@@ -128,7 +140,12 @@ export function EventPage({
                 variant="link"
                 size="sm"
                 className="h-auto px-0"
-                render={<Link to="/events/$eventId" params={{ eventId: event.data.slug ?? event.data.id }} />}
+                render={
+                  <Link
+                    to="/events/$eventId"
+                    params={{ eventId: event.data.slug ?? event.data.id }}
+                  />
+                }
                 nativeButton={false}
               >
                 ดูหน้ากิจกรรม
