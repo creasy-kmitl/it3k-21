@@ -57,6 +57,7 @@ import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchDetail, MatchDetailResponse } from "@/lib/competition-matches";
 import { toastError } from "@/lib/errors";
+import { lastMatchSearch } from "@/lib/match-search";
 
 export const Route = createFileRoute("/staff/matches_/$matchId")({
   head: () => ({ meta: [{ title: "แมตช์ · IT3Kings" }] }),
@@ -66,7 +67,12 @@ export const Route = createFileRoute("/staff/matches_/$matchId")({
 function RouteComponent() {
   const { matchId } = Route.useParams();
   const navigate = useNavigate();
-  return <MatchPage matchId={matchId} onDeleted={() => void navigate({ to: "/staff/matches" })} />;
+  return (
+    <MatchPage
+      matchId={matchId}
+      onDeleted={() => void navigate({ to: "/staff/matches", search: lastMatchSearch() })}
+    />
+  );
 }
 
 type ManualStatus = (typeof MANUAL_MATCH_STATUSES)[number];
@@ -204,7 +210,7 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
         variant="ghost"
         size="sm"
         className="-ml-2 w-fit"
-        render={<Link to="/staff/matches" />}
+        render={<Link to="/staff/matches" search={lastMatchSearch()} />}
         nativeButton={false}
       >
         <ArrowLeft /> แมตช์ทั้งหมด

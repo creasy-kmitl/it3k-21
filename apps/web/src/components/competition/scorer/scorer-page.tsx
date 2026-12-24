@@ -34,6 +34,7 @@ import { formatBangkok } from "@/lib/bangkok-time";
 import type { MatchResultBody, Scoreboard } from "@/lib/competition-scores";
 
 import { MatchStatusBadge } from "../match-status-badge";
+import { NextMatch } from "./next-match";
 import { ScoreDisplay } from "../score-display";
 import { MatchClock } from "./match-clock";
 import { RaceControls } from "./race-controls";
@@ -239,6 +240,8 @@ function Scoring({ scorer, data }: { scorer: Scorer; data: Scoreboard }) {
           <ScoreDisplay sides={sides} scoring={scoring} status={match.status} size="lg" />
         </section>
       )}
+      {/* A sub-match goes back to its parent, which lists the others. */}
+      {finished && match.parentMatchId === null && <NextMatch matchId={match.id} />}
 
       <footer className="flex flex-wrap items-center gap-2">
         {(match.status === "scheduled" || match.status === "checkin") && (

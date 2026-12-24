@@ -54,7 +54,10 @@ const TEAMS: Team[] = [
   { id: "t-bkk", divisionId: "d-football", institution: "kmutnb-bangkok", label: "มจพ. กรุงเทพฯ" },
 ] as unknown as Team[];
 
-async function setup(permissions: SportPermission[], options: { medals?: Medals } = {}) {
+async function setup(
+  permissions: SportPermission[],
+  options: { medals?: Medals; filters?: { q?: string; sport?: string } } = {},
+) {
   let currentMedals = options.medals ?? BASE_MEDALS;
   const getMedals = mock(async () => currentMedals);
   const listDivisions = mock(async () => ({
@@ -134,14 +137,17 @@ async function setup(permissions: SportPermission[], options: { medals?: Medals 
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  const onFilters = mock((_patch: { q?: string; sport?: string }) => {});
   const view = await renderAtRoot(() => (
     <QueryClientProvider client={client}>
       <ApiProvider value={apis}>
-        <StaffStandingsPage />
+        <StaffStandingsPage
+          filters={options.filters && { value: options.filters, onChange: onFilters }}
+        />
       </ApiProvider>
     </QueryClientProvider>
   ));
-  return { view, getMedals, listDivisions, listTeams, getPlacements, savePlacements };
+  return { view, getMedals, listDivisions, listTeams, getPlacements, savePlacements, onFilters };
 }
 
 describe("/staff/standings", () => {
@@ -265,5 +271,19 @@ describe("/staff/standings", () => {
       const rows = within(view.getByRole("table")).getAllByRole("row");
       expect(rows[1]?.textContent).toContain("มจธ.");
     });
+  });
+
+  test("the filters come from the URL and go back to it", async () => {
+    const { view, onFilters } = await setup(["competition.read"], {
+      filters: { sport: "s-chairball" },
+    });
+    expect(await view.findByText("แชร์บอลหญิง")).toBeTruthy();
+    expect(view.queryByText("ฟุตบอลชาย")).toBeNull();
+    fireEvent.change(view.getByRole("searchbox", { name: "ค้นหากีฬาหรือประเภท" }), {
+      target: { value: "แชร์" },
+    });
+    await waitFor(() => expect(onFilters).toHaveBeenCalledWith({ q: "แชร์" }));
+    fireEvent.click(view.getByRole("button", { name: "ล้างตัวกรอง" }));
+    expect(onFilters).toHaveBeenLastCalledWith({ sport: undefined, q: undefined });
   });
 });

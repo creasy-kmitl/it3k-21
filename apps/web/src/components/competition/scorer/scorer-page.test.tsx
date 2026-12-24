@@ -6,10 +6,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import { ApiProvider } from "@/lib/api-context";
+import type { CompetitionMatchesApi, MatchListItem } from "@/lib/competition-matches";
 import type { CompetitionScoresApi, Scoreboard } from "@/lib/competition-scores";
 import { fakeApis, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
+import { listItem } from "../match-test-fixtures";
 import { ScorerPage } from "./scorer-page";
 import { lastUndoable, mergeEvents } from "./use-scorer";
 
@@ -157,12 +159,19 @@ function fakeServer(start: Scoreboard) {
   return { server, api };
 }
 
-async function setup(start: Scoreboard) {
+async function setup(start: Scoreboard, matches: MatchListItem[] = []) {
   const { server, api } = fakeServer(start);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = await renderAtRoot(() => (
     <QueryClientProvider client={client}>
-      <ApiProvider value={fakeApis({ competitionScores: loudFake("competitionScores", api) })}>
+      <ApiProvider
+        value={fakeApis({
+          competitionScores: loudFake("competitionScores", api),
+          competitionMatches: loudFake<CompetitionMatchesApi>("competitionMatches", {
+            list: (async () => ({ items: matches, canManage: false, canScore: true })) as never,
+          }),
+        })}
+      >
         <ScorerPage matchId="m1" />
       </ApiProvider>
     </QueryClientProvider>
@@ -192,6 +201,31 @@ describe("ScorerPage", () => {
       registrationId: null,
     });
     await waitFor(() => expect(server.board.sides[0]?.score).toBe(3));
+  });
+
+  test("a finished match offers the next one at the venue; a live one does not", async () => {
+    const now = Date.now();
+    const matches = [
+      listItem({ id: "m1", status: "finished", startAt: now }),
+      listItem({ id: "m-other", startAt: now, venueId: "v-2" }),
+      listItem({ id: "m-next", startAt: now }),
+    ];
+    const live = await setup(boardFor(preset("basketball-5x5-male")), matches);
+    expect(screen.queryByText(/แมตช์ถัดไป/)).toBeNull();
+    live.unmount();
+    await setup(boardFor(preset("basketball-5x5-male"), { status: "finished" }), matches);
+    const next = await screen.findByRole("link", { name: /แมตช์ถัดไปที่สนามนี้/ });
+    expect(next.getAttribute("href")).toBe("/score/m-next");
+  });
+
+  test("the last match of the day says so; a finished sub-match offers nothing", async () => {
+    const last = await setup(boardFor(preset("basketball-5x5-male"), { status: "finished" }));
+    expect(await screen.findByText("วันนี้ไม่มีแมตช์รอแข่งแล้ว")).toBeTruthy();
+    last.unmount();
+    await setup(
+      boardFor(preset("basketball-5x5-male"), { status: "finished", parentMatchId: "m-parent" }),
+    );
+    expect(screen.queryByText("วันนี้ไม่มีแมตช์รอแข่งแล้ว")).toBeNull();
   });
 
   test("undo takes back that side's last tap only", async () => {
@@ -271,9 +305,9 @@ describe("ScorerPage", () => {
     for (const btn of within(home).getAllByRole("button")) {
       expect(btn.hasAttribute("disabled")).toBe(true);
     }
-    expect(
-      screen.getByRole("button", { name: "ยกเลิกรายการล่าสุด" }).hasAttribute("disabled"),
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "ยกเลิกรายการล่าสุด" }).hasAttribute("disabled")).toBe(
+      true,
+    );
     expect(screen.getByRole("button", { name: "จบแมตช์" }).hasAttribute("disabled")).toBe(false);
     expect(screen.getByRole("button", { name: "ผลพิเศษ" }).hasAttribute("disabled")).toBe(false);
 
@@ -369,7 +403,9 @@ describe("ScorerPage", () => {
   });
 
   test("shows private-score notice while hideLiveScore is active and hides it once finished", async () => {
-    const { server } = await setup(boardFor(preset("basketball-5x5-male"), { hideLiveScore: true }));
+    const { server } = await setup(
+      boardFor(preset("basketball-5x5-male"), { hideLiveScore: true }),
+    );
     expect(screen.getByText("โหมดประกาศผลหลังจบ (ผู้ชมยังไม่เห็นคะแนน)")).toBeTruthy();
 
     const home = screen.getByRole("region", { name: "สจล." });
