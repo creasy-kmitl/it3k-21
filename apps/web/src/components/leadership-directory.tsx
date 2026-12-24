@@ -8,17 +8,11 @@ import {
   EmptyTitle,
 } from "@it3k/ui/components/empty";
 import { Input } from "@it3k/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@it3k/ui/components/select";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
+  Building2,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -26,6 +20,7 @@ import {
   Search,
   SearchX,
   Users,
+  X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useRef } from "react";
 
@@ -39,9 +34,13 @@ import {
   leadershipApi,
 } from "@/lib/leadership";
 
-import { DepartmentIcon, DepartmentLabel } from "./department-icon";
+import { DepartmentIcon } from "./department-icon";
 import LeadershipList from "./leadership-list";
 import { PageHeader } from "./page-header";
+import { ErrorState } from "@/components/error-state";
+import { IconSelect, type IconSelectItem } from "@/components/icon-select";
+import { BusyRegion } from "@/components/busy-region";
+import { isRefreshing } from "@/lib/query-state";
 
 type Group = { departmentId: string; departmentName: string; seats: LeadershipSummary[] };
 
@@ -63,24 +62,14 @@ function groupByDepartment(seats: LeadershipSummary[]): Group[] {
   return groups;
 }
 
-const ALL_DEPARTMENTS = (
-  <span className="flex items-center gap-2">
-    <span
-      aria-hidden
-      className="inline-flex size-6 items-center justify-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-3.5"
-    >
-      <LayoutGrid />
-    </span>
-    ทุกฝ่าย
+const ALL_DEPARTMENTS_ICON = (
+  <span
+    aria-hidden
+    className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-3.5"
+  >
+    <LayoutGrid />
   </span>
 );
-
-function errorMessage(error: Error) {
-  if (error instanceof ApiError && error.status === 403) {
-    return "คุณไม่มีสิทธิ์เข้าถึงรายชื่อนี้";
-  }
-  return `โหลดรายชื่อไม่สำเร็จ: ${error.message}`;
-}
 
 type Props = {
   api?: LeadershipApi;
@@ -120,9 +109,12 @@ export default function LeadershipDirectory({
     staleTime: 5 * 60_000,
   });
 
-  const departmentItems =
-    departments.data?.map((d) => ({ value: d.id, label: <DepartmentLabel department={d} /> })) ??
-    [];
+  const departmentItems: IconSelectItem<string>[] =
+    departments.data?.map((d) => ({
+      value: d.id,
+      label: d.name,
+      icon: <DepartmentIcon department={d} />,
+    })) ?? [];
   const departmentById = new Map(departments.data?.map((d) => [d.id, d]));
 
   // Only summaries are cached here; contact details are never part of a list.
@@ -134,6 +126,7 @@ export default function LeadershipDirectory({
   // The previous page stays up while the next loads (so typing a search does
   // not flash); a page change still shows the skeleton so it reads as loading.
   const loading = roster.isPending || (roster.isPlaceholderData && roster.data.page !== page);
+  const refreshing = isRefreshing(roster) && !loading;
 
   const departmentList = departments.data;
   const actions = useCallback(
@@ -154,23 +147,17 @@ export default function LeadershipDirectory({
       />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Select
-          items={[{ value: null, label: ALL_DEPARTMENTS }, ...departmentItems]}
+        <IconSelect
+          label="ฝ่าย"
+          icon={<Building2 aria-hidden className="text-muted-foreground" />}
+          searchable
+          items={[{ value: null, label: "ทุกฝ่าย", icon: ALL_DEPARTMENTS_ICON }, ...departmentItems]}
           value={departmentId ?? null}
-          onValueChange={(value: string | null) => setDepartmentId(value ?? undefined)}
-        >
-          <SelectTrigger aria-label="ฝ่าย" className="sm:w-52">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={null}>{ALL_DEPARTMENTS}</SelectItem>
-            {departmentItems.map((d) => (
-              <SelectItem key={d.value} value={d.value}>
-                {d.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(value) => setDepartmentId(value ?? undefined)}
+          loading={departments.isPending}
+          loadError={departments.isError}
+          className="sm:w-52"
+        />
         <div className="relative flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -195,51 +182,56 @@ export default function LeadershipDirectory({
 
       {panel}
 
-      {loading ? (
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">กำลังโหลด</span>
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ) : roster.isError ? (
-        <div role="alert" className="flex flex-col items-start gap-2 text-destructive">
-          <p>{errorMessage(roster.error)}</p>
-          <Button variant="outline" size="sm" onClick={() => void roster.refetch()}>
-            ลองอีกครั้ง
-          </Button>
-        </div>
-      ) : roster.data.items.length === 0 ? (
-        <EmptyRoster
-          query={q}
-          department={departmentId ? departmentById.get(departmentId) : undefined}
-          onClearSearch={() => setSearch("")}
-          onAllDepartments={() => setDepartmentId(undefined)}
-        />
-      ) : (
-        <div className="flex flex-col gap-6" aria-busy={roster.isFetching}>
-          {groupByDepartment(roster.data.items).map((group) => (
-            <section
-              key={group.departmentId}
-              aria-labelledby={`dept-${group.departmentId}`}
-              className="flex flex-col gap-2"
-            >
-              <h2
-                id={`dept-${group.departmentId}`}
-                className="flex items-center gap-2 text-lg font-semibold"
+      <BusyRegion busy={refreshing}>
+        {loading ? (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">กำลังโหลด</span>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : roster.isError ? (
+          <ErrorState
+            error={roster.error}
+            onRetry={roster.refetch}
+            title={
+              roster.error instanceof ApiError && roster.error.status === 403
+                ? "คุณไม่มีสิทธิ์เข้าถึงรายชื่อนี้"
+                : "โหลดรายชื่อไม่สำเร็จ"
+            }
+          />
+        ) : roster.data.items.length === 0 ? (
+          <EmptyRoster
+            query={q}
+            department={departmentId ? departmentById.get(departmentId) : undefined}
+            onClearSearch={() => setSearch("")}
+            onAllDepartments={() => setDepartmentId(undefined)}
+          />
+        ) : (
+          <div className="flex flex-col gap-6">
+            {groupByDepartment(roster.data.items).map((group) => (
+              <section
+                key={group.departmentId}
+                aria-labelledby={`dept-${group.departmentId}`}
+                className="flex flex-col gap-2"
               >
-                <DepartmentIcon department={departmentById.get(group.departmentId)} />
-                {group.departmentName}
-              </h2>
-              <LeadershipList
-                departmentName={group.departmentName}
-                seats={group.seats}
-                renderActions={actions}
-              />
-            </section>
-          ))}
-        </div>
-      )}
+                <h2
+                  id={`dept-${group.departmentId}`}
+                  className="flex items-center gap-2 text-lg font-semibold"
+                >
+                  <DepartmentIcon department={departmentById.get(group.departmentId)} />
+                  {group.departmentName}
+                </h2>
+                <LeadershipList
+                  departmentName={group.departmentName}
+                  seats={group.seats}
+                  renderActions={actions}
+                />
+              </section>
+            ))}
+          </div>
+        )}
+      </BusyRegion>
 
       {roster.data && (page > 1 || roster.data.hasMore) && (
         <nav className="flex items-center justify-between" aria-label="เลื่อนหน้า">
@@ -313,6 +305,7 @@ function EmptyRoster({
         <EmptyContent className="flex-row justify-center">
           {query && (
             <Button variant="outline" size="sm" onClick={onClearSearch}>
+              <X data-icon="inline-start" aria-hidden />
               ล้างคำค้นหา
             </Button>
           )}

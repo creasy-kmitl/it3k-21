@@ -9,6 +9,9 @@ import { createDb } from "./index";
 
 const MIGRATIONS_DIR = join(import.meta.dirname, "migrations");
 
+/** D1 refuses a statement with more bound parameters than this; plain SQLite does not. */
+const MAX_BOUND_PARAMS = 100;
+
 function meta(changes = 0, lastRowId = 0): D1Meta & Record<string, unknown> {
   return {
     duration: 0,
@@ -28,7 +31,13 @@ class SqliteD1Statement implements D1PreparedStatement {
     readonly params: SQLQueryBindings[] = [],
   ) {}
 
-  private statement(): Statement {
+  /** The statement ready to run; like D1, it fails here when it binds too much. */
+  statement(): Statement {
+    if (this.params.length > MAX_BOUND_PARAMS) {
+      throw new Error(
+        `D1_ERROR: too many SQL variables: SQLITE_ERROR (${this.params.length} bound, D1 allows ${MAX_BOUND_PARAMS})`,
+      );
+    }
     return this.sqlite.prepare(this.sql);
   }
 
@@ -103,7 +112,7 @@ class SqliteD1 implements D1Database {
         if (!(statement instanceof SqliteD1Statement)) {
           throw new TypeError("batch() only accepts statements from this database");
         }
-        const sql = this.sqlite.prepare(statement.sql);
+        const sql = statement.statement();
         if (sql.columnNames.length > 0) {
           return { success: true, results: sql.all(...statement.params) as T[], meta: meta() };
         }
@@ -153,6 +162,15 @@ export function applyMigrations(sqlite: Sqlite, range: { from?: string; before?:
       if (statement.trim()) sqlite.run(statement);
     }
   }
+}
+
+/**
+ * Drops the trigger that keeps department codes from changing, so a race test
+ * can revoke a code mid-request and check that the batch's SQL recheck still
+ * fails closed. Production codes cannot change; this only tests the fallback.
+ */
+export function unlockDepartmentCodes(sqlite: Sqlite) {
+  sqlite.run("DROP TRIGGER IF EXISTS department_code_locked");
 }
 
 export function createTestDb() {

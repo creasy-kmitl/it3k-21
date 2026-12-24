@@ -38,6 +38,8 @@ export type ItemIntent = "edit" | "cancel" | "delete";
 export type CalendarShortcuts = {
   open: (item: CalendarItem, intent?: ItemIntent) => void;
   confirm: (item: CalendarItem) => void;
+  /** An item is being confirmed, so no other confirm may start. */
+  confirming: boolean;
   openDay: (day: number) => void;
   /** Null when the viewer cannot add items. */
   createAt: ((start: number) => void) | null;
@@ -87,7 +89,10 @@ export function ItemContextMenu({
             </ContextMenuItem>
           )}
           {item.canEdit && item.status === "draft" && (
-            <ContextMenuItem onClick={() => shortcuts.confirm(item)}>
+            <ContextMenuItem
+              disabled={shortcuts.confirming}
+              onClick={() => shortcuts.confirm(item)}
+            >
               <CircleCheck />
               ยืนยันรายการ
             </ContextMenuItem>

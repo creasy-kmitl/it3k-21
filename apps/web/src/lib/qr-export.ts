@@ -16,7 +16,7 @@ function loadImage(blob: Blob) {
   }).finally(() => URL.revokeObjectURL(url));
 }
 
-function canvasOf(width: number, height: number) {
+export function canvasOf(width: number, height: number) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -25,7 +25,7 @@ function canvasOf(width: number, height: number) {
   return { canvas, context };
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: RasterType) {
+export function toBlob(canvas: HTMLCanvasElement, type: RasterType) {
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error("สร้างไฟล์รูปไม่สำเร็จ"))),

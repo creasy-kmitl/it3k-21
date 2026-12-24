@@ -15,23 +15,33 @@ import {
   FieldLabel,
 } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@it3k/ui/components/select";
-import { Spinner } from "@it3k/ui/components/spinner";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, type LucideIcon, Save, SlidersHorizontal } from "lucide-react";
+import {
+  Building2,
+  CalendarCheck2,
+  CalendarClock,
+  ChevronDown,
+  CircleDot,
+  type LucideIcon,
+  MapPin,
+  MessageSquareText,
+  RefreshCw,
+  Save,
+  SlidersHorizontal,
+  StickyNote,
+  Type,
+  User,
+  X,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
 
 import { DepartmentLabel } from "@/components/department-icon";
+import { FormLabel } from "@/components/form-dialog";
+import { IconSelect } from "@/components/icon-select";
 import { useApis } from "@/lib/api-context";
 import { HOUR_MS, fromDatetimeLocal, toDatetimeLocal } from "@/lib/bangkok-time";
 import type { CalendarInput, CalendarItem, CalendarItemDetail } from "@/lib/calendar";
@@ -44,6 +54,7 @@ import { DateTimePicker } from "./date-time-picker";
 import { Hint } from "./hint";
 import { IconLabel } from "./icon-label";
 import { OwnerPicker } from "./owner-picker";
+import { LoadingButton } from "@/components/loading-button";
 
 export type ItemFormMode =
   | { kind: "create"; start: number; departmentId: string | null }
@@ -139,10 +150,22 @@ function payload(values: FormValues): CalendarInput {
 }
 
 /** A field label with an optional (?) beside it, outside the `<label>`. */
-function LabelRow({ htmlFor, label, hint }: { htmlFor: string; label: string; hint?: HintKey }) {
+function LabelRow({
+  htmlFor,
+  label,
+  icon,
+  hint,
+}: {
+  htmlFor: string;
+  label: string;
+  icon: LucideIcon;
+  hint?: HintKey;
+}) {
   return (
     <div className="flex items-center gap-1">
-      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+      <FormLabel htmlFor={htmlFor} icon={icon}>
+        {label}
+      </FormLabel>
       {hint && <Hint hint={hint} label={label} />}
     </div>
   );
@@ -153,6 +176,7 @@ type Option = { value: string; label: string; icon?: LucideIcon | null; content?
 function OptionSelect({
   id,
   label,
+  icon: Icon,
   value,
   options,
   onChange,
@@ -162,6 +186,7 @@ function OptionSelect({
 }: {
   id: string;
   label: string;
+  icon: LucideIcon;
   value: string;
   options: Option[];
   onChange: (value: string) => void;
@@ -173,26 +198,23 @@ function OptionSelect({
     option.content ?? <IconLabel icon={option.icon}>{option.label}</IconLabel>;
   return (
     <Field data-invalid={invalid}>
-      <LabelRow htmlFor={id} label={label} hint={hint} />
-      <Select
-        // Labels are elements, so the trigger shows the chosen option's icon too.
-        items={options.map((option) => ({ value: option.value, label: labelOf(option) }))}
+      <LabelRow htmlFor={id} label={label} icon={Icon} hint={hint} />
+      <IconSelect
+        id={id}
+        label={label}
+        icon={<Icon aria-hidden className="text-muted-foreground" />}
+        placeholder="เลือก"
+        invalid={invalid}
+        items={options.map((option) => ({
+          value: option.value,
+          label: option.label,
+          content: labelOf(option),
+        }))}
         value={value || null}
-        onValueChange={(next: string | null) => {
+        onChange={(next) => {
           if (next !== null) onChange(next);
         }}
-      >
-        <SelectTrigger id={id} className="w-full" aria-invalid={invalid}>
-          <SelectValue placeholder="เลือก" />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {labelOf(option)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
       {errors && <FieldError errors={errors as { message?: string }[]} />}
     </Field>
   );
@@ -269,6 +291,7 @@ export function ItemForm({
   const textField = (
     name: TextKey,
     label: string,
+    icon: LucideIcon,
     options: { description?: string; multiline?: boolean; hint?: HintKey } = {},
   ) => {
     const id = `calendar-${name}`;
@@ -276,7 +299,7 @@ export function ItemForm({
       <form.Field name={name}>
         {(field) => (
           <Field data-invalid={!field.state.meta.isValid}>
-            <LabelRow htmlFor={id} label={label} hint={options.hint} />
+            <LabelRow htmlFor={id} label={label} icon={icon} hint={options.hint} />
             {options.multiline ? (
               <Textarea
                 id={id}
@@ -330,7 +353,7 @@ export function ItemForm({
       }}
     >
       <FieldGroup>
-        {textField("title", "ชื่อรายการ")}
+        {textField("title", "ชื่อรายการ", Type)}
         <div className="grid gap-4 sm:grid-cols-2">
           {viewer.isAdmin ? (
             <form.Field name="departmentId">
@@ -339,6 +362,7 @@ export function ItemForm({
                   id="calendar-department"
                   hint="department"
                   label="แผนก"
+                  icon={Building2}
                   value={field.state.value}
                   options={departmentOptions}
                   onChange={(next) => {
@@ -357,7 +381,10 @@ export function ItemForm({
           ) : (
             <Field>
               <div className="flex items-center gap-1">
-                <span className="text-sm font-medium">แผนก</span>
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  แผนก
+                </span>
                 <Hint hint="department" label="แผนก" />
               </div>
               <div className="flex h-9 items-center text-sm">
@@ -371,6 +398,7 @@ export function ItemForm({
                 id="calendar-status"
                 hint="status"
                 label="สถานะ"
+                icon={CircleDot}
                 value={field.state.value}
                 options={CALENDAR_STATUSES.map((value) => ({
                   value,
@@ -390,6 +418,7 @@ export function ItemForm({
                   <LabelRow
                     htmlFor={`calendar-${name}`}
                     label={name === "start" ? "เริ่ม" : "สิ้นสุด"}
+                    icon={name === "start" ? CalendarClock : CalendarCheck2}
                     hint={name === "start" ? "start" : undefined}
                   />
                   <DateTimePicker
@@ -408,7 +437,7 @@ export function ItemForm({
           ))}
         </div>
         {askReason &&
-          textField("reason", "เหตุผลที่เลื่อนหรือยกเลิก", {
+          textField("reason", "เหตุผลที่เลื่อนหรือยกเลิก", MessageSquareText, {
             hint: "reason",
             description: "บันทึกไว้ในประวัติการเปลี่ยนแปลง",
           })}
@@ -439,11 +468,16 @@ export function ItemForm({
           {/* Kept mounted, so folded fields still validate and keep their values. */}
           <CollapsibleContent keepMounted className="flex flex-col gap-4 border-t p-3">
             <div className="grid gap-4 sm:grid-cols-2">
-              {textField("venue", "สถานที่", { hint: "venue" })}
+              {textField("venue", "สถานที่", MapPin, { hint: "venue" })}
               <form.Field name="ownerId">
                 {(field) => (
                   <Field>
-                    <LabelRow htmlFor="calendar-owner" label="ผู้รับผิดชอบ" hint="owner" />
+                    <LabelRow
+                      htmlFor="calendar-owner"
+                      label="ผู้รับผิดชอบ"
+                      icon={User}
+                      hint="owner"
+                    />
                     <OwnerPicker
                       id="calendar-owner"
                       initial={original?.owner ?? null}
@@ -492,7 +526,7 @@ export function ItemForm({
                 </fieldset>
               )}
             </form.Field>
-            {textField("notes", "โน้ตภายใน", { multiline: true, hint: "notes" })}
+            {textField("notes", "โน้ตภายใน", StickyNote, { multiline: true, hint: "notes" })}
           </CollapsibleContent>
         </Collapsible>
         {formError && (
@@ -504,6 +538,7 @@ export function ItemForm({
             </p>
             {formError.stale && onReload && (
               <Button type="button" variant="outline" size="sm" onClick={onReload}>
+                <RefreshCw data-icon="inline-start" aria-hidden />
                 โหลดข้อมูลล่าสุด
               </Button>
             )}
@@ -512,16 +547,12 @@ export function ItemForm({
         <div className="flex items-center justify-end gap-2">
           {isDirty && <span className="mr-auto text-xs text-muted-foreground">ยังไม่ได้บันทึก</span>}
           <Button type="button" variant="ghost" onClick={onCancel}>
+            <X data-icon="inline-start" aria-hidden />
             ยกเลิก
           </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Save data-icon="inline-start" />
-            )}
+          <LoadingButton type="submit" icon={Save} loading={save.isPending}>
             บันทึก
-          </Button>
+          </LoadingButton>
         </div>
       </FieldGroup>
     </form>
