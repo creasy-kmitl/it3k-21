@@ -8,6 +8,8 @@ import { and, eq } from "drizzle-orm";
 import type { FileStore, StoredFile } from "./storage";
 
 export const VARIANT_TYPE = "image/webp";
+/** Always sent: without it Cloudflare returns lossless WebP, many times larger. */
+const VARIANT_QUALITY = 80;
 /** The Images binding refuses larger inputs. */
 const MAX_SOURCE_SIZE = 20 * MiB;
 
@@ -22,7 +24,7 @@ export function createImageResizer(images: ImagesBinding): ImageResizer {
     const result = await images
       .input(source as unknown as WorkerStream<Uint8Array>)
       .transform({ width, fit: "scale-down" })
-      .output({ format: VARIANT_TYPE });
+      .output({ format: VARIANT_TYPE, quality: VARIANT_QUALITY });
     return new Uint8Array(await result.response().arrayBuffer());
   };
 }
