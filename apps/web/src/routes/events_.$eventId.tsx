@@ -33,6 +33,7 @@ import { SiteShell } from "@/components/site/site-shell";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
 import { ApiError } from "@/lib/leadership";
+import { pageTitle } from "@/lib/og";
 import { readViewer } from "@/lib/participant-auth";
 import { eventShare } from "@/lib/story";
 import {
@@ -49,9 +50,7 @@ export const Route = createFileRoute("/events_/$eventId")({
   beforeLoad: async ({ context }) => {
     await readViewer(context.queryClient);
   },
-  head: () => ({
-    meta: [{ title: "กิจกรรม · IT3Kings" }, { name: "robots", content: "noindex" }],
-  }),
+  head: (ctx) => ({ meta: pageTitle("กิจกรรม", ctx) }),
   component: EventPage,
 });
 

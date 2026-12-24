@@ -3,6 +3,7 @@
 // list allows anyone, and a claimer must pass every rule that is set.
 import type { Database } from "@it3k/db";
 import { parseRoles } from "@it3k/auth/permissions";
+import type { EventType } from "@it3k/db/event-rules";
 import { user } from "@it3k/db/schema/auth";
 import { event, eventTicket, eventTicketType } from "@it3k/db/schema/event";
 import { userProfile } from "@it3k/db/schema/profile";
@@ -71,6 +72,21 @@ export function ruleRefusal(
   const sports = type.allowedSportIds;
   if (sports.length > 0 && !sports.some((id) => claimer.sportIds.has(id))) return "not-eligible";
   return null;
+}
+
+/**
+ * Whether an event's page opens for `claimer`: a general event opens for
+ * everyone, any other only for those one of its ticket types lets in.
+ */
+export function mayViewEvent(
+  eventType: EventType,
+  types: Parameters<typeof ruleRefusal>[0][],
+  claimer: Claimer,
+  listed: boolean,
+) {
+  return (
+    eventType === "general" || types.some((type) => ruleRefusal(type, claimer, listed) === null)
+  );
 }
 
 /** SQL: tickets of the type handed out. */

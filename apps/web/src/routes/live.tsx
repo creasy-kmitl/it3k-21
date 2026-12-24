@@ -28,7 +28,10 @@ export const Route = createFileRoute("/live")({
       throw redirect({ to: "/matches" });
     }
   },
-  head: () => ({ meta: [{ title: "กำลังแข่ง · IT3Kings" }] }),
+  // A board for a TV screen; search engines get /matches instead.
+  head: () => ({
+    meta: [{ title: "กำลังแข่ง · IT3Kings" }, { name: "robots", content: "noindex" }],
+  }),
   component: RouteComponent,
 });
 

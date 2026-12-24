@@ -1,108 +1,96 @@
 import { describe, expect, test } from "bun:test";
 
-import { campusPlace } from "@/test/campus";
-
-import { type PublicEvent, absoluteImage, eventOg, eventsOg, placeOg, previewTarget } from "./og";
-
-const API = "https://api.test/api/public/events";
-
-const opening: PublicEvent = {
-  id: "e-1",
-  slug: "opening",
-  name: "พิธีเปิด",
-  description: "ขบวนพาเหรด และการแสดง",
-  // 09:00–12:00 in Bangkok.
-  startAt: new Date(Date.UTC(2026, 11, 5, 2)).toISOString(),
-  endAt: new Date(Date.UTC(2026, 11, 5, 5)).toISOString(),
-  thumbnailUrl: "https://files.test/cover.png",
-  venue: "หอประชุม",
-};
+import {
+  type PreviewTarget,
+  pageKey,
+  pageTitle,
+  previewImagePath,
+  previewImageTarget,
+  previewTarget,
+} from "./og";
 
 describe("previewTarget", () => {
-  test("knows the shared pages", () => {
-    expect(previewTarget("/events")).toEqual({ kind: "events" });
-    expect(previewTarget("/events/")).toEqual({ kind: "events" });
+  test("knows the list pages", () => {
+    for (const kind of ["matches", "brackets", "standings", "events", "map"] as const) {
+      expect(previewTarget(`/${kind}`)).toEqual({ kind });
+      expect(previewTarget(`/${kind}/`)).toEqual({ kind });
+    }
+  });
+
+  test("knows a page about one thing by its address", () => {
+    expect(previewTarget("/matches/m-1")).toEqual({ kind: "match", ref: "m-1" });
     expect(previewTarget("/events/opening")).toEqual({ kind: "event", ref: "opening" });
     expect(previewTarget("/tickets/opening")).toEqual({ kind: "ticket", ref: "opening" });
     expect(previewTarget("/events/%E0%B8%81")).toEqual({ kind: "event", ref: "ก" });
   });
 
-  test("knows a place on the map, but not the map alone", () => {
+  test("knows a place and a division by their search, and ignores malformed ones", () => {
     expect(previewTarget("/map", { place: "v-1" })).toEqual({ kind: "place", ref: "v-1" });
-    expect(previewTarget("/map", {})).toBeNull();
-    expect(previewTarget("/map", { place: 7 })).toBeNull();
+    expect(previewTarget("/map", { place: 7 })).toEqual({ kind: "map" });
+    expect(previewTarget("/brackets", { divisionId: "d-1" })).toEqual({
+      kind: "bracket",
+      ref: "d-1",
+    });
   });
 
   test("leaves every other page to the site preview", () => {
-    expect(previewTarget("/")).toBeNull();
-    expect(previewTarget("/me/tickets")).toBeNull();
-    expect(previewTarget("/events/a/b")).toBeNull();
-    expect(previewTarget("/events/%E0%A4")).toBeNull();
+    for (const path of ["/", "/me/tickets", "/events/a/b", "/events/%E0%A4", "/constructor/x"]) {
+      expect(previewTarget(path)).toBeNull();
+    }
   });
 });
 
-describe("absoluteImage", () => {
-  test("keeps web URLs, resolves relative ones and drops the rest", () => {
-    expect(absoluteImage("https://files.test/a.png", API)).toBe("https://files.test/a.png");
-    expect(absoluteImage("/api/files/public/x", API)).toBe("https://api.test/api/files/public/x");
-    expect(absoluteImage("javascript:alert(1)", API)).toBeNull();
-    expect(absoluteImage(null, API)).toBeNull();
+describe("preview picture addresses", () => {
+  test("lead back to the page they are for", () => {
+    const targets: PreviewTarget[] = [
+      { kind: "matches" },
+      { kind: "event", ref: "opening" },
+      { kind: "place", ref: "ก/ข ?.jpg" },
+    ];
+    for (const target of targets) {
+      const { pathname, search } = new URL(previewImagePath(target, "abc"), "https://it3k.test");
+      expect(search).toBe("?v=abc");
+      expect(previewImageTarget(pathname.replace("/og/", ""))).toEqual(target);
+    }
+  });
+
+  test("anything else is no picture", () => {
+    for (const name of ["", "matches", "matches.png", "match.jpg", "matches/x.jpg", "nope/x.jpg"]) {
+      expect(previewImageTarget(name)).toBeNull();
+    }
   });
 });
 
-describe("eventOg", () => {
-  test("an event leads with when and where, then its description", () => {
-    const og = eventOg(opening, "event", API);
-    expect(og.title).toBe("พิธีเปิด");
-    expect(og.description).toContain("09:00–12:00 น.");
-    expect(og.description).toContain(" · หอประชุม — ขบวนพาเหรด และการแสดง");
-    expect(og.image).toBe("https://files.test/cover.png");
+describe("pageTitle", () => {
+  const og = {
+    title: "พิธีเปิด",
+    description: "",
+    path: "/events/opening",
+    image: "/og/event/opening.jpg",
+    indexable: true,
+    structuredData: [],
+  };
+  /** `/events/opening` came from the server; `pathname` is what is open now. */
+  const at = (pathname: string, loaded: unknown, search = {}, from = "/events/opening") => ({
+    matches: [
+      { pathname: "/", search, loaderData: { key: pageKey(from, {}), og: loaded } },
+      { pathname, search },
+    ],
+  });
+  const own = [{ title: "กิจกรรม · IT3Kings" }];
+
+  test("steps aside for the more exact title the server found", () => {
+    expect(pageTitle("กิจกรรม", at("/events/opening", og))).toEqual([]);
+    expect(pageTitle("กิจกรรม", at("/events/opening/", og, { q: "x" }))).toEqual([]);
   });
 
-  test("a ticket says it is one, without the event's description", () => {
-    const og = eventOg({ ...opening, venue: null, thumbnailUrl: null }, "ticket", API);
-    expect(og.title).toBe("ตั๋ว พิธีเปิด");
-    expect(og.description.startsWith("ตั๋วเข้างาน · ")).toBe(true);
-    expect(og.description).not.toContain("ขบวนพาเหรด");
-    expect(og.image).toBeNull();
-  });
-});
-
-describe("eventsOg", () => {
-  test("names the soonest events and uses the first cover there is", () => {
-    const og = eventsOg(
-      {
-        total: 5,
-        items: [
-          { name: "ฟุตบอล", thumbnailUrl: null },
-          { name: "พิธีเปิด", thumbnailUrl: "https://files.test/cover.png" },
-        ],
-      },
-      API,
-    );
-    expect(og.description).toBe("เปิดรับตั๋ว 5 กิจกรรม: ฟุตบอล, พิธีเปิด และอื่น ๆ");
-    expect(og.image).toBe("https://files.test/cover.png");
+  test("names the page when the server found none", () => {
+    expect(pageTitle("กิจกรรม", at("/events/opening", null))).toEqual(own);
+    expect(pageTitle("กิจกรรม", at("/events/opening", "missing"))).toEqual(own);
   });
 
-  test("still reads well when nothing is open", () => {
-    const og = eventsOg({ total: 0, items: [] }, API);
-    expect(og.description).toContain("รับตั๋วกิจกรรม");
-    expect(og.image).toBeNull();
-  });
-});
-
-describe("placeOg", () => {
-  test("says what the place is, with its picture and its own address", () => {
-    const place = {
-      ...campusPlace("v 1", "โรงอาหารเฟส 3", "food"),
-      description: "ข้างหอสมุด",
-      thumbnailUrl: "https://files.test/food.jpg",
-    };
-    expect(placeOg(place, API)).toEqual({
-      title: "โรงอาหารเฟส 3",
-      description: "โรงอาหาร · แผนที่ สจล. — ข้างหอสมุด",
-      image: "https://files.test/food.jpg",
-      path: "/map?place=v%201",
-    });
+  test("names the page after moving to another, even one that differs only by its search", () => {
+    expect(pageTitle("กิจกรรม", at("/events", og))).toEqual(own);
+    expect(pageTitle("กิจกรรม", at("/map", og, { place: "v-1" }, "/map"))).toEqual(own);
   });
 });

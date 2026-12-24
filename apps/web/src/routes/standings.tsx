@@ -15,13 +15,14 @@ import { DivisionStandings } from "@/components/public/standings-table";
 import { ShareButton } from "@/components/share-button";
 import { SportMark } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
+import { pageTitle } from "@/lib/og";
 import { PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 import { useLiveRoom, useMedals } from "@/lib/public-competition-queries";
 import { divisionShare, medalShare } from "@/lib/story";
 
 // Public, read signed out.
 export const Route = createFileRoute("/standings")({
-  head: () => ({ meta: [{ title: "ตารางคะแนน · IT3Kings" }] }),
+  head: (ctx) => ({ meta: pageTitle("ตารางคะแนน", ctx) }),
   component: RouteComponent,
 });
 

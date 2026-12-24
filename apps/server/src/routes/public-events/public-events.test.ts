@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { event, venue } from "@it3k/db/schema/index";
+import { event, eventTicketType, venue } from "@it3k/db/schema/index";
 
 import { createTestContext, readJson } from "../../testing";
 import { PREVIEW_DESCRIPTION_LIMIT, createPublicEventRoutes } from ".";
@@ -74,9 +74,23 @@ describe("public event previews", () => {
         endAt: expect.any(String),
         thumbnailUrl: "https://files.example/cover.png",
         venue: "หอประชุม",
+        venueOnMap: false,
+        viewable: true,
       });
     }
     expect((await get("/nope")).res.status).toBe(404);
+  });
+
+  test("says whether a visitor may open the event's page", async () => {
+    const viewable = async () => (await get("/e-soon")).body.viewable;
+    // A sport event with no ticket type opens for nobody signed out.
+    expect(await viewable()).toBe(false);
+    await t.db
+      .insert(eventTicketType)
+      .values({ eventId: "e-soon", name: "นักกีฬา", allowedRoles: ["athlete"] });
+    expect(await viewable()).toBe(false);
+    await t.db.insert(eventTicketType).values({ eventId: "e-soon", name: "ทั่วไป" });
+    expect(await viewable()).toBe(true);
   });
 
   test("a long description is clipped", async () => {

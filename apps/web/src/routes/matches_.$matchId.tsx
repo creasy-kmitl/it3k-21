@@ -32,13 +32,14 @@ import { getSessionOrThrow } from "@/lib/auth-client";
 import { ApiError } from "@/lib/leadership";
 import { newerMatch, scoreOnMatch } from "@/lib/live-scores";
 import { LIVE_HEARTBEAT_MS, useLiveSocket } from "@/lib/live-socket";
+import { pageTitle } from "@/lib/og";
 import { type MatchPage, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 import { matchShare } from "@/lib/story";
 import { useMe } from "@/lib/users";
 
 // Public, read signed out.
 export const Route = createFileRoute("/matches_/$matchId")({
-  head: () => ({ meta: [{ title: "ผลการแข่งขัน · IT3Kings" }] }),
+  head: (ctx) => ({ meta: pageTitle("ผลการแข่งขัน", ctx) }),
   component: RouteComponent,
 });
 

@@ -18,6 +18,7 @@ import { LiveMatches } from "@/components/site/scoreboard";
 import { ciButton } from "@/components/site/site-header";
 import { SiteShell } from "@/components/site/site-shell";
 import { useApis } from "@/lib/api-context";
+import { pageTitle } from "@/lib/og";
 import {
   type MatchFilters,
   type PublicMatch,
@@ -67,7 +68,7 @@ export const Route = createFileRoute("/matches")({
       });
     }
   },
-  head: () => ({ meta: [{ title: "แมตช์และผลสด · IT3Kings" }] }),
+  head: (ctx) => ({ meta: pageTitle("แมตช์และผลสด", ctx) }),
   component: RouteComponent,
 });
 

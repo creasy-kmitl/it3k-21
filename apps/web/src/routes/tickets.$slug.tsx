@@ -24,6 +24,7 @@ import { TicketQr } from "@/components/ticket-qr";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
 import { ApiError } from "@/lib/leadership";
+import { pageTitle } from "@/lib/og";
 import { requireParticipantSession } from "@/lib/participant-auth";
 import { type Ticket, TICKETS_KEY, ticketRef } from "@/lib/tickets";
 
@@ -32,8 +33,8 @@ export const Route = createFileRoute("/tickets/$slug")({
   beforeLoad: async ({ context, location }) => ({
     session: await requireParticipantSession(context.queryClient, location.href),
   }),
-  head: () => ({
-    meta: [{ title: "ตั๋ว · IT3Kings" }, { name: "robots", content: "noindex" }],
+  head: (ctx) => ({
+    meta: [...pageTitle("ตั๋ว", ctx), { name: "robots", content: "noindex" }],
   }),
   component: TicketPage,
 });

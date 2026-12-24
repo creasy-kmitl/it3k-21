@@ -3,13 +3,15 @@ import handler from "@tanstack/react-start/server-entry";
 import { createAxiomDrain } from "evlog/axiom";
 import { initWorkersLogger, withEvlog } from "evlog/workers";
 
-import { setServerBinding } from "./lib/server-binding";
+import { setBindings } from "./lib/server-binding";
 import { answerShortLink } from "./lib/short-link-proxy";
 
 /** Bindings this worker uses itself; see alchemy.run.ts. */
 type WebEnv = {
   /** The API worker, which answers short links. */
   SERVER: { fetch: (request: Request) => Promise<Response> };
+  /** The site's static files; Alchemy adds it to every worker that has some. */
+  ASSETS: { fetch: (request: Request) => Promise<Response> };
 };
 
 // Stages share a dataset per tier, so the stage name is what separates
@@ -20,9 +22,9 @@ initWorkersLogger({
 
 export default withEvlog<WebEnv>(
   async (request, env, _ctx, log) => {
-    // Link previews (lib/og.ts) ask the API from the server render. `vp dev`
-    // on its own runs outside the Workers runtime, with no env at all.
-    setServerBinding(env?.SERVER);
+    // Link previews and the sitemap ask the API from the server. `vp dev` on
+    // its own runs outside the Workers runtime, with no env at all.
+    setBindings(env);
     // Short links are served on this host but answered by the API.
     if (new URL(request.url).pathname.startsWith(SHORT_LINK_PATH)) {
       return answerShortLink(

@@ -1,46 +1,71 @@
 import { describe, expect, test } from "bun:test";
 import { PRELOAD_FONTS } from "@it3k/ui/lib/fonts";
 
-import { fontPreloads, siteMeta } from "./__root";
+import type { LoadedOg } from "../lib/og";
 
-const content = (meta: ReturnType<typeof siteMeta>, key: string) =>
-  meta.find((tag) => ("property" in tag ? tag.property : "name" in tag ? tag.name : null) === key)
-    ?.content;
+import { fontPreloads, siteHead } from "./__root";
 
-describe("siteMeta", () => {
-  test("a page without a preview of its own shares the site's", () => {
-    const meta = siteMeta({ origin: "https://it3k.test", path: "/me", og: null });
-    expect(meta[0]).toEqual({ title: "IT3Kings" });
-    expect(content(meta, "og:title")).toBe("IT3Kings ครั้งที่ 21 · สามสถาบัน หนึ่งสนาม");
-    expect(content(meta, "og:image")).toBe("https://it3k.test/og.jpg");
-    expect(content(meta, "og:image:width")).toBe("1200");
-    expect(content(meta, "og:url")).toBe("https://it3k.test");
+const ORIGIN = "https://it3k.test";
+const read = (path: string, og: LoadedOg) => {
+  const { meta, links } = siteHead({ origin: ORIGIN, path, og, stage: "prod" });
+  const content = (key: string) =>
+    (meta as { name?: string; property?: string; content?: string }[]).find(
+      (tag) => (tag.property ?? tag.name) === key,
+    )?.content;
+  const data = meta.flatMap((tag) => ("script:ld+json" in tag ? [tag["script:ld+json"]] : []));
+  return {
+    title: meta.flatMap((tag) => ("title" in tag && tag.title ? [tag.title] : []))[0],
+    content,
+    data,
+    canonical: links[0]?.href,
+  };
+};
+
+const opening: LoadedOg = {
+  title: "พิธีเปิด",
+  description: "ส. 5 ธ.ค.",
+  path: "/events/opening",
+  image: "/og/event/opening.jpg?v=1",
+  indexable: true,
+  structuredData: [{ "@type": "Event" }],
+};
+
+describe("siteHead", () => {
+  test("the home page has the full title, the site picture and says who the site is", () => {
+    const head = read("/", null);
+    expect(head.title).toBe("IT3Kings ครั้งที่ 21 · สามสถาบัน หนึ่งสนาม");
+    expect(head.canonical).toBe("https://it3k.test/");
+    expect(head.content("og:image")).toBe("https://it3k.test/og.jpg");
+    expect(JSON.stringify(head.data)).toContain('"Organization"');
   });
 
-  test("a shared event shows its own title, description and cover", () => {
-    const meta = siteMeta({
-      origin: "https://it3k.test",
-      path: "/events/opening",
-      og: { title: "พิธีเปิด", description: "ส. 5 ธ.ค.", image: "https://files.test/cover.png" },
-    });
-    expect(meta[0]).toEqual({ title: "พิธีเปิด · IT3Kings" });
-    expect(content(meta, "og:title")).toBe("พิธีเปิด · IT3Kings");
-    expect(content(meta, "description")).toBe("ส. 5 ธ.ค.");
-    expect(content(meta, "og:url")).toBe("https://it3k.test/events/opening");
-    expect(content(meta, "og:image")).toBe("https://files.test/cover.png");
-    expect(content(meta, "twitter:image")).toBe("https://files.test/cover.png");
-    // An uploaded cover's size is unknown, so none is claimed.
-    expect(content(meta, "og:image:width")).toBeUndefined();
+  test("a page without a preview of its own shares the site's, at its own address", () => {
+    const head = read("/me/", null);
+    expect(head.title).toBe("IT3Kings");
+    expect(head.canonical).toBe("https://it3k.test/me");
+    expect(head.content("og:title")).toBe("IT3Kings ครั้งที่ 21 · สามสถาบัน หนึ่งสนาม");
+    expect(head.data).toEqual([]);
   });
 
-  test("an event without a cover falls back to the site picture", () => {
-    const meta = siteMeta({
-      origin: "https://it3k.test",
-      path: "/events",
-      og: { title: "กิจกรรม", description: "เปิดรับตั๋ว", image: null },
-    });
-    expect(content(meta, "og:image")).toBe("https://it3k.test/og.jpg");
-    expect(content(meta, "og:image:width")).toBe("1200");
+  test("a shared event shows its own title, description, picture and data", () => {
+    // Opened by its id: the slug's address is the one to list.
+    const head = read("/events/e-1", opening);
+    expect(head.title).toBe("พิธีเปิด · IT3Kings");
+    expect(head.content("og:title")).toBe("พิธีเปิด · IT3Kings");
+    expect(head.content("description")).toBe("ส. 5 ธ.ค.");
+    expect(head.canonical).toBe("https://it3k.test/events/opening");
+    expect(head.content("og:url")).toBe("https://it3k.test/events/opening");
+    expect(head.content("og:image")).toBe("https://it3k.test/og/event/opening.jpg?v=1");
+    expect(head.content("twitter:image")).toBe("https://it3k.test/og/event/opening.jpg?v=1");
+    expect(head.content("robots")).toBe("max-image-preview:large");
+    expect(head.data).toEqual([{ "@type": "Event" }]);
+  });
+
+  test("a page that does not exist, or is not for everyone, stays out of search", () => {
+    const missing = read("/events/nope", "missing");
+    expect(missing.content("robots")).toBe("noindex");
+    expect(missing.canonical).toBeUndefined();
+    expect(read("/tickets/x", { ...opening, indexable: false }).content("robots")).toBe("noindex");
   });
 });
 

@@ -21,6 +21,7 @@ import { Crest } from "@/components/site/arena-match";
 import { SiteShell } from "@/components/site/site-shell";
 import { SportMark } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
+import { pageTitle } from "@/lib/og";
 import {
   type MatchFilters,
   type PublicMatch,
@@ -40,7 +41,7 @@ export type BracketFilters = Pick<MatchFilters, "sportId" | "divisionId">;
 // Public, read signed out.
 export const Route = createFileRoute("/brackets")({
   validateSearch: (search) => searchSchema.parse(search),
-  head: () => ({ meta: [{ title: "สายการแข่ง · IT3Kings" }] }),
+  head: (ctx) => ({ meta: pageTitle("สายการแข่ง", ctx) }),
   component: RouteComponent,
 });
 
