@@ -179,7 +179,7 @@ function WaitingRegistrations() {
           </ul>
           <Button
             size="lg"
-            render={<Link to="/staff/athletes" search={query} />}
+            render={<Link to="/staff/athletes" search={{ ...query, start: true }} />}
             nativeButton={false}
           >
             ตรวจใบสมัคร <ArrowRight data-icon="inline-end" aria-hidden />

@@ -91,7 +91,7 @@ describe("StaffWork", () => {
     expect(listAthletes).toHaveBeenCalledWith({ status: "review", sort: "oldest", page: 1 });
     expect(view.getAllByRole("listitem")).toHaveLength(3);
     const open = view.getByRole("button", { name: "ตรวจใบสมัคร" });
-    expect(open.getAttribute("href")).toBe("/staff/athletes?status=review&sort=oldest");
+    expect(open.getAttribute("href")).toBe("/staff/athletes?status=review&sort=oldest&start=true");
   });
 
   test("a finished queue and a day without matches say so", async () => {

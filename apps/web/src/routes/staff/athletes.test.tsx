@@ -187,6 +187,112 @@ describe("/staff/athletes", () => {
     );
   });
 
+  /** Three waiting registrations on a fake API that drops each one once it is decided on. */
+  function queue() {
+    const people = ["หนึ่ง", "สอง", "สาม"].map((name, i) =>
+      item({ id: `r-${i + 1}`, athlete: { ...item().athlete, name, firstName: "" } }),
+    );
+    const decided: [string, string][] = [];
+    const waiting = () => people.filter((p) => !decided.some(([id]) => id === p.id));
+    const view = setup(listPage(), {
+      list: async () =>
+        listPage({
+          items: waiting(),
+          counts: { review: waiting().length, approved: 0, rejected: 0 },
+        }),
+      review: async (id, json) => {
+        decided.push([id, json.status]);
+        return item({ id, status: json.status });
+      },
+    });
+    const press = async (button: string) => {
+      const target = await view.findByRole("button", { name: button });
+      await waitFor(() => expect(target.hasAttribute("disabled")).toBe(false));
+      fireEvent.click(target);
+    };
+    return { view, decided, press };
+  }
+
+  test("a decision opens the next one waiting, until none is left", async () => {
+    const { view, decided, press } = queue();
+    await openDetails(view, "หนึ่ง ฟุตบอลชาย");
+    await press("อนุมัติ");
+    expect(await view.findByRole("dialog", { name: /^สอง/ })).toBeTruthy();
+    // It opened under the finger that pressed the last one.
+    expect(view.getByRole("button", { name: "อนุมัติ" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "อนุมัติ" }));
+    expect(decided).toEqual([["r-1", "approved"]]);
+    expect(await view.findByText("เหลือรอตรวจ 2 ใบ")).toBeTruthy();
+
+    await press("ไม่อนุมัติ");
+    const reject = within(await view.findByRole("dialog", { name: "ไม่อนุมัติ สอง" }));
+    fireEvent.change(reject.getByLabelText("เหตุผล"), { target: { value: "รูปไม่ชัด" } });
+    fireEvent.click(reject.getByRole("button", { name: "ไม่อนุมัติ" }));
+    expect(await view.findByRole("dialog", { name: /^สาม/ })).toBeTruthy();
+
+    await press("อนุมัติ");
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    expect(decided).toEqual([
+      ["r-1", "approved"],
+      ["r-2", "rejected"],
+      ["r-3", "approved"],
+    ]);
+  });
+
+  test("someone skipped comes back once the rest of the page is done", async () => {
+    const { view, press } = queue();
+    await openDetails(view, "หนึ่ง ฟุตบอลชาย");
+    expect(view.getByRole("button", { name: "คนก่อน" }).hasAttribute("disabled")).toBe(true);
+    await press("คนถัดไป");
+    await press("คนถัดไป");
+    expect(await view.findByRole("dialog", { name: /^สาม/ })).toBeTruthy();
+    expect(view.getByRole("button", { name: "คนถัดไป" }).hasAttribute("disabled")).toBe(true);
+    await press("อนุมัติ");
+    expect(await view.findByRole("dialog", { name: /^หนึ่ง/ })).toBeTruthy();
+  });
+
+  test("closing the dialog while a decision is saved stops there", async () => {
+    let finish = () => {};
+    const second = item({ id: "r-2", athlete: { ...item().athlete, name: "สอง", firstName: "" } });
+    const view = setup(listPage({ items: [item(), second] }), {
+      review: () =>
+        new Promise((resolve) => {
+          finish = () => resolve(item({ status: "approved" }));
+        }),
+    });
+    const dialog = await openDetails(view);
+    fireEvent.click(dialog.getByRole("button", { name: "อนุมัติ" }));
+    await waitFor(() =>
+      expect(dialog.getByRole("button", { name: "อนุมัติ" }).getAttribute("aria-busy")).toBe("true"),
+    );
+    fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+
+  test("the home page link opens the first registration once", async () => {
+    const changes: unknown[] = [];
+    const view = renderRoute(
+      {
+        options: {
+          component: () => (
+            <AthletesPage
+              filters={{ value: { start: true }, onChange: (patch) => void changes.push(patch) }}
+            />
+          ),
+        },
+      },
+      {
+        athletes: fakeAthletesApi({ list: async () => listPage() }),
+        sports: fakeSportsApi({ list: async () => ({ items: [], canManage: false }) }),
+      },
+    );
+    expect(await view.findByRole("dialog", { name: /สมชาย/ })).toBeTruthy();
+    expect(changes).toContainEqual({ start: undefined });
+  });
+
   test("rejected registrations show the reason and can go back to review", async () => {
     const reviewed: unknown[] = [];
     const view = setup(listPage({ items: [item({ status: "rejected", reviewNote: "รูปไม่ชัด" })] }), {
