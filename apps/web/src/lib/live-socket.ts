@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ENV } from "../env.public";
+import type { ScorePayload } from "../../../server/src/competition/live-broadcast";
 import type { LiveBoard, MatchPage, Medals } from "./public-competition";
 
 export const PING_MS = 25_000;
@@ -10,9 +11,18 @@ export const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
 export type LiveTarget = { room: "live" } | { room: "match"; matchId: string };
 
 export type LiveSocketMessage =
-  | { type: "live"; board: LiveBoard }
+  // `reset` is the match whose streamed score was not saved.
+  | { type: "live"; board: LiveBoard; reset?: string }
   | { type: "medals"; medals: Medals }
-  | { type: "match"; matchId: string; version: number; match: MatchPage | null };
+  // A score that is still being saved.
+  | { type: "score"; score: ScorePayload }
+  | {
+      type: "match";
+      matchId: string;
+      version: number;
+      match: MatchPage | null;
+      reset?: true;
+    };
 
 export type LiveWebSocket = {
   readonly readyState: number;
@@ -54,7 +64,7 @@ function parseWireMessage(raw: unknown): LiveSocketMessage | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
     const type = (parsed as { type?: unknown }).type;
-    if (type === "live" || type === "medals" || type === "match") {
+    if (type === "live" || type === "medals" || type === "score" || type === "match") {
       return parsed as LiveSocketMessage;
     }
     return null;

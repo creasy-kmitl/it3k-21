@@ -1311,6 +1311,7 @@ describe("live broadcasts", () => {
         async publishLive() {
           events.push("live");
         },
+        async publishScore() {},
         async publishMedals() {
           events.push("medals");
         },

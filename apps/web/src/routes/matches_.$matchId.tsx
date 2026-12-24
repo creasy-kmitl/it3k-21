@@ -30,6 +30,7 @@ import { SiteShell } from "@/components/site/site-shell";
 import { useApis } from "@/lib/api-context";
 import { getSessionOrThrow } from "@/lib/auth-client";
 import { ApiError } from "@/lib/leadership";
+import { newerMatch, scoreOnMatch } from "@/lib/live-scores";
 import { LIVE_HEARTBEAT_MS, useLiveSocket } from "@/lib/live-socket";
 import { type MatchPage, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 import { matchShare } from "@/lib/story";
@@ -60,9 +61,19 @@ export function MatchView({ matchId }: { matchId: string }) {
     target: { room: "match", matchId },
     enabled: cached !== undefined && cached.status !== "finished" && cached.status !== "cancelled",
     onMessage: (message) => {
+      if (message.type === "score") {
+        queryClient.setQueryData<MatchPage>(
+          queryKey,
+          (shown) => shown && scoreOnMatch(shown, message.score),
+        );
+        return;
+      }
       if (message.type !== "match" || message.matchId !== matchId) return;
-      if (message.match) {
-        queryClient.setQueryData(queryKey, message.match);
+      const { match } = message;
+      if (match) {
+        queryClient.setQueryData<MatchPage>(queryKey, (shown) =>
+          message.reset ? match : newerMatch(shown, match),
+        );
       } else {
         void queryClient.invalidateQueries({ queryKey });
       }

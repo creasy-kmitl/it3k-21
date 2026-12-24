@@ -8,6 +8,7 @@ export const HOUR = 60 * 60 * 1000;
 export function publicMatch(overrides: Partial<PublicMatch> = {}): PublicMatch {
   return {
     id: "m-1",
+    version: 1,
     parentMatchId: null,
     subOrder: null,
     sport: { id: "s-football", name: "กีฬาฟุตบอล", icon: "football" },

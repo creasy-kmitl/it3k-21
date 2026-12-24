@@ -74,6 +74,7 @@ export function publicTeam(row: TeamRow) {
 
 const matchColumns = {
   id: competitionMatch.id,
+  version: competitionMatch.version,
   parentMatchId: competitionMatch.parentMatchId,
   subOrder: competitionMatch.subOrder,
   stageName: competitionMatch.stageName,
@@ -175,7 +176,7 @@ function publicSide(row: SideRow) {
 export type PublicSide = ReturnType<typeof publicSide>;
 
 /** The live part of `live_state` the engines keep; anything else in it stays private. */
-function publicLive(liveState: Record<string, unknown> | null) {
+export function publicLive(liveState: Record<string, unknown> | null) {
   if (!liveState) return null;
   return {
     period: typeof liveState.period === "number" ? liveState.period : 1,
@@ -216,6 +217,8 @@ function publicMatch(row: MatchRow, sides: PublicSide[]) {
   const hidden = isScoreHidden(row);
   return {
     id: row.id,
+    // Goes up with every change, so a viewer can tell which of two copies is newer.
+    version: row.version,
     parentMatchId: row.parentMatchId,
     subOrder: row.subOrder,
     sport: { id: row.sportId, name: row.sportName, icon: row.sportIcon },

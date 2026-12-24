@@ -1,4 +1,5 @@
 import type { Database } from "@it3k/db";
+import type { MatchState } from "@it3k/db/competition-rules";
 import type { Context } from "hono";
 
 import {
@@ -9,17 +10,54 @@ import {
   readMedals,
   readPublicMatchPage,
 } from "../routes/public-competition/reads";
+import { publicLive } from "../routes/public-competition/queries";
 
 export const LIVE_ROOM = "live";
 export const matchRoom = (matchId: string) => `match:${matchId}`;
 
+/** A match's score as just worked out, sent while it is still being saved. */
+export type ScorePayload = {
+  matchId: string;
+  /** The version the match gets once this score is saved. */
+  version: number;
+  startedAt: number;
+  live: ReturnType<typeof publicLive>;
+  sides: {
+    id: string;
+    score: number | null;
+    detail: MatchState["participants"][number]["detail"];
+    resultValue: number | null;
+    rank: number | null;
+    outcome: MatchState["participants"][number]["outcome"];
+  }[];
+};
+
+/**
+ * `reset` (on the live board, the id of the match it is about) marks what the
+ * database says after a streamed score was not saved: viewers take it even
+ * though its version is lower than the one they show.
+ */
 export type LiveWireMessage =
-  | { type: "live"; board: LiveBoardPayload }
+  | { type: "live"; board: LiveBoardPayload; reset?: string }
   | { type: "medals"; medals: MedalsPayload }
-  | { type: "match"; matchId: string; version: number; match: MatchPagePayload | null };
+  | { type: "score"; score: ScorePayload }
+  | {
+      type: "match";
+      matchId: string;
+      version: number;
+      match: MatchPagePayload | null;
+      reset?: true;
+    };
 
 export type LiveBroadcaster = {
-  publishMatch: (db: Database, matchId: string, version: number) => Promise<void>;
+  publishMatch: (
+    db: Database,
+    matchId: string,
+    version: number,
+    options?: { reset?: boolean },
+  ) => Promise<void>;
+  /** A score on its way to the database. The caller keeps hidden scores out. */
+  publishScore: (score: ScorePayload) => Promise<void>;
   publishLive: (db: Database) => Promise<void>;
   /** The medal table, to everyone in the live room; it changes with final places, not with matches. */
   publishMedals: (db: Database) => Promise<void>;
@@ -51,6 +89,7 @@ export function createLiveBroadcaster(
   if (!hub) {
     return {
       async publishMatch() {},
+      async publishScore() {},
       async publishLive() {},
       async publishMedals() {},
     };
@@ -84,15 +123,29 @@ export function createLiveBroadcaster(
       }
     },
 
-    async publishMatch(db, matchId, version) {
+    async publishScore(score) {
+      const message: LiveWireMessage = { type: "score", score };
+      await Promise.allSettled([
+        postToRoom(LIVE_ROOM, message),
+        postToRoom(matchRoom(score.matchId), message),
+      ]);
+    },
+
+    async publishMatch(db, matchId, version, options = {}) {
       try {
         const [board, match] = await Promise.all([
           readLiveBoard(db),
           readPublicMatchPage(db, matchId),
         ]);
         await Promise.allSettled([
-          postToRoom(LIVE_ROOM, { type: "live", board }),
-          postToRoom(matchRoom(matchId), { type: "match", matchId, version, match }),
+          postToRoom(LIVE_ROOM, { type: "live", board, ...(options.reset && { reset: matchId }) }),
+          postToRoom(matchRoom(matchId), {
+            type: "match",
+            matchId,
+            version,
+            match,
+            ...(options.reset && { reset: true }),
+          }),
         ]);
       } catch {
         // Broadcast failure must never break the committed write.

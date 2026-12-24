@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import { MORNING, matchPage } from "@/components/public/test-fixtures";
+import { ENV } from "@/env.public";
 import { ApiProvider } from "@/lib/api-context";
 import { ApiError } from "@/lib/leadership";
 import type { PublicCompetitionApi } from "@/lib/public-competition";
@@ -185,5 +186,57 @@ describe("match page", () => {
     expect(scoreboard().queryByText("VS")).toBeNull();
     expect(screen.queryByText("ประกาศผลการแข่งขันหลังจบการแข่งขัน")).toBeNull();
     expect(screen.getByText("ประตู")).toBeTruthy();
+  });
+
+  test("a pushed score shows before it is saved, and goes back if it was not", async () => {
+    const listeners = new Set<(event: unknown) => void>();
+    class FakeSocket {
+      readyState = 0;
+      send() {}
+      close() {}
+      addEventListener(type: string, listener: (event: unknown) => void) {
+        if (type === "message") listeners.add(listener);
+      }
+      removeEventListener(_type: string, listener: (event: unknown) => void) {
+        listeners.delete(listener);
+      }
+    }
+    const env = ENV as { VITE_SERVER_URL: string | undefined };
+    const real = { socket: globalThis.WebSocket, url: env.VITE_SERVER_URL };
+    globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+    env.VITE_SERVER_URL = "https://api.it3kings.com";
+    const push = (message: unknown) =>
+      act(() => {
+        for (const listener of listeners) listener({ data: JSON.stringify(message) });
+      });
+    try {
+      const saved = matchPage({ version: 5 });
+      await setup({ match: async () => saved });
+      await screen.findByRole("heading", { name: "ฟุตบอล" });
+      const [home] = saved.sides;
+      const side = { detail: null, resultValue: null, rank: null, outcome: null };
+      push({
+        type: "score",
+        score: {
+          matchId: "m-1",
+          version: 6,
+          startedAt: MORNING,
+          live: saved.live,
+          sides: [{ ...side, id: home?.id, score: 3 }],
+        },
+      });
+      await waitFor(() => expect(scoreText()).toBe("3:1"));
+
+      // A copy read before that score does not undo it. A reset does.
+      const old = { type: "match", matchId: "m-1", version: 5, match: saved };
+      push(old);
+      expect(scoreText()).toBe("3:1");
+      push({ ...old, reset: true });
+      await waitFor(() => expect(scoreText()).toBe("2:1"));
+    } finally {
+      cleanup();
+      globalThis.WebSocket = real.socket;
+      env.VITE_SERVER_URL = real.url;
+    }
   });
 });

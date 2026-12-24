@@ -227,6 +227,28 @@ describe("createLiveBroadcaster", () => {
     });
   });
 
+  test("publishScore reaches both rooms, and a reset says which match it is about", async () => {
+    const { hub, deliveries } = fakeHub();
+    const broadcaster = createLiveBroadcaster(hub);
+    const score = { matchId: "m-1", version: 4, startedAt: MORNING, live: null, sides: [] };
+    await broadcaster.publishScore(score);
+    expect(deliveries).toEqual([
+      { room: LIVE_ROOM, message: { type: "score", score } },
+      { room: matchRoom("m-1"), message: { type: "score", score } },
+    ]);
+
+    deliveries.length = 0;
+    await broadcaster.publishMatch(t.db, "m-1", 3, { reset: true });
+    expect(deliveries.map(({ message }) => "reset" in message && message.reset)).toEqual([
+      "m-1",
+      true,
+    ]);
+
+    const broken = fakeHub({ failRooms: new Set([LIVE_ROOM]) });
+    await createLiveBroadcaster(broken.hub).publishScore(score);
+    expect(broken.deliveries.map((d) => d.room)).toEqual([matchRoom("m-1")]);
+  });
+
   test("publishLive pushes only to the live room and swallows hub failures", async () => {
     const { hub, deliveries } = fakeHub();
     const broadcaster = createLiveBroadcaster(hub);

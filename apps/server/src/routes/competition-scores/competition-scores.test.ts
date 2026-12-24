@@ -961,6 +961,7 @@ describe("live broadcasts", () => {
       ...t.deps,
       live: {
         async publishLive() {},
+        async publishScore() {},
         async publishMedals() {},
         async publishMatch(_db, matchId, version) {
           published.push({ matchId, version });
@@ -1009,6 +1010,7 @@ describe("live broadcasts", () => {
       ...t.deps,
       live: {
         async publishLive() {},
+        async publishScore() {},
         async publishMedals() {},
         async publishMatch(_db, matchId, version) {
           published.push({ matchId, version });
@@ -1048,5 +1050,91 @@ describe("live broadcasts", () => {
       { matchId: defined(sub).id, version: defined(sub).version + 1 },
       { matchId: parent.id, version: parent.version + 1 },
     ]);
+  });
+});
+
+describe("streaming a score while it is saved", () => {
+  /** What viewers are sent and when the database is written, in order. */
+  function record() {
+    const log: string[] = [];
+    app = createCompetitionScoreRoutes({
+      ...t.deps,
+      live: {
+        async publishLive() {},
+        async publishMedals() {},
+        async publishScore({ version, sides }) {
+          log.push(`score v${version} ${sides.map((side) => side.score).join("-")}`);
+        },
+        async publishMatch(_db, _matchId, version, options) {
+          log.push(`${options?.reset ? "reset" : "match"} v${version}`);
+        },
+      },
+    });
+    return log;
+  }
+
+  test("a tap and its undo reach viewers before the database has them", async () => {
+    const log = record();
+    t.hooks.beforeBatch = () => {
+      log.push("save");
+    };
+    const { match, sides } = await seedMatch(t, "basketball-5x5-male");
+    const tap = goal(defined(sides[0]).id, 2);
+    const v = match.version;
+
+    await send("tech", "POST", `/${match.id}/events`, { events: [tap] });
+    expect(log).toEqual([`score v${v + 1} 2-0`, "save", `match v${v + 1}`]);
+
+    log.length = 0;
+    await send("tech", "POST", `/${match.id}/events/${tap.id}/void`, {});
+    expect(log).toEqual([`score v${v + 2} 0-0`, "save", `match v${v + 2}`]);
+  });
+
+  test("a score that loses to another scorer's write is sent again on top of it", async () => {
+    const log = record();
+    const { match, sides } = await seedMatch(t, "basketball-5x5-male");
+    const v = match.version;
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run(`update competition_match set version = ${v + 1} where id = '${match.id}'`);
+    };
+
+    const { res } = await send("tech", "POST", `/${match.id}/events`, {
+      events: [goal(defined(sides[0]).id, 2)],
+    });
+    expect(res.status).toBe(200);
+    expect(log).toEqual([`score v${v + 1} 2-0`, `score v${v + 2} 2-0`, `match v${v + 2}`]);
+  });
+
+  test("a score that cannot be saved is taken back", async () => {
+    const log = record();
+    const { match, sides } = await seedMatch(t, "basketball-5x5-male");
+    const v = match.version;
+    // The match is paused between the score going out and its save.
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run(
+        `update competition_match set status = 'live', paused_at = 1, version = ${v + 1} where id = '${match.id}'`,
+      );
+    };
+
+    const { res } = await send("tech", "POST", `/${match.id}/events`, {
+      events: [goal(defined(sides[0]).id, 2)],
+    });
+    expect(res.status).toBe(409);
+    expect(log).toEqual([`score v${v + 1} 2-0`, `reset v${v}`]);
+    expect(await t.db.select().from(competitionScoreEvent)).toEqual([]);
+  });
+
+  test("a hidden score is never streamed", async () => {
+    const log = record();
+    const { match, sides } = await seedMatch(t, "basketball-5x5-male");
+    await t.db
+      .update(competitionMatch)
+      .set({ hideLiveScore: true })
+      .where(eq(competitionMatch.id, match.id));
+
+    await send("tech", "POST", `/${match.id}/events`, { events: [goal(defined(sides[0]).id, 2)] });
+    expect(log).toEqual([`match v${match.version + 1}`]);
   });
 });
