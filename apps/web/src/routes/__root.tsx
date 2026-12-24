@@ -23,13 +23,44 @@ export interface RouterAppContext {
 }
 
 const SITE_TITLE = "IT3Kings";
-/** The site's own link preview, in the home page's words. */
-const SITE_OG_TITLE = `${SITE_TITLE} ครั้งที่ 21 · สามสถาบัน หนึ่งสนาม`;
+/** The site's own link preview, in the coming soon page's words. */
+const SITE_OG_TITLE = `${SITE_TITLE} ครั้งที่ 21 · พบกันเร็ว ๆ นี้`;
 const SITE_DESCRIPTION =
   "งานกีฬาสานสัมพันธ์ไอทีสามพระจอมฯ กลับมาเป็นครั้งที่ 21 สี่ทีมจาก สจล. มจธ. และ มจพ. โดยมีไอทีลาดกระบังเป็นเจ้าภาพ";
 /** Drawn by scripts/og-image.ts. */
 const SITE_IMAGE = "/og.jpg";
 const SITE_IMAGE_ALT = "IT3K ครั้งที่ 21 สามสถาบัน หนึ่งสนาม ศึกที่ไม่มีใครยอมใคร";
+const SITE_SOCIALS = [
+  "https://www.facebook.com/it3kofficial",
+  "https://www.instagram.com/it3k.official",
+];
+
+/** Who the site is, for search engines. Only the home page carries it. */
+function structuredData(origin: string) {
+  const organization = `${origin}/#organization`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": organization,
+        name: SITE_TITLE,
+        url: `${origin}/`,
+        logo: `${origin}/icon-512.png`,
+        sameAs: SITE_SOCIALS,
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${origin}/#website`,
+        name: SITE_TITLE,
+        url: `${origin}/`,
+        description: SITE_DESCRIPTION,
+        inLanguage: "th-TH",
+        publisher: { "@id": organization },
+      },
+    ],
+  };
+}
 
 /**
  * Preloads for the fonts the first paint needs. Client-only pages (`ssr:
@@ -48,10 +79,10 @@ export function fontPreloads(matches: readonly { ssr?: boolean | "data-only" }[]
 }
 
 /**
- * The page's title, description and link preview (Open Graph, X cards).
+ * The page's title, description, canonical address and link preview (Open Graph, X cards).
  * `og` is the shared page's own preview (lib/og.ts); without it, the site's.
  */
-export function siteMeta({
+export function siteHead({
   origin,
   path,
   og,
@@ -60,9 +91,12 @@ export function siteMeta({
   path: string;
   og: PageOg | null;
 }) {
-  const title = og ? `${og.title} · ${SITE_TITLE}` : SITE_TITLE;
+  const isHome = path === "/";
+  const title = og ? `${og.title} · ${SITE_TITLE}` : isHome ? SITE_OG_TITLE : SITE_TITLE;
   const ogTitle = og ? title : SITE_OG_TITLE;
   const description = og?.description ?? SITE_DESCRIPTION;
+  // One address per page: no trailing slash but the root's, and only the query a preview needs.
+  const url = `${origin}${og?.path ?? (path.replace(/\/+$/, "") || "/")}`;
   // The site picture is drawn to the preview size; an event's cover is whatever was uploaded.
   const image = og?.image ?? `${origin}${SITE_IMAGE}`;
   const imageSize = og?.image
@@ -71,14 +105,14 @@ export function siteMeta({
         { property: "og:image:width", content: "1200" },
         { property: "og:image:height", content: "630" },
       ];
-  return [
+  const meta = [
     { title },
     { name: "description", content: description },
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: SITE_TITLE },
     { property: "og:title", content: ogTitle },
     { property: "og:description", content: description },
-    { property: "og:url", content: og ? `${origin}${og.path ?? path}` : origin },
+    { property: "og:url", content: url },
     { property: "og:image", content: image },
     ...imageSize,
     { property: "og:image:alt", content: og ? og.title : SITE_IMAGE_ALT },
@@ -87,7 +121,10 @@ export function siteMeta({
     { name: "twitter:title", content: ogTitle },
     { name: "twitter:description", content: description },
     { name: "twitter:image", content: image },
+    { name: "twitter:image:alt", content: og ? og.title : SITE_IMAGE_ALT },
+    ...(isHome ? [{ "script:ld+json": structuredData(origin) }] : []),
   ];
+  return { meta, links: [{ rel: "canonical", href: url }] };
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
@@ -97,6 +134,11 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
     og: await loadPageOg(location.pathname, location.search),
   }),
   head: ({ loaderData, matches }) => {
+    const site = siteHead({
+      origin: loaderData?.origin ?? "",
+      path: loaderData?.path ?? "/",
+      og: loaderData?.og ?? null,
+    });
     return {
       meta: [
         {
@@ -106,11 +148,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
           name: "viewport",
           content: "width=device-width, initial-scale=1",
         },
-        ...siteMeta({
-          origin: loaderData?.origin ?? "",
-          path: loaderData?.path ?? "/",
-          og: loaderData?.og ?? null,
-        }),
+        ...site.meta,
         { name: "theme-color", content: "#c10007" },
         ...robotsMeta(),
       ],
@@ -119,6 +157,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
           rel: "stylesheet",
           href: appCss,
         },
+        ...site.links,
         ...fontPreloads(matches),
         { rel: "icon", href: "/favicon.ico", sizes: "48x48" },
         { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
