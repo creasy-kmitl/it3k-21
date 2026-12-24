@@ -156,7 +156,8 @@ export function CampusPlaces({
   );
   const kept = oldVenues || oldMatches;
   // The device's word alone can be wrong, so it needs a request that failed too.
-  const offline = !useOnline() || (kept && !navigator.onLine);
+  const failing = kept || [venues, events, matches].some((query) => query.failureCount > 0);
+  const offline = !useOnline() || (failing && !navigator.onLine);
   // Matches are asked for every minute, so a failure there shows a dead connection the device missed.
   const behind = kept || (!!venues.data && (offline || (!!matches.data && matches.isError)));
   const failed = [events, matches].filter((query) => query.isError && !query.data);

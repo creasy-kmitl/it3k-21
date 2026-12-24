@@ -253,6 +253,23 @@ describe("/map", () => {
     }
   });
 
+  test("says the connection is lost when only the browser's own cache answers", async () => {
+    // Places and matches can come from the HTTP cache; the events never do.
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    try {
+      const view = await setup({
+        initial: { place: "field" },
+        events: async () => {
+          throw new Error("offline");
+        },
+      });
+      expect(await view.findByText(/^เชื่อมต่อไม่ได้/)).toBeTruthy();
+      expect(await view.findByText("กิจกรรมจะแสดงเมื่อกลับมาออนไลน์")).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(navigator, "onLine");
+    }
+  });
+
   test("offers the way back only when another page led here", async () => {
     let left = 0;
     const view = await setup({ initial: { place: "field" }, onLeave: () => left++ });
