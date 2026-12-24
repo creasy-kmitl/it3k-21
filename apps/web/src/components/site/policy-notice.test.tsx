@@ -32,6 +32,13 @@ describe("policy notice", () => {
     expect(notice()).toBeNull();
   });
 
+  test("in a page's own flow it says the same and goes away the same", () => {
+    render(<PolicyNotice inline />);
+    expect(notice()?.className).not.toContain("fixed");
+    fireEvent.click(screen.getByRole("button", { name: "รับทราบ" }));
+    expect(notice()).toBeNull();
+  });
+
   test("comes back after the policy changes", () => {
     localStorage.setItem(NOTICE_KEY, "2020-01");
     render(<PolicyNotice />);

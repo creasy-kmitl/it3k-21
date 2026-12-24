@@ -15,21 +15,29 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   general: "กิจกรรมทั่วไป",
 };
 
-/** The kinds of place on the campus map, in the order its filters show them. */
-export const VENUE_CATEGORIES = ["arena", "building", "food", "toilet", "first-aid"] as const;
-export type VenueCategory = (typeof VENUE_CATEGORIES)[number];
-
-export const VENUE_CATEGORY_LABELS: Record<VenueCategory, string> = {
-  arena: "สนามและจุดจัดกิจกรรม",
-  building: "อาคารคณะ",
-  food: "โรงอาหาร",
-  toilet: "ห้องน้ำ",
-  "first-aid": "จุดปฐมพยาบาล",
-};
-
-/** Whether events and matches can be held there; the rest only help people find their way. */
-export const holdsEvents = (category: VenueCategory) =>
-  category === "arena" || category === "building";
+/** Keys the web app maps to an icon (components/venues/category-icons.ts). */
+export const VENUE_CATEGORY_ICONS = [
+  "arena",
+  "building",
+  "food",
+  "toilet",
+  "first-aid",
+  "parking",
+  "bus",
+  "info",
+  "ticket",
+  "shop",
+  "coffee",
+  "water",
+  "music",
+  "camera",
+  "rest",
+  "prayer",
+  "accessible",
+  "exit",
+  "pin",
+] as const;
+export type VenueCategoryIcon = (typeof VENUE_CATEGORY_ICONS)[number];
 
 export const CHECKIN_METHODS = ["scan", "manual"] as const;
 export type CheckinMethod = (typeof CHECKIN_METHODS)[number];
@@ -140,7 +148,7 @@ export const venueInput = z
   .strictObject({
     name,
     description,
-    category: z.enum(VENUE_CATEGORIES, { error: "เลือกหมวด" }),
+    categoryId: z.string({ error: "เลือกหมวด" }).min(1, "เลือกหมวด").max(64),
     latitude: z
       .number({ error: "กรอกเป็นตัวเลข" })
       .min(-90, "ละติจูดอยู่ระหว่าง -90 ถึง 90")
@@ -152,12 +160,29 @@ export const venueInput = z
       .max(180, "ลองจิจูดอยู่ระหว่าง -180 ถึง 180")
       .nullable(),
     externalUrl: httpsUrl,
+    thumbnailUrl: imageUrlSchema,
   })
   .refine((venue) => (venue.latitude === null) === (venue.longitude === null), {
     message: "กรอกทั้งละติจูดและลองจิจูด หรือเว้นว่างทั้งคู่",
     path: ["longitude"],
   });
 export type VenueInput = z.infer<typeof venueInput>;
+
+export const venueCategoryInput = z.strictObject({
+  name: z.string().trim().min(1, "กรอกชื่อหมวด").max(60, "ชื่อยาวได้ไม่เกิน 60 ตัวอักษร"),
+  icon: z.enum(VENUE_CATEGORY_ICONS),
+  // Whether events and matches can be held there; the rest only help people find their way.
+  holdsEvents: z.boolean(),
+  // Whether the public map opens with these places shown.
+  shownFirst: z.boolean(),
+});
+export type VenueCategoryInput = z.infer<typeof venueCategoryInput>;
+
+export const MAX_VENUE_CATEGORIES = 30;
+/** Every category's id, in the order the map's filters should show them. */
+export const venueCategoryOrderInput = z.strictObject({
+  ids: z.array(z.string().min(1).max(64)).min(1).max(MAX_VENUE_CATEGORIES),
+});
 
 const ticketCount = (min: number, max: number, unit = "ใบ") =>
   z

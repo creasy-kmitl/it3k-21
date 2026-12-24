@@ -44,7 +44,7 @@ function detail(overrides: Partial<EventDetail> = {}): EventDetail {
     endAt: END,
     thumbnailUrl: null,
     sports: [],
-    venue: { id: "v-1", name: "ลานกิจกรรม", externalUrl: "https://maps.example/v-1" },
+    venue: { id: "v-1", name: "ลานกิจกรรม", externalUrl: "https://maps.example/v-1", onMap: true },
     open: true,
     capacity: 100,
     remaining: 40,
@@ -71,7 +71,19 @@ function setup(overrides: Partial<TicketsApi>, eventId = "concert") {
 }
 
 describe("/events/$eventId", () => {
-  test("shows the event, with its map link and seats", async () => {
+  test("a place without a pin opens its own link instead", async () => {
+    const venue = {
+      id: "v-1",
+      name: "ลานกิจกรรม",
+      externalUrl: "https://maps.example/v-1",
+      onMap: false,
+    };
+    const view = await setup({ event: async () => detail({ venue }) });
+    const link = await view.findByRole("link", { name: /ลานกิจกรรม/ });
+    expect(link.getAttribute("href")).toBe("https://maps.example/v-1");
+  });
+
+  test("shows the event, with its place on the campus map and seats", async () => {
     const asked: string[] = [];
     const view = await setup({
       event: async (eventId) => {
@@ -83,7 +95,7 @@ describe("/events/$eventId", () => {
     expect(asked).toEqual(["concert"]);
     expect(view.getByText("ดนตรีสดตลอดคืน")).toBeTruthy();
     expect(view.getByRole("link", { name: /ลานกิจกรรม/ }).getAttribute("href")).toBe(
-      "https://maps.example/v-1",
+      "/map?place=v-1",
     );
     expect(view.getByText("60/100")).toBeTruthy();
     expect(view.getByRole("button", { name: "กิจกรรมทั้งหมด" }).getAttribute("href")).toBe("/events");

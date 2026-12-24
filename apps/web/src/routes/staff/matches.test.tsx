@@ -63,7 +63,7 @@ async function setup(items: MatchListItem[], canManage: boolean, search?: MatchS
           canManage,
         }) as never,
     }),
-    venues: fakeVenuesApi({ list: async () => ({ items: [], canManage: false }) }),
+    venues: fakeVenuesApi({ list: async () => ({ items: [], categories: [], canManage: false }) }),
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = await renderAtRoot(() => (

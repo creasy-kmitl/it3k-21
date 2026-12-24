@@ -12,21 +12,26 @@ import {
   useMap,
 } from "@it3k/ui/components/map";
 import { cn } from "@it3k/ui/lib/utils";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 
-import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
+import { categoryIcon } from "@/components/venues/category-icons";
 import { useMapZoom } from "@/hooks/use-map-zoom";
 import { CAMPUS_BOUNDS, CAMPUS_ZONES, ZONE_LABELS } from "@/lib/campus-zones";
+import type { Position } from "@/lib/distance";
+import { keepMapOffline } from "@/lib/offline-map";
 import type { CampusPlace } from "@/lib/public-venues";
 
 import { LiveDot } from "./campus-activity";
 
 export type CampusPlacesViewProps = {
-  /** The places to pin, and whether a match is on there now. */
-  pins: readonly { place: CampusPlace; live: boolean }[];
+  /** The places to pin, and what each says while something is on there. */
+  pins: readonly { place: CampusPlace; onNow: string | null }[];
   selected: CampusPlace | null;
   /** Room the panel takes, so a chosen pin is never under it. */
   padding: { bottom: number; left: number };
+  /** Where the reader is, once they asked the map to find them. */
+  me: Position | null;
+  onLocate: (me: Position) => void;
   onSelect: (id: string) => void;
 };
 
@@ -34,9 +39,14 @@ export type CampusPlacesViewProps = {
 const LABEL_ZOOM = 16;
 const PLACE_ZOOM = 17;
 
-export function CampusPlacesView({ pins, selected, padding, onSelect }: CampusPlacesViewProps) {
-  const [me, setMe] = useState<{ longitude: number; latitude: number } | null>(null);
-
+export function CampusPlacesView({
+  pins,
+  selected,
+  padding,
+  me,
+  onLocate,
+  onSelect,
+}: CampusPlacesViewProps) {
   return (
     <div className="absolute inset-0" style={{ "--sheet": `${padding.bottom}px` } as CSSProperties}>
       <MapView
@@ -51,10 +61,11 @@ export function CampusPlacesView({ pins, selected, padding, onSelect }: CampusPl
         <MapControls
           position="top-right"
           showLocate
-          onLocate={setMe}
+          onLocate={onLocate}
           className="top-3 right-3 md:top-auto md:bottom-10"
         />
 
+        <KeepOffline />
         <ZoneOutlines />
         {ZONE_LABELS.map((zone) => (
           <MapMarker key={zone.label} longitude={zone.longitude} latitude={zone.latitude}>
@@ -77,11 +88,11 @@ export function CampusPlacesView({ pins, selected, padding, onSelect }: CampusPl
           </MapMarker>
         )}
 
-        {pins.map(({ place, live }) => (
+        {pins.map(({ place, onNow }) => (
           <PlacePin
             key={place.id}
             place={place}
-            live={live}
+            onNow={onNow}
             selected={place.id === selected?.id}
             onSelect={onSelect}
           />
@@ -108,17 +119,17 @@ function ZoneOutlines() {
 
 function PlacePin({
   place,
-  live,
+  onNow,
   selected,
   onSelect,
 }: {
   place: CampusPlace;
-  live: boolean;
+  onNow: string | null;
   selected: boolean;
   onSelect: (id: string) => void;
 }) {
   const named = useMapZoom() >= LABEL_ZOOM;
-  const Icon = VENUE_CATEGORY_ICONS[place.category];
+  const Icon = categoryIcon(place.category);
   return (
     <MapMarker
       longitude={place.longitude}
@@ -129,7 +140,7 @@ function PlacePin({
         {/* A real button so keyboards reach pins; its click bubbles to the marker. */}
         <button
           type="button"
-          aria-label={live ? `${place.name} กำลังแข่ง` : place.name}
+          aria-label={onNow ? `${place.name} ${onNow}` : place.name}
           aria-pressed={selected}
           className="relative grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ci-bone"
         >
@@ -141,7 +152,7 @@ function PlacePin({
           >
             <Icon aria-hidden className={selected ? "size-5" : "size-4"} />
           </span>
-          {live && <LiveDot className="absolute top-0.5 right-0.5 size-3 ring-2 ring-ci-ink" />}
+          {onNow && <LiveDot className="absolute top-0.5 right-0.5 size-3 ring-2 ring-ci-ink" />}
         </button>
         {(named || selected) && (
           <MarkerLabel
@@ -154,6 +165,20 @@ function PlacePin({
       </MarkerContent>
     </MapMarker>
   );
+}
+
+/** Once the map has drawn everything, keeps it for a visit without a connection. */
+function KeepOffline() {
+  const { map } = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const keep = () => void keepMapOffline(map.getStyle());
+    map.once("idle", keep);
+    return () => {
+      map.off("idle", keep);
+    };
+  }, [map]);
+  return null;
 }
 
 /** Keeps the view clear of the panel and flies to the chosen place. */

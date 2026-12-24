@@ -25,6 +25,7 @@ export function ConnectionStatus() {
     return () => {
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", online);
+      toast.dismiss(OFFLINE_TOAST);
     };
   }, []);
   return null;

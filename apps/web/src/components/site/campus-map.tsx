@@ -12,6 +12,7 @@ import {
 import { Suspense, lazy } from "react";
 
 import { CAMPUS_CENTER } from "@/lib/campus";
+import { directionsUrl } from "@/lib/venues";
 
 import { ciButton } from "./site-header";
 
@@ -22,9 +23,6 @@ const CampusMapView = lazy(() =>
 const HOST = INSTITUTIONS.find((entry) => entry.id === "kmitl");
 
 const ADDRESS = "เลขที่ 1 ซอยฉลองกรุง 1 แขวงลาดกระบัง เขตลาดกระบัง กรุงเทพมหานคร 10520";
-
-/** Google Maps directions from wherever the reader is. */
-const CAMPUS_DIRECTIONS = `https://www.google.com/maps/dir/?api=1&destination=${CAMPUS_CENTER.latitude},${CAMPUS_CENTER.longitude}`;
 
 const ROUTES: { icon: LucideIcon; title: string; detail: string }[] = [
   {
@@ -98,7 +96,12 @@ export function CampusMap() {
         </ul>
 
         <div className="flex flex-wrap gap-3">
-          <a href={CAMPUS_DIRECTIONS} target="_blank" rel="noreferrer" className={ciButton.primary}>
+          <a
+            href={directionsUrl(CAMPUS_CENTER)}
+            target="_blank"
+            rel="noreferrer"
+            className={ciButton.primary}
+          >
             <NavigationIcon data-icon="inline-start" aria-hidden />
             นำทางด้วย Google Maps
           </a>

@@ -15,6 +15,7 @@ import {
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { EventWhere } from "@/components/event-when-where";
+import { MapLink } from "@/components/site/place-link";
 import { ParticipantShell } from "@/components/participant-shell";
 import { EventTicket } from "@/components/site/event-ticket";
 import { TicketMasthead, TicketTimes } from "@/components/site/ticket-parts";
@@ -189,7 +190,13 @@ function TicketStub({
       </div>
       <TicketTimes startAt={ticket.event.startAt} endAt={ticket.event.endAt} />
       <div className="text-sm text-ci-bone/70">
-        <EventWhere venue={ticket.venue} />
+        {ticket.venue?.onMap ? (
+          <MapLink venueId={ticket.venue.id} className="block w-fit max-w-full">
+            <EventWhere venue={ticket.venue} />
+          </MapLink>
+        ) : (
+          <EventWhere venue={ticket.venue} />
+        )}
       </div>
     </EventTicket>
   );

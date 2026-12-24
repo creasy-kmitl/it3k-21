@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { useNow } from "@/hooks/use-now";
 import { formatBangkok, formatRange } from "@/lib/bangkok-time";
+import { isUnderWay } from "@/lib/campus-activity";
 import type { PublicMatch } from "@/lib/public-competition";
 import type { OpenEvent } from "@/lib/tickets";
 
@@ -61,7 +62,7 @@ function Row({
 /** What a row says of an event; `place` where the row is not already under it. */
 export function EventSummary({ event, place }: { event: OpenEvent; place?: string }) {
   const start = Date.parse(event.startAt);
-  const on = start <= useNow();
+  const on = isUnderWay(event, useNow());
   return (
     <Row
       icon={

@@ -20,35 +20,47 @@ beforeEach(async () => {
 describe("public venues", () => {
   test("anyone reads the places that have a position, by name", async () => {
     await t.db.insert(venue).values([
-      { id: "b", name: "ข โรงอาหาร", category: "food", latitude: 13.73, longitude: 100.78 },
+      {
+        id: "b",
+        name: "ข โรงอาหาร",
+        categoryId: "food",
+        latitude: 13.73,
+        longitude: 100.78,
+        thumbnailUrl: "https://files.test/b.jpg",
+      },
       { id: "a", name: "ก สนาม", description: "ประตู 1", latitude: 13.72, longitude: 100.77 },
       { id: "c", name: "ค ยังไม่ปักหมุด" },
     ]);
     const res = await app.request("/");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(`public, max-age=${PLACES_CACHE_SECONDS}`);
-    expect(await readJson(res)).toEqual({
-      items: [
-        {
-          id: "a",
-          name: "ก สนาม",
-          description: "ประตู 1",
-          category: "arena",
-          latitude: 13.72,
-          longitude: 100.77,
-          externalUrl: null,
-        },
-        {
-          id: "b",
-          name: "ข โรงอาหาร",
-          description: null,
-          category: "food",
-          latitude: 13.73,
-          longitude: 100.78,
-          externalUrl: null,
-        },
-      ],
-    });
+    const body = await readJson(res);
+    expect(body.items).toEqual([
+      {
+        id: "a",
+        name: "ก สนาม",
+        description: "ประตู 1",
+        category: { id: "arena", name: "สนามและจุดจัดกิจกรรม", icon: "arena", holdsEvents: true },
+        thumbnailUrl: null,
+        latitude: 13.72,
+        longitude: 100.77,
+        externalUrl: null,
+      },
+      {
+        id: "b",
+        name: "ข โรงอาหาร",
+        description: null,
+        category: { id: "food", name: "โรงอาหาร", icon: "food", holdsEvents: false },
+        thumbnailUrl: "https://files.test/b.jpg",
+        latitude: 13.73,
+        longitude: 100.78,
+        externalUrl: null,
+      },
+    ]);
+    expect((body.categories as object[]).slice(0, 2)).toEqual([
+      { id: "arena", name: "สนามและจุดจัดกิจกรรม", icon: "arena", shownFirst: true },
+      { id: "building", name: "อาคารคณะ", icon: "building", shownFirst: false },
+    ]);
   });
 });
 

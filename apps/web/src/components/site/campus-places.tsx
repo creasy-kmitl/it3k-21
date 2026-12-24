@@ -1,26 +1,38 @@
-import { VENUE_CATEGORIES, VENUE_CATEGORY_LABELS, type VenueCategory } from "@it3k/db/event-rules";
 import { Button } from "@it3k/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@it3k/ui/components/input-group";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, MapPinnedIcon, RotateCwIcon, SearchIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ChevronDownIcon,
+  MapPinnedIcon,
+  RotateCwIcon,
+  SearchIcon,
+  WifiOffIcon,
+} from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
-import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
+import { categoryIcon } from "@/components/venues/category-icons";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useNow } from "@/hooks/use-now";
+import { useOfflineCopy } from "@/hooks/use-offline-copy";
+import { useOnline } from "@/hooks/use-online";
 import { useApis } from "@/lib/api-context";
+import { formatBangkok } from "@/lib/bangkok-time";
 import {
   type CampusHits,
   type PlaceActivity,
   isOver,
+  onNowLabel,
   placeActivities,
   searchCampus,
 } from "@/lib/campus-activity";
-import { useMatchList } from "@/lib/public-competition-queries";
-import type { CampusPlace } from "@/lib/public-venues";
+import { type Position, distanceLabel, metresBetween } from "@/lib/distance";
+import { matchListKey, useMatchList } from "@/lib/public-competition-queries";
+import type { CampusCategory, CampusPlace } from "@/lib/public-venues";
 import { TICKETS_KEY } from "@/lib/tickets";
 
 import { EventSummary, LiveDot, MatchSummary, campusRow } from "./campus-activity";
@@ -36,25 +48,32 @@ export type CampusSearch = { q?: string; place?: string };
 const ALL_MATCHES = {};
 const NO_MATCHES: PlaceActivity["matches"] = [];
 const NO_EVENTS: PlaceActivity["events"] = [];
-const isLive = (activity: PlaceActivity) =>
-  activity.matches.some((match) => match.status === "live");
+const NO_IDS: ReadonlySet<string> = new Set();
+const NO_CATEGORIES: CampusCategory[] = [];
+const VENUES_KEY = ["public-venues"];
+const MATCHES_KEY = matchListKey(ALL_MATCHES);
 
 /**
  * The campus map with its places, and what is on at each. Categories are
- * switches, several on at once; it opens on the arenas. A search looks through
- * places, events and matches of every category. Phones get the panel as a
- * sheet along the bottom, wider screens as a card on the left.
+ * switches, several on at once; staff choose which it opens on. "On now" stands
+ * in for them all. A search looks
+ * through places, events and matches of every category. Once the map has found
+ * the reader, the nearest places come first. Phones get the panel as a sheet
+ * along the bottom, wider screens as a card on the left.
  */
 export function CampusPlaces({
   search,
   onSearchChange,
+  onLeave,
 }: {
   search: CampusSearch;
   onSearchChange: (next: CampusSearch) => void;
+  /** Goes back to the page that linked here; left out when none did. */
+  onLeave?: () => void;
 }) {
   const { publicVenues, tickets } = useApis();
   const venues = useQuery({
-    queryKey: ["public-venues"],
+    queryKey: VENUES_KEY,
     queryFn: () => publicVenues.list(),
     staleTime: 60_000,
   });
@@ -63,6 +82,9 @@ export function CampusPlaces({
     queryFn: () => tickets.openEvents(),
   });
   const matches = useMatchList(ALL_MATCHES);
+  // Not the events: that answer also says which tickets the reader holds.
+  const oldVenues = useOfflineCopy("it3k:map:venues:1", VENUES_KEY, venues);
+  const oldMatches = useOfflineCopy("it3k:map:matches:1", MATCHES_KEY, matches);
   const activities = useMemo(
     () =>
       placeActivities(
@@ -73,7 +95,23 @@ export function CampusPlaces({
     [venues.data, events.data, matches.data],
   );
 
-  const [active, setActive] = useState<ReadonlySet<VenueCategory>>(() => new Set(["arena"]));
+  const categories = venues.data?.categories ?? NO_CATEGORIES;
+  // Null until the reader switches one: then it is what staff show first.
+  const [switched, setSwitched] = useState<ReadonlySet<string> | null>(null);
+  const active = useMemo(
+    () =>
+      switched ??
+      new Set(categories.filter((category) => category.shownFirst).map((category) => category.id)),
+    [switched, categories],
+  );
+  // Instead of the categories, whatever is on at this moment in any of them.
+  const [onlyNow, setOnlyNow] = useState(false);
+  const now = useNow();
+  const underWay = useMemo(
+    () => activities.filter((activity) => onNowLabel(activity, now)),
+    [activities, now],
+  );
+  const [me, setMe] = useState<Position | null>(null);
   const [text, setText] = useSearchText(search, onSearchChange);
   const hits = useMemo(() => searchCampus(activities, text), [activities, text]);
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -84,17 +122,18 @@ export function CampusPlaces({
   };
 
   // The map pins what the list shows, and the open place whatever its category.
-  const listed = useMemo(
-    () =>
-      hits
-        ? hitActivities(activities, hits)
-        : activities.filter((a) => active.has(a.place.category)),
-    [activities, active, hits],
-  );
+  const listed = useMemo(() => {
+    if (hits) return hitActivities(activities, hits);
+    const shown = onlyNow
+      ? [...underWay]
+      : activities.filter((a) => active.has(a.place.category.id));
+    if (!me) return shown;
+    return shown.sort((a, b) => metresBetween(me, a.place) - metresBetween(me, b.place));
+  }, [activities, active, onlyNow, underWay, hits, me]);
   const pins = useMemo(() => {
     const shown = selected && !listed.includes(selected) ? [...listed, selected] : listed;
-    return shown.map((activity) => ({ place: activity.place, live: isLive(activity) }));
-  }, [listed, selected]);
+    return shown.map((activity) => ({ place: activity.place, onNow: onNowLabel(activity, now) }));
+  }, [listed, selected, now]);
 
   // Phones only: folded, over part of the map, or all of it while searching,
   // which keeps the results clear of the on-screen keyboard.
@@ -111,9 +150,23 @@ export function CampusPlaces({
     [isPhone, bottom, width],
   );
 
+  // The oldest of what a shared picture would be drawn from.
+  const loadedAt = Math.min(
+    ...[venues, events, matches].filter((q) => q.data).map((q) => q.dataUpdatedAt),
+  );
+  const kept = oldVenues || oldMatches;
+  // The device's word alone can be wrong, so it needs a request that failed too.
+  const failing = kept || [venues, events, matches].some((query) => query.failureCount > 0);
+  const offline = !useOnline() || (failing && !navigator.onLine);
+  // Matches are asked for every minute, so a failure there shows a dead connection the device missed.
+  const behind = kept || (!!venues.data && (offline || (!!matches.data && matches.isError)));
   const failed = [events, matches].filter((query) => query.isError && !query.data);
   const notice =
-    failed.length > 0 ? (
+    offline && !(events.data && matches.data) ? (
+      <p className="text-sm text-ci-bone/60">
+        {matches.data ? "กิจกรรม" : "กิจกรรมและแมตช์"}จะแสดงเมื่อกลับมาออนไลน์
+      </p>
+    ) : failed.length > 0 ? (
       <div className="flex items-center justify-between gap-3 text-sm text-ci-bone/70">
         โหลดกิจกรรมหรือแมตช์ไม่สำเร็จ
         <Button
@@ -146,6 +199,8 @@ export function CampusPlaces({
           pins={pins}
           selected={selected?.place ?? null}
           padding={padding}
+          me={me}
+          onLocate={setMe}
           onSelect={select}
         />
       </Suspense>
@@ -159,6 +214,16 @@ export function CampusPlaces({
           "md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:h-auto md:max-h-[calc(100%-2rem)] md:w-96 md:rounded-3xl md:border md:pb-0 md:shadow-[0_0_80px_-30px] md:shadow-ci-scarlet",
         )}
       >
+        {onLeave && (
+          <button
+            type="button"
+            onClick={onLeave}
+            className="mx-2 mt-2 -mb-1 flex min-h-11 shrink-0 items-center gap-2 self-start rounded-full px-3 text-sm font-medium text-ci-bone/80 hover:bg-ci-bone/10 hover:text-ci-bone focus-visible:outline-2 focus-visible:outline-ci-bone"
+          >
+            <ArrowLeftIcon className="size-4" aria-hidden />
+            กลับหน้าก่อนหน้า
+          </button>
+        )}
         <div className={cn("flex shrink-0 items-center gap-2 px-4 pt-3", selected && "sr-only")}>
           <MapPinnedIcon className="size-5 shrink-0 text-ci-scarlet" aria-hidden />
           <h1 id="campus-places" className="font-display text-2xl font-black">
@@ -181,13 +246,24 @@ export function CampusPlaces({
           )}
         </div>
 
-        {venues.isPending ? (
+        {behind && (
+          <p
+            role="status"
+            className="mx-4 mt-2 flex shrink-0 items-center gap-2 rounded-xl bg-ci-bone/10 px-3 py-2 text-sm text-ci-bone/80"
+          >
+            <WifiOffIcon className="size-4 shrink-0" aria-hidden />
+            เชื่อมต่อไม่ได้ แสดงข้อมูลเมื่อ {formatBangkok(loadedAt, "day")}{" "}
+            {formatBangkok(loadedAt, "time")} น.
+          </p>
+        )}
+
+        {venues.isPending && !venues.isPaused ? (
           <div role="status" className="flex flex-col gap-3 p-4">
             <span className="sr-only">กำลังโหลดสถานที่</span>
             <Skeleton className="h-11 rounded-full bg-ci-bone/10" />
             <Skeleton className="h-9 w-48 rounded-full bg-ci-bone/10" />
           </div>
-        ) : venues.isError && !venues.data ? (
+        ) : !venues.data ? (
           <div className="overflow-y-auto p-4">
             <ErrorState
               error={venues.error}
@@ -202,6 +278,8 @@ export function CampusPlaces({
           <CampusPlaceDetail
             key={selected.place.id}
             activity={selected}
+            me={me}
+            loadedAt={loadedAt}
             pickedId={pickedId}
             notice={notice}
             onBack={() => select(undefined)}
@@ -234,15 +312,19 @@ export function CampusPlaces({
             </search>
             {!hits && (
               <CategorySwitches
+                categories={categories}
                 activities={activities}
-                active={active}
-                onToggle={(category) =>
-                  setActive((current) => {
-                    const next = new Set(current);
-                    if (!next.delete(category)) next.add(category);
-                    return next;
-                  })
-                }
+                active={onlyNow ? NO_IDS : active}
+                underWay={underWay.length}
+                onlyNow={onlyNow}
+                onToggleNow={() => setOnlyNow(!onlyNow)}
+                onToggle={(id) => {
+                  // From "on now" a category starts afresh: it was not lit, so a tap turns it on.
+                  const next = new Set(onlyNow ? NO_IDS : active);
+                  if (!next.delete(id)) next.add(id);
+                  setSwitched(next);
+                  setOnlyNow(false);
+                }}
               />
             )}
             <div
@@ -253,13 +335,20 @@ export function CampusPlaces({
               )}
             >
               {hits ? (
-                <SearchResults hits={hits} notice={notice} onSelect={select} />
+                <SearchResults hits={hits} me={me} notice={notice} onSelect={select} />
               ) : listed.length === 0 ? (
-                <p className="p-4 text-sm text-ci-bone/60">เลือกหมวดเพื่อแสดงสถานที่</p>
+                <p className="p-4 text-sm text-ci-bone/60">
+                  {onlyNow ? "ตอนนี้ไม่มีอะไรจัดอยู่" : "เลือกหมวดเพื่อแสดงสถานที่"}
+                </p>
               ) : (
                 <ul className="flex flex-col p-2">
                   {listed.map((activity) => (
-                    <PlaceRow key={activity.place.id} activity={activity} onSelect={select} />
+                    <PlaceRow
+                      key={activity.place.id}
+                      activity={activity}
+                      me={me}
+                      onSelect={select}
+                    />
                   ))}
                 </ul>
               )}
@@ -295,59 +384,100 @@ function hitActivities(activities: readonly PlaceActivity[], hits: CampusHits) {
 }
 
 function CategorySwitches({
+  categories,
   activities,
   active,
+  underWay,
+  onlyNow,
+  onToggleNow,
   onToggle,
 }: {
+  categories: readonly CampusCategory[];
   activities: readonly PlaceActivity[];
-  active: ReadonlySet<VenueCategory>;
-  onToggle: (category: VenueCategory) => void;
+  active: ReadonlySet<string>;
+  /** How many places have something on now. */
+  underWay: number;
+  onlyNow: boolean;
+  onToggleNow: () => void;
+  onToggle: (id: string) => void;
 }) {
   return (
     <fieldset
       aria-label="หมวดสถานที่"
-      // One row that scrolls on phones, where height is scarce.
-      className="flex shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] md:flex-wrap"
+      // One row that scrolls on phones, where height is scarce. A fieldset is by
+      // default as wide as its content, which leaves nothing to scroll.
+      className="flex min-w-0 shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] md:flex-wrap"
     >
-      {VENUE_CATEGORIES.map((category) => {
-        const count = activities.filter(({ place }) => place.category === category).length;
+      {(underWay > 0 || onlyNow) && (
+        <Switch on={onlyNow} count={underWay} onToggle={onToggleNow}>
+          <LiveDot className={cn(onlyNow && "bg-ci-bone")} />
+          กำลังจัดอยู่
+        </Switch>
+      )}
+      {categories.map((category) => {
+        const count = activities.filter(({ place }) => place.category.id === category.id).length;
         if (count === 0) return null;
-        const Icon = VENUE_CATEGORY_ICONS[category];
-        const on = active.has(category);
+        const Icon = categoryIcon(category);
         return (
-          <button
-            key={category}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onToggle(category)}
-            className={cn(
-              "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ci-bone",
-              on
-                ? "border-transparent bg-ci-red text-ci-bone hover:bg-ci-scarlet"
-                : "border-ci-bone/20 text-ci-bone/80 hover:bg-ci-bone/10",
-            )}
+          <Switch
+            key={category.id}
+            on={active.has(category.id)}
+            count={count}
+            onToggle={() => onToggle(category.id)}
           >
             <Icon aria-hidden className="size-4" />
-            {VENUE_CATEGORY_LABELS[category]}
-            <span className="text-xs opacity-70">{count}</span>
-          </button>
+            {category.name}
+          </Switch>
         );
       })}
     </fieldset>
   );
 }
 
+function Switch({
+  on,
+  count,
+  onToggle,
+  children,
+}: {
+  on: boolean;
+  count: number;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className={cn(
+        "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ci-bone",
+        on
+          ? "border-transparent bg-ci-red text-ci-bone hover:bg-ci-scarlet"
+          : "border-ci-bone/20 text-ci-bone/80 hover:bg-ci-bone/10",
+      )}
+    >
+      {children}
+      <span className="text-xs opacity-70">{count}</span>
+    </button>
+  );
+}
+
 function PlaceRow({
   activity,
+  me,
   onSelect,
 }: {
   activity: PlaceActivity;
+  me: Position | null;
   onSelect: (id: string) => void;
 }) {
   const { place, events, matches } = activity;
-  const Icon = VENUE_CATEGORY_ICONS[place.category];
+  const Icon = categoryIcon(place.category);
+  const onNow = onNowLabel(activity, useNow());
   const coming = matches.filter((match) => !isOver(match)).length;
   const summary = [
+    me && distanceLabel(metresBetween(me, place)),
     events.length > 0 && `${events.length} กิจกรรม`,
     coming > 0 && `${coming} แมตช์`,
   ].filter(Boolean);
@@ -361,10 +491,10 @@ function PlaceRow({
             <span className="text-xs text-ci-bone/60">{summary.join(" · ")}</span>
           )}
         </span>
-        {isLive(activity) && (
+        {onNow && (
           <span className="flex shrink-0 items-center gap-1.5 text-xs">
             <LiveDot />
-            กำลังแข่ง
+            {onNow}
           </span>
         )}
       </button>
@@ -378,10 +508,12 @@ const MATCH_ROWS = 30;
 /** What a search found. Every row opens its place, with that event or match marked. */
 function SearchResults({
   hits,
+  me,
   notice,
   onSelect,
 }: {
   hits: CampusHits;
+  me: Position | null;
   notice: React.ReactNode;
   onSelect: (place: CampusPlace["id"], picked?: string) => void;
 }) {
@@ -399,7 +531,7 @@ function SearchResults({
       {hits.places.length > 0 && (
         <Section title="สถานที่" count={hits.places.length}>
           {hits.places.map((activity) => (
-            <PlaceRow key={activity.place.id} activity={activity} onSelect={onSelect} />
+            <PlaceRow key={activity.place.id} activity={activity} me={me} onSelect={onSelect} />
           ))}
         </Section>
       )}

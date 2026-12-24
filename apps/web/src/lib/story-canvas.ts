@@ -1,7 +1,15 @@
 // Draws a story as a 1080 × 1920 picture in the posters' look: ink, blood and
 // silver lettering over the CI's stage. All on the device, with canvas 2D.
 import { canvasOf, toBlob } from "./qr-export";
-import type { EventStory, MatchStory, Story, StoryTone, TableStory, VersusBoard } from "./story";
+import type {
+  EventStory,
+  MatchStory,
+  PlaceStory,
+  Story,
+  StoryTone,
+  TableStory,
+  VersusBoard,
+} from "./story";
 
 /** The film grain does not compress as PNG (several MB), and Instagram makes a JPEG of it anyway. */
 export const STORY_TYPE = "image/jpeg";
@@ -91,6 +99,8 @@ function sectionsOf(pen: Pen, story: Story): Section[] {
       return tableSections(pen, story);
     case "event":
       return eventSections(pen, story);
+    case "place":
+      return placeSections(pen, story);
   }
 }
 
@@ -551,6 +561,8 @@ const TAGS: Record<StoryTone, { fill: string; text: Fill }> = {
   off: { fill: BONE, text: INK },
 };
 
+const CAPTIONS = { table: "STANDINGS", event: "EVENT", place: "MAP" } as const;
+
 function paintMasthead({ ctx }: Pen, story: Story) {
   const baseline = SAFE_TOP + 72;
   setFont(ctx, "display", 112);
@@ -569,8 +581,13 @@ function paintMasthead({ ctx }: Pen, story: Story) {
 
   const right = WIDTH - MARGIN;
   if (story.kind !== "match") {
-    const caption = story.kind === "table" ? "STANDINGS" : "EVENT";
-    paintTracked(ctx, caption, { x: right, baseline, size: 34, fill: bone(0.6), align: "right" });
+    paintTracked(ctx, CAPTIONS[story.kind], {
+      x: right,
+      baseline,
+      size: 34,
+      fill: bone(0.6),
+      align: "right",
+    });
     return;
   }
   const { label, tone } = story.status;
@@ -959,22 +976,12 @@ function gridSection(pen: Pen, { columns, rows: all }: Grid, room: number): Sect
 
 function eventSections(pen: Pen, story: EventStory): Section[] {
   const { ctx, scale } = pen;
-  const name = layout(ctx, story.name, {
-    face: "display",
-    size: 140 * scale,
-    min: 60,
-    width: INNER,
-    lines: 4,
-  });
   const time = numerals(ctx, [story.time], 116 * scale, INNER);
   const day = layout(ctx, story.day, { face: "sans", size: 52, min: 40, width: INNER });
   return [
     posterSection(pen, story.cover),
     pillsSection(ctx, story.tags),
-    {
-      height: name.height,
-      paint: (top) => paintText(ctx, name, { x: MIDDLE, top, fill: "silver" }),
-    },
+    nameSection(pen, story.name),
     {
       height: day.height + 12 + time.cap,
       paint(top) {
@@ -987,7 +994,35 @@ function eventSections(pen: Pen, story: EventStory): Section[] {
   ];
 }
 
-/** The event's picture whole, since it may carry its own lettering; the seated king without one. */
+function nameSection({ ctx, scale }: Pen, text: string): Section {
+  const name = layout(ctx, text, {
+    face: "display",
+    size: 140 * scale,
+    min: 60,
+    width: INNER,
+    lines: 4,
+  });
+  return {
+    height: name.height,
+    paint: (top) => paintText(ctx, name, { x: MIDDLE, top, fill: "silver" }),
+  };
+}
+
+// Place --------------------------------------------------------------------
+
+function placeSections(pen: Pen, story: PlaceStory): Section[] {
+  return [
+    posterSection(pen, story.cover),
+    pillsSection(pen.ctx, [story.category]),
+    nameSection(pen, story.name),
+    factsSection(pen.ctx, [
+      { icon: PIN, text: story.where },
+      ...story.coming.map((text) => ({ icon: CALENDAR, text })),
+    ]),
+  ];
+}
+
+/** The picture whole, since an event's may carry its own lettering; the seated king without one. */
 function posterSection(pen: Pen, src: string | null): Section {
   const { ctx, pictures, scale } = pen;
   const image = src === null ? undefined : pictures.get(src);

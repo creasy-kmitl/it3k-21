@@ -7,6 +7,7 @@ import { ApiProvider } from "@/lib/api-context";
 import type { EventDetail, EventsApi, EventTicketType } from "@/lib/events";
 import type { Division, Sport } from "@/lib/sports";
 import type { Venue } from "@/lib/venues";
+import { staffCategories } from "@/test/campus";
 import {
   choose,
   fakeApis,
@@ -80,7 +81,9 @@ const BASKETBALL: Sport = {
 const VENUE: Venue = {
   id: "v-1",
   name: "โรงยิม 1",
-  category: "arena" as const,
+  categoryId: "arena",
+  category: staffCategories()[0]!,
+  thumbnailUrl: null,
   description: null,
   latitude: null,
   longitude: null,
@@ -152,7 +155,9 @@ function setup(event: EventDetail, overrides: Partial<EventsApi> = {}) {
   });
   const apis = fakeApis({
     events,
-    venues: fakeVenuesApi({ list: async () => ({ items: [VENUE], canManage: true }) }),
+    venues: fakeVenuesApi({
+      list: async () => ({ items: [VENUE], categories: staffCategories(), canManage: true }),
+    }),
     sports: fakeSportsApi({ list: async () => ({ items: [BASKETBALL], canManage: true }) }),
     // Never answers, so the content box stays a placeholder: Tiptap is not under test here.
     users: fakeUsersApi({ me: () => new Promise(() => {}) }),

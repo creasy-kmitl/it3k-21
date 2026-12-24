@@ -12,6 +12,7 @@ import { StageBadge } from "../components/stage-badge";
 import { ViewModeBanner } from "../components/view-mode-banner";
 import { getOrigin } from "../functions/get-origin";
 import { robotsMeta } from "../lib/deploy-stage";
+import { useFloatingNotices } from "../lib/floating-notices";
 import { type PageOg, loadPageOg } from "../lib/og";
 import { useCiTheme } from "../lib/site-theme";
 
@@ -77,7 +78,7 @@ export function siteMeta({
     { property: "og:site_name", content: SITE_TITLE },
     { property: "og:title", content: ogTitle },
     { property: "og:description", content: description },
-    { property: "og:url", content: og ? `${origin}${path}` : origin },
+    { property: "og:url", content: og ? `${origin}${og.path ?? path}` : origin },
     { property: "og:image", content: image },
     ...imageSize,
     { property: "og:image:alt", content: og ? og.title : SITE_IMAGE_ALT },
@@ -93,7 +94,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   loader: async ({ location }) => ({
     origin: getOrigin(),
     path: location.pathname,
-    og: await loadPageOg(location.pathname),
+    og: await loadPageOg(location.pathname, location.search),
   }),
   head: ({ loaderData, matches }) => {
     return {
@@ -134,6 +135,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 function RootDocument() {
   // Dark is the only mode. On <html>, so dialogs and menus, which open outside the page, wear it too.
   const ci = useCiTheme();
+  const floating = useFloatingNotices();
   return (
     <html lang="th" className={ci ? "dark ci" : "dark"}>
       <head>
@@ -148,9 +150,9 @@ function RootDocument() {
           <Outlet />
         </div>
         <Toaster theme="dark" />
-        <ConnectionStatus />
+        {floating && <ConnectionStatus />}
         <ViewModeBanner />
-        {ci && <PolicyNotice />}
+        {ci && floating && <PolicyNotice />}
         <TanStackRouterDevtools position="bottom-left" />
         <Scripts />
       </body>

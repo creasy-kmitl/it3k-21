@@ -8,9 +8,14 @@ import { ENV } from "../env.public";
 
 import { toApiError } from "./leadership";
 
+/** A place's own address: the campus map with it open. */
+export const placePath = (id: string) => `/map?place=${encodeURIComponent(id)}`;
+
 type Client = ReturnType<typeof hc<PublicVenueRoutes>>;
 
-export type CampusPlace = InferResponseType<Client["index"]["$get"], 200>["items"][number];
+type PublicVenues = InferResponseType<Client["index"]["$get"], 200>;
+export type CampusPlace = PublicVenues["items"][number];
+export type CampusCategory = PublicVenues["categories"][number];
 
 export function createPublicVenuesApi(baseUrl: string, fetchImpl?: ClientRequestOptions["fetch"]) {
   const client = hc<PublicVenueRoutes>(`${baseUrl}/api/public/venues`, {

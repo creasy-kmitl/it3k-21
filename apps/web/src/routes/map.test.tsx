@@ -10,18 +10,21 @@ import { ApiProvider } from "@/lib/api-context";
 import type { PublicCompetitionApi } from "@/lib/public-competition";
 import type { PublicVenuesApi } from "@/lib/public-venues";
 import type { TicketsApi } from "@/lib/tickets";
-import { campusEvent, campusPlace } from "@/test/campus";
+import { CATEGORIES, campusEvent, campusPlace } from "@/test/campus";
 import { fakeApis, fakeTicketsApi, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
 // jsdom has no WebGL, so the map is a list of the pins it was asked to draw.
 mock.module("@/components/site/campus-places-view", () => ({
-  CampusPlacesView: ({ pins, selected, onSelect }: CampusPlacesViewProps) => (
+  CampusPlacesView: ({ pins, selected, onLocate, onSelect }: CampusPlacesViewProps) => (
     <div data-testid="map">
-      {pins.map(({ place, live }) => (
+      <button type="button" onClick={() => onLocate({ latitude: 13.75, longitude: 100.78 })}>
+        หาตำแหน่งฉัน
+      </button>
+      {pins.map(({ place, onNow }) => (
         <button key={place.id} type="button" onClick={() => onSelect(place.id)}>
           หมุด {place.name}
-          {live && " สด"}
+          {onNow && ` ${onNow}`}
         </button>
       ))}
       {selected && <p>เปิดอยู่ {selected.name}</p>}
@@ -31,7 +34,10 @@ mock.module("@/components/site/campus-places-view", () => ({
 
 const { CampusPlaces } = await import("@/components/site/campus-places");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const FIELD = { id: "field", name: "สนามกีฬากลาง", onMap: true };
 const HALL = { id: "hall", name: "หอประชุมใหญ่", onMap: true };
@@ -50,15 +56,17 @@ const CHESS = publicMatch({
 });
 
 async function setup({
-  places = async () => ({ items: PLACES }),
+  places = async () => ({ items: PLACES, categories: [...CATEGORIES] }),
   events = async () => ({ signedIn: false, items: [OPENING] }),
   matches = async () => ({ items: [FINAL, CHESS] }),
   initial = {},
+  onLeave,
 }: {
   places?: PublicVenuesApi["list"];
   events?: TicketsApi["openEvents"];
   matches?: PublicCompetitionApi["matches"];
   initial?: CampusSearch;
+  onLeave?: () => void;
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const apis = fakeApis({
@@ -73,7 +81,7 @@ async function setup({
     return (
       <QueryClientProvider client={client}>
         <ApiProvider value={apis}>
-          <CampusPlaces search={search} onSearchChange={setSearch} />
+          <CampusPlaces search={search} onSearchChange={setSearch} onLeave={onLeave} />
         </ApiProvider>
       </QueryClientProvider>
     );
@@ -91,6 +99,7 @@ describe("/map", () => {
     expect(view.queryByRole("button", { name: "หมุด โรงอาหารเฟส 3" })).toBeNull();
     const switches = within(view.getByRole("group", { name: "หมวดสถานที่" }));
     expect(switches.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "กำลังจัดอยู่1",
       "สนามและจุดจัดกิจกรรม1",
       "อาคารคณะ1",
       "โรงอาหาร1",
@@ -102,7 +111,7 @@ describe("/map", () => {
     const row = await view.findByRole("button", { name: /1 กิจกรรม · 1 แมตช์/ });
     expect(row.textContent).toContain("สนามกีฬากลาง");
     expect(row.textContent).toContain("กำลังแข่ง");
-    expect(view.getByRole("button", { name: "หมุด สนามกีฬากลาง สด" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "หมุด สนามกีฬากลาง กำลังแข่ง" })).toBeTruthy();
   });
 
   test("a pin opens its place with links to its events and matches, and back closes it", async () => {
@@ -110,7 +119,10 @@ describe("/map", () => {
     fireEvent.click(await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ }));
     expect(await view.findByRole("heading", { name: "สนามกีฬากลาง" })).toBeTruthy();
     expect(view.getByText("เปิดอยู่ สนามกีฬากลาง")).toBeTruthy();
-    expect(view.getByRole("link", { name: /เปิดใน Google Maps/ })).toBeTruthy();
+    expect(view.getByRole("link", { name: "นำทาง" }).getAttribute("href")).toContain(
+      "destination=13.73,100.78",
+    );
+    expect(view.getByRole("button", { name: "แชร์ สนามกีฬากลาง" })).toBeTruthy();
     expect(view.getByRole("link", { name: /พิธีเปิด/ }).getAttribute("href")).toBe("/events/opening");
     expect(view.getByRole("link", { name: /สจล\. พบ มจธ\./ }).getAttribute("href")).toBe(
       "/matches/final",
@@ -151,6 +163,123 @@ describe("/map", () => {
     const view = await setup({ initial: { place: "canteen" } });
     expect(await view.findByRole("heading", { name: "โรงอาหารเฟส 3" })).toBeTruthy();
     expect(view.getByRole("button", { name: "หมุด โรงอาหารเฟส 3" })).toBeTruthy();
+  });
+
+  test("shows a place's picture, and does without one that is broken", async () => {
+    const pictured = {
+      ...campusPlace("field", "สนามกีฬากลาง"),
+      thumbnailUrl: "https://files.test/a.jpg",
+    };
+    const view = await setup({
+      places: async () => ({ items: [pictured], categories: [...CATEGORIES] }),
+      initial: { place: "field" },
+    });
+    const picture = await view.findByRole("img", { name: "ภาพสนามกีฬากลาง" });
+    expect(picture.getAttribute("src")).toBe("https://files.test/a.jpg");
+    fireEvent.error(picture);
+    expect(view.queryByRole("img", { name: "ภาพสนามกีฬากลาง" })).toBeNull();
+  });
+
+  test("once it has found the reader, the nearest places come first with how far", async () => {
+    const near = { ...campusPlace("near", "ฮ สนามใกล้"), latitude: 13.749 };
+    const view = await setup({
+      places: async () => ({
+        items: [campusPlace("far", "ก สนามไกล"), near],
+        categories: [...CATEGORIES],
+      }),
+    });
+    const rows = () =>
+      within(view.getByRole("list"))
+        .getAllByRole("button")
+        .map((row) => row.textContent);
+    await view.findByRole("button", { name: "ก สนามไกล" });
+    expect(rows()).toEqual(["ก สนามไกล", "ฮ สนามใกล้"]);
+    fireEvent.click(await view.findByRole("button", { name: "หาตำแหน่งฉัน" }));
+    expect(rows()).toEqual(["ฮ สนามใกล้110 ม.", "ก สนามไกล2.2 กม."]);
+  });
+
+  test("shows only what is on now, whatever its category, and goes back to the categories", async () => {
+    const hour = 3_600_000;
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+    const fair = campusEvent({
+      id: "fair",
+      venue: { id: "canteen", name: "โรงอาหารเฟส 3", externalUrl: null, onMap: true },
+      startAt: at(-hour),
+      endAt: at(hour),
+    });
+    const view = await setup({ events: async () => ({ signedIn: false, items: [fair] }) });
+    const rows = () =>
+      within(view.getByRole("list"))
+        .getAllByRole("button")
+        .map((row) => row.textContent);
+    const now = await view.findByRole("button", { name: /^กำลังจัดอยู่/ });
+    fireEvent.click(now);
+    expect(rows()).toEqual([
+      expect.stringMatching(/^สนามกีฬากลาง.*กำลังแข่ง$/),
+      expect.stringMatching(/^โรงอาหารเฟส 3.*กำลังจัด$/),
+    ]);
+    fireEvent.click(now);
+    expect(rows().join()).not.toContain("โรงอาหาร");
+    fireEvent.click(now);
+    fireEvent.click(view.getByRole("button", { name: /^โรงอาหาร\d/ }));
+    expect(now.getAttribute("aria-pressed")).toBe("false");
+    expect(rows().join()).not.toContain("สนามกีฬากลาง");
+  });
+
+  test("without a connection it shows the last places, and says how old they are", async () => {
+    const online = await setup();
+    await online.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ });
+    cleanup();
+    const failing = async () => {
+      throw new Error("offline");
+    };
+    const view = await setup({ places: failing, events: failing, matches: failing });
+    expect(await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ })).toBeTruthy();
+    expect(view.getByText(/^เชื่อมต่อไม่ได้ แสดงข้อมูลเมื่อ/)).toBeTruthy();
+  });
+
+  test("does not claim a lost connection when everything loaded", async () => {
+    // Safari can report a working connection as offline.
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    try {
+      const view = await setup();
+      await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ });
+      expect(view.queryByText(/^เชื่อมต่อไม่ได้/)).toBeNull();
+      fireEvent(window, new window.Event("offline"));
+      expect(await view.findByText(/^เชื่อมต่อไม่ได้/)).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(navigator, "onLine");
+      fireEvent(window, new window.Event("online"));
+    }
+  });
+
+  test("says the connection is lost when only the browser's own cache answers", async () => {
+    // Places and matches can come from the HTTP cache; the events never do.
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    try {
+      const view = await setup({
+        initial: { place: "field" },
+        events: async () => {
+          throw new Error("offline");
+        },
+      });
+      expect(await view.findByText(/^เชื่อมต่อไม่ได้/)).toBeTruthy();
+      expect(await view.findByText("กิจกรรมจะแสดงเมื่อกลับมาออนไลน์")).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(navigator, "onLine");
+    }
+  });
+
+  test("offers the way back only when another page led here", async () => {
+    let left = 0;
+    const view = await setup({ initial: { place: "field" }, onLeave: () => left++ });
+    fireEvent.click(await view.findByRole("button", { name: "กลับไปรายชื่อสถานที่" }));
+    fireEvent.click(view.getByRole("button", { name: "กลับหน้าก่อนหน้า" }));
+    expect(left).toBe(1);
+    cleanup();
+    const direct = await setup({ initial: { place: "field" } });
+    await direct.findByRole("heading", { name: "สนามกีฬากลาง" });
+    expect(direct.queryByRole("button", { name: "กลับหน้าก่อนหน้า" })).toBeNull();
   });
 
   test("with every category off it asks for one", async () => {

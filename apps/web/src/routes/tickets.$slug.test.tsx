@@ -32,7 +32,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
       thumbnailUrl: null,
       sports: [],
     },
-    venue: { id: "v-1", name: "หอประชุม" },
+    venue: { id: "v-1", name: "หอประชุม", onMap: true },
     ...overrides,
   };
 }

@@ -47,7 +47,7 @@ function openEvent(
     endAt: END,
     thumbnailUrl: null,
     sports: [],
-    venue: { id: "v-1", name: "ลานกิจกรรม", externalUrl: null },
+    venue: { id: "v-1", name: "ลานกิจกรรม", externalUrl: null, onMap: false },
     open: true,
     capacity: 100,
     remaining: 3,
