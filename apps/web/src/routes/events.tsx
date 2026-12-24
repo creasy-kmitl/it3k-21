@@ -4,14 +4,19 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { CircleCheck, LayoutGrid, PartyPopper, Ticket as TicketIcon } from "lucide-react";
+import {
+  ArrowRight,
+  CircleCheck,
+  LayoutGrid,
+  PartyPopper,
+  Ticket as TicketIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { Seats, SignInToClaim, useClaimTicket } from "@/components/event-claim";
+import { Seats, SignInToClaim } from "@/components/event-claim";
 import { EventWhere } from "@/components/event-when-where";
-import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { groupByDay } from "@/components/public/match-format";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -163,10 +168,10 @@ function DayEvents({ items, signedIn }: { items: OpenEvent[]; signedIn: boolean 
 
 /**
  * One event as a ticket. The whole card opens the event's page (the title's
- * link stretches over it); the claim button sits above that link.
+ * link stretches over it); the stub's button sits above that link. Tickets are
+ * claimed on the event's page, not here.
  */
 function EventCard({ item, signedIn }: { item: OpenEvent; signedIn: boolean }) {
-  const claim = useClaimTicket(item);
   const start = Date.parse(item.startAt);
   // Only the types the caller may take, or already holds.
   const types = item.ticketTypes.filter((type) => type.eligible || type.held > 0);
@@ -206,16 +211,20 @@ function EventCard({ item, signedIn }: { item: OpenEvent; signedIn: boolean }) {
               <Seats capacity={only.capacity} remaining={only.remaining} />
               {only.refusal === "sign-in" ? (
                 <SignInToClaim to={eventPath(item)} />
-              ) : (
-                <LoadingButton
-                  icon={TicketIcon}
-                  className={cn(only.canClaim ? ciButton.primary : ciButton.quiet, "h-11 w-full")}
-                  loading={claim.isPending}
-                  disabled={!only.canClaim}
-                  onClick={() => claim.mutate({ id: only.id, name: only.name })}
+              ) : only.canClaim ? (
+                <Button
+                  className={cn(ciButton.primary, "h-11 w-full")}
+                  render={<Link to="/events/$eventId" params={{ eventId: item.slug ?? item.id }} />}
+                  nativeButton={false}
                 >
-                  {only.canClaim ? "รับตั๋ว" : only.refusal === "full" ? "ตั๋วเต็มแล้ว" : "ปิดรับแล้ว"}
-                </LoadingButton>
+                  ดูรายละเอียด
+                  <ArrowRight data-icon="inline-end" aria-hidden />
+                </Button>
+              ) : (
+                <Button className={cn(ciButton.quiet, "h-11 w-full")} disabled>
+                  <TicketIcon data-icon="inline-start" aria-hidden />
+                  {only.refusal === "full" ? "ตั๋วเต็มแล้ว" : "ปิดรับแล้ว"}
+                </Button>
               )}
             </>
           ) : types.length > 1 ? (
