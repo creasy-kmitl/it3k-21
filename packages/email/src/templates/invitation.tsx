@@ -13,7 +13,7 @@ import {
 } from "../components/layout";
 import type { InvitationJob } from "../jobs";
 
-const KIND_LABELS: Record<AssignKind, string> = {
+export const KIND_LABELS: Record<AssignKind, string> = {
   guest: "Guest",
   participant: "ผู้เข้าร่วม",
   athlete: "นักกีฬา",

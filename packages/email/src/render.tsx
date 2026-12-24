@@ -11,6 +11,7 @@ import { SportRegisteredEmail, sportRegisteredSubject } from "./templates/sport-
 import { SportReviewedEmail, sportReviewedSubject } from "./templates/sport-reviewed";
 import { TicketClaimedEmail, ticketClaimedSubject } from "./templates/ticket-claimed";
 import { InvitationEmail, invitationSubject } from "./templates/invitation";
+import { RoleGrantedEmail, roleGrantedSubject } from "./templates/role-granted";
 
 export type { EmailContext } from "./components/layout";
 
@@ -75,6 +76,8 @@ function element(
     }
     case "invitation":
       return { subject: invitationSubject(), node: <InvitationEmail job={email} ctx={ctx} /> };
+    case "role-granted":
+      return { subject: roleGrantedSubject(), node: <RoleGrantedEmail job={email} ctx={ctx} /> };
     case "custom":
       // Staff write the whole subject themselves, so it goes out unchanged.
       return { subject: email.subject, node: <CustomEmailTemplate email={email} ctx={ctx} /> };

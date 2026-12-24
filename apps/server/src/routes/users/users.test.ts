@@ -514,3 +514,63 @@ describe("seats are KMITL's", () => {
     expect(await seatOf("guest")).toBeUndefined();
   });
 });
+
+describe("telling people about their new rights", () => {
+  const sent = () =>
+    t.mail.jobs.map((job) => (job.kind === "role-granted" ? [job.to.email, job.grant] : job.kind));
+  const dept = (name: string) => t.departmentId(name);
+
+  test("a new staff member is told their role, department and who gave it", async () => {
+    await assign("admin", "guest", { kind: "staff", departmentId: await dept("Art") });
+    expect(sent()).toEqual([
+      ["guest@example.com", { role: "staff", department: "Art", grantedBy: "Admin" }],
+    ]);
+  });
+
+  test("moving up or to another department is told; the same again or moving down is not", async () => {
+    const art = await dept("Art");
+    await assign("admin", "art-staff", { kind: "staff", departmentId: art });
+    expect(sent()).toEqual([]);
+    await assign("admin", "art-staff", { kind: "vicehead", departmentId: art });
+    await assign("admin", "art-staff", { kind: "staff", departmentId: art });
+    await assign("admin", "art-staff", { kind: "staff", departmentId: await dept("กีฬา") });
+    expect(sent().map((mail) => (mail[1] as { role: string; department: string }).role)).toEqual([
+      "vicehead",
+      "staff",
+    ]);
+  });
+
+  test("losing rights and refused changes send nothing", async () => {
+    await assign("admin", "art-staff", { kind: "guest" });
+    await assign("art-staff", "guest", { kind: "staff", departmentId: await dept("Art") });
+    expect(sent()).toEqual([]);
+  });
+
+  test("a new admin is told once, and a broken queue does not undo the change", async () => {
+    await send("admin", "PUT", "/art-staff/admin", { admin: true });
+    await send("admin", "PUT", "/art-staff/admin", { admin: true });
+    expect(sent()).toEqual([
+      ["art-staff@example.com", { role: "admin", department: null, grantedBy: "Admin" }],
+    ]);
+    t.mail.failing = true;
+    const { res } = await assign("admin", "guest", {
+      kind: "staff",
+      departmentId: await dept("Art"),
+    });
+    expect(res.status).toBe(200);
+    expect((await stored("guest"))?.role).toBe("staff");
+  });
+
+  test("a seat given on the leadership page is told, its other edits are not", async () => {
+    const seats = createLeadershipRoutes({ ...t.deps, audit: async () => {} });
+    const id = defined(await seatOf("reg-vice")).id;
+    const patch = (json: unknown) =>
+      seats.request(`/${id}`, t.as("admin", { method: "PATCH", json }));
+    expect((await patch({ nickname: "เอ" })).status).toBe(200);
+    expect(sent()).toEqual([]);
+    expect((await patch({ userId: "guest" })).status).toBe(200);
+    expect(sent()).toEqual([
+      ["guest@example.com", { role: "vicehead", department: "ทะเบียน", grantedBy: "Admin" }],
+    ]);
+  });
+});

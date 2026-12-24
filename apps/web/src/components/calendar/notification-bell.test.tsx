@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { bangkokTime } from "@/lib/bangkok-time";
 import type { CalendarInbox } from "@/lib/calendar";
 import { describeNotification } from "@/lib/calendar-labels";
+import type { StaffNoticesApi } from "@/lib/staff-notices";
 
 import { isImportantChange } from "./item-sheet";
 import { ApiProvider } from "@/lib/api-context";
@@ -145,6 +146,72 @@ describe("<NotificationBell />", () => {
     expect(cursors).toEqual([undefined, "123.4"]);
     expect(within(inboxPanel).getAllByText("ยังไม่อ่าน")).toHaveLength(1);
     expect(within(inboxPanel).queryByRole("button", { name: "โหลดการแจ้งเตือนเก่ากว่านี้" })).toBeNull();
+  });
+});
+
+describe("work waiting in the bell", () => {
+  const match = {
+    id: "m-1",
+    matchNo: 25,
+    stageName: "รอบแบ่งกลุ่ม",
+    divisionName: "ฟุตบอล",
+    startAt: AT,
+    venueName: "สนาม 1",
+    court: null,
+    sides: ["สจล.", "มจธ."],
+    fresh: true,
+  };
+  const show = (list: StaffNoticesApi["list"], markSeen: StaffNoticesApi["markSeen"]) => {
+    const calendar = fakeCalendarApi({ notifications: async () => inbox() });
+    return renderAtRoot(() => (
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ApiProvider value={fakeApis({ calendar, staffNotices: { list, markSeen } })}>
+          <NotificationBell />
+        </ApiProvider>
+      </QueryClientProvider>
+    ));
+  };
+
+  test("counts new registrations and matches, and opening it marks them seen", async () => {
+    const seen: number[] = [];
+    await show(
+      async () => ({
+        asOf: 777,
+        registrations: { waiting: 5, fresh: 2 },
+        matches: [match],
+        unread: 3,
+      }),
+      async (asOf) => {
+        seen.push(asOf);
+        return { ok: true };
+      },
+    );
+    // Three here and one unread in the calendar inbox.
+    fireEvent.click(await screen.findByRole("button", { name: "การแจ้งเตือน 4 รายการใหม่" }));
+    const now = await screen.findByRole("region", { name: "ต้องดูตอนนี้" });
+    const [registrations, starting] = within(now).getAllByRole("link");
+    expect(registrations?.textContent).toContain("ใบสมัครรอตรวจ 5 ใบ");
+    expect(registrations?.getAttribute("href")).toBe("/staff/athletes?status=review");
+    expect(starting?.textContent).toContain("18:00 น. สจล. พบ มจธ.");
+    expect(starting?.getAttribute("href")).toBe("/staff/matches/m-1");
+    await waitFor(() => expect(seen).toEqual([777]));
+    expect(within(now).getAllByText("ใหม่")).toHaveLength(2);
+    // The drawer hides the rest of the page from the accessibility tree.
+    expect(
+      screen.getByRole("button", { name: "การแจ้งเตือน 1 รายการใหม่", hidden: true }),
+    ).toBeTruthy();
+  });
+
+  test("shows no section when nothing waits", async () => {
+    await show(
+      async () => ({ asOf: 1, registrations: null, matches: [], unread: 0 }),
+      async () => ({ ok: true }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "การแจ้งเตือน 1 รายการใหม่" }));
+    await screen.findByRole("region", { name: "การแจ้งเตือน" });
+    expect(screen.queryByRole("region", { name: "ต้องดูตอนนี้" })).toBeNull();
   });
 });
 

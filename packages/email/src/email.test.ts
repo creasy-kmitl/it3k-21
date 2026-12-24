@@ -3,6 +3,7 @@ import {
   sampleContext,
   sampleCustom,
   sampleInvitation,
+  sampleRoleGranted,
   sampleProfileSubmitted,
   sampleSportApproved,
   sampleSportRegistered,
@@ -63,6 +64,18 @@ describe("renderEmail", () => {
     expect(out.html).toContain("วิทยาเขตกรุงเทพฯ");
     expect(out.text).toContain("friend@gmail.com");
     expect(out.text).toContain("2 ธันวาคม 2569");
+  });
+
+  test("a role email names the role and links to the staff site", async () => {
+    const out = await renderEmail(sampleRoleGranted, sampleContext);
+    expect(out.subject).toBe("คุณได้รับสิทธิ์ทีมงาน · IT3Kings");
+    expect(out.html).toContain(`${sampleContext.webOrigin}/staff/dashboard`);
+    expect(out.text).toContain("หัวหน้าฝ่าย");
+    expect(out.text).toContain("ทะเบียน");
+    expect(out.text).toContain("สมหญิง รักงาน");
+    const admin = { ...sampleRoleGranted.grant, role: "admin" as const, department: null };
+    const adminOut = await renderEmail({ ...sampleRoleGranted, grant: admin }, sampleContext);
+    expect(adminOut.text).toContain("ผู้ดูแลระบบ");
   });
 
   test("custom email keeps the staff subject and renders the document", async () => {

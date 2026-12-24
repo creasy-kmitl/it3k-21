@@ -26,6 +26,7 @@ import { createCompetitionMatchRoutes } from "./routes/competition-matches";
 import { createCompetitionScoreRoutes } from "./routes/competition-scores";
 import { createCompetitionCheckinRoutes } from "./routes/competition-checkins";
 import { createPublicCompetitionRoutes } from "./routes/public-competition";
+import { createStaffNoticeRoutes } from "./routes/staff-notices";
 import { createTicketRoutes } from "./routes/tickets";
 import { createBotRoutes } from "./routes/bot";
 import { createBotTokenRoutes } from "./routes/bot-tokens";
@@ -112,7 +113,7 @@ const liveDeps: LiveHubDeps = { live: createLiveBroadcaster(env.LIVE_HUB) };
 const emailContext = { webOrigin: env.CORS_ORIGIN, apiOrigin: new URL(env.BETTER_AUTH_URL).origin };
 
 app.route("/api/departments", createDepartmentRoutes(deps));
-app.route("/api/users", createUserRoutes(deps));
+app.route("/api/users", createUserRoutes({ ...deps, ...mailDeps }));
 app.route("/api/invitations", createInvitationRoutes({ ...deps, ...mailDeps }));
 app.route("/api/view-as", createViewAsRoutes(deps));
 app.route("/api/bot-tokens", createBotTokenRoutes(deps));
@@ -123,11 +124,13 @@ app.route(
   "/api/leadership",
   createLeadershipRoutes({
     ...deps,
+    ...mailDeps,
     audit: async (c, event) => recordContactReveal(c.var.log, event),
   }),
 );
 
 app.route("/api/calendar", createCalendarRoutes(deps));
+app.route("/api/staff-notices", createStaffNoticeRoutes(deps));
 app.route("/api/links", createLinkRoutes({ ...deps, webOrigin: env.CORS_ORIGIN }));
 app.route("/api/qr-presets", createQrPresetRoutes(deps));
 app.route("/api/sports", createSportRoutes(deps));
