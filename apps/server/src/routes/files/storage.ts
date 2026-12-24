@@ -9,6 +9,8 @@ import type {
 // with DOM types, which omit Workers' BYOB reader extensions.
 declare const FixedLengthStream: typeof WorkerFixedLengthStream;
 
+export type StoredFile = { body: ReadableStream<Uint8Array>; size: number; etag: string };
+
 export type FileStore = {
   createUpload: (key: string, contentType: string) => Promise<string>;
   abortUpload: (key: string, uploadId: string) => Promise<void>;
@@ -18,10 +20,10 @@ export type FileStore = {
     size: number,
     uploadId: string,
   ) => Promise<void>;
+  /** Stores bytes made here (a resized picture); uploads go through createUpload. */
+  put: (key: string, bytes: Uint8Array, contentType: string) => Promise<void>;
   delete: (key: string) => Promise<void>;
-  download: (
-    key: string,
-  ) => Promise<{ body: ReadableStream<Uint8Array>; size: number; etag: string } | null>;
+  download: (key: string) => Promise<StoredFile | null>;
 };
 
 /** Construct per request: streams and binding I/O belong to that request. */
@@ -62,6 +64,9 @@ export function createFileStore(binding: R2Bucket): FileStore {
         // Compensation may delete metadata only after both sides have settled.
         await Promise.allSettled([copying, part]);
       }
+    },
+    async put(key, bytes, contentType) {
+      await binding.put(key, bytes, { httpMetadata: { contentType } });
     },
     async delete(key) {
       await files.delete(key);

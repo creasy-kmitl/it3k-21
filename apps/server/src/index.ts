@@ -41,6 +41,7 @@ import { createViewAsRoutes } from "./routes/view-as";
 import { cleanupImpersonationSessions, handleAuthRequest } from "./routes/auth-audit";
 import { cleanupFiles, createFileRoutes, createPublicFileRoutes } from "./routes/files";
 import { createFileStore } from "./routes/files/storage";
+import { createImageResizer } from "./routes/files/variants";
 import { cleanupExpiredSessions, purgeExpiredPersonalData } from "./retention";
 import { createEmailRoutes } from "./routes/emails";
 import { createInvitationRoutes } from "./routes/invitations";
@@ -117,7 +118,12 @@ app.route("/api/users", createUserRoutes({ ...deps, ...mailDeps }));
 app.route("/api/invitations", createInvitationRoutes({ ...deps, ...mailDeps }));
 app.route("/api/view-as", createViewAsRoutes(deps));
 app.route("/api/bot-tokens", createBotTokenRoutes(deps));
-const fileDeps = { ...deps, getStore: () => createFileStore(env.UPLOADS), waitUntil };
+const fileDeps = {
+  ...deps,
+  getStore: () => createFileStore(env.UPLOADS),
+  resizeImage: createImageResizer(env.IMAGES),
+  waitUntil,
+};
 app.route("/api/files/public", createPublicFileRoutes(fileDeps));
 app.route("/api/files", createFileRoutes(fileDeps));
 app.route(

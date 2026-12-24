@@ -8,6 +8,7 @@ import {
 } from "@it3k/db/profile";
 import { ROLES, parseRoles } from "@it3k/auth/permissions";
 import { FILE_ACCESS, type FileAccess } from "@it3k/db/file-access";
+import { isVariantWidth, type VariantWidth } from "@it3k/db/image-variants";
 import { user } from "@it3k/db/schema/auth";
 import { uploadedFile, userProfile } from "@it3k/db/schema/profile";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
@@ -25,15 +26,30 @@ import { validate } from "../../middleware/validation";
 import { activeAccount } from "../profile";
 import { filePublic, fileReadableBy, mustStayPrivate } from "../../policies/files";
 import type { FileStore } from "./storage";
+import {
+  type ImageResizer,
+  VARIANT_TYPE,
+  imageVariant,
+  prepareVariants,
+  storedKeys,
+} from "./variants";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 
 export type FileDeps = RouteDeps & {
   getStore: () => FileStore;
+  resizeImage: ImageResizer;
   waitUntil?: (promise: Promise<unknown>) => void;
 };
 const idInput = z.strictObject({ id: z.uuid() });
 const requestInput = z.strictObject({ requestId: z.uuid() });
 const ownerInput = z.object({ userId: z.string().min(1).optional() });
+/** `?w=`: a picture's width, one of VARIANT_WIDTHS so nobody can fill the store with sizes. */
+const widthInput = z.object({
+  w: z.coerce
+    .number()
+    .refine((width): width is VariantWidth => isVariantWidth(width))
+    .optional(),
+});
 const allowRolesInput = z
   .array(z.enum(ROLES))
   .max(ROLES.length)
@@ -89,18 +105,26 @@ function fileUrl(c: Context, file: { id: string; access: FileAccess }) {
   return new URL(path, c.req.url).href;
 }
 
-/** The stored bytes of `file`, with headers that never let them run as a page. */
+/**
+ * The stored bytes of `file`, with headers that never let them run as a page.
+ * With `width`, a picture's smaller version, or the original if it has none.
+ */
 async function serveFile(
   c: Context,
-  store: FileStore,
+  deps: Pick<FileDeps, "getDb" | "getStore" | "resizeImage">,
   file: typeof uploadedFile.$inferSelect,
   cacheControl: string,
+  width?: VariantWidth,
 ) {
-  const stored = await store.download(file.key);
+  const store = deps.getStore();
+  const variant =
+    width &&
+    (await imageVariant({ db: deps.getDb(), store, resize: deps.resizeImage }, file, width));
+  const stored = variant || (await store.download(file.key));
   if (!stored) return c.json({ message: "ไม่พบไฟล์" }, 404);
   const inline = PHOTO_TYPES.some((type) => type === file.contentType);
   const headers = new Headers({
-    "Content-Type": file.contentType,
+    "Content-Type": variant ? VARIANT_TYPE : file.contentType,
     "Content-Length": String(stored.size),
     "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
     "X-Content-Type-Options": "nosniff",
@@ -118,7 +142,7 @@ async function serveFile(
 /** Abort the persisted multipart upload before releasing bytes or quota. */
 async function deleteFile(db: Database, store: FileStore, file: typeof uploadedFile.$inferSelect) {
   if (file.uploadId) await store.abortUpload(file.key, file.uploadId);
-  await store.delete(file.key);
+  for (const key of storedKeys(file.key)) await store.delete(key);
   await db
     .delete(uploadedFile)
     .where(and(eq(uploadedFile.id, file.id), eq(uploadedFile.state, "deleting")));
@@ -457,6 +481,7 @@ export const createFileRoutes = (deps: FileDeps) =>
           }
           return c.json({ message: "อัปโหลดไม่สำเร็จ กรุณาตรวจสอบชนิดและขนาดไฟล์แล้วลองใหม่" }, 400);
         }
+        deps.waitUntil?.(prepareVariants({ db, store, resize: deps.resizeImage }, file));
         return c.json({ id, url: fileUrl(c, file) }, 200);
       })();
       // Finish compensation when the browser disconnects during an upload.
@@ -467,7 +492,7 @@ export const createFileRoutes = (deps: FileDeps) =>
       ["GET", "HEAD"],
       "/:id/content",
       validate("param", idInput),
-      validate("query", ownerInput),
+      validate("query", ownerInput.extend(widthInput.shape)),
       async (c) => {
         const actor = c.var.user;
         const [file] = await c.var.db
@@ -484,10 +509,11 @@ export const createFileRoutes = (deps: FileDeps) =>
         if (!file) return c.json({ message: "ไม่พบไฟล์" }, 404);
         return serveFile(
           c,
-          deps.getStore(),
+          deps,
           file,
           // Nothing private stays in a cache after access to it ends.
           file.access === "public" ? "private, max-age=300" : "private, no-store",
+          c.req.valid("query").w,
         );
       },
     )
@@ -549,22 +575,30 @@ export const createFileRoutes = (deps: FileDeps) =>
     });
 
 /** Public content only; no authenticated middleware or owner metadata. */
-export const createPublicFileRoutes = (deps: Pick<FileDeps, "getDb" | "getStore">) =>
-  new Hono().on(["GET", "HEAD"], "/:id", validate("param", idInput), async (c) => {
-    const [file] = await deps
-      .getDb()
-      .select()
-      .from(uploadedFile)
-      .where(
-        and(
-          eq(uploadedFile.id, c.req.valid("param").id),
-          eq(uploadedFile.state, "ready"),
-          filePublic(),
-        ),
-      );
-    // Private files answer exactly like missing ones.
-    if (!file) return c.json({ message: "ไม่พบไฟล์" }, 404);
-    return serveFile(c, deps.getStore(), file, "public, max-age=300");
-  });
+export const createPublicFileRoutes = (
+  deps: Pick<FileDeps, "getDb" | "getStore" | "resizeImage">,
+) =>
+  new Hono().on(
+    ["GET", "HEAD"],
+    "/:id",
+    validate("param", idInput),
+    validate("query", widthInput),
+    async (c) => {
+      const [file] = await deps
+        .getDb()
+        .select()
+        .from(uploadedFile)
+        .where(
+          and(
+            eq(uploadedFile.id, c.req.valid("param").id),
+            eq(uploadedFile.state, "ready"),
+            filePublic(),
+          ),
+        );
+      // Private files answer exactly like missing ones.
+      if (!file) return c.json({ message: "ไม่พบไฟล์" }, 404);
+      return serveFile(c, deps, file, "public, max-age=300", c.req.valid("query").w);
+    },
+  );
 
 export type FileRoutes = ReturnType<typeof createFileRoutes>;

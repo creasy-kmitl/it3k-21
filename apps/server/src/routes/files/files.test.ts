@@ -18,6 +18,7 @@ import { createProfileRoutes } from "../profile";
 import { createUserRoutes } from "../users";
 import { cleanupFiles, createFileRoutes, createPublicFileRoutes, usedBytes } from ".";
 import type { FileStore } from "./storage";
+import type { ImageResizer } from "./variants";
 import { MAX_JSON_BODY_SIZE } from "../../middleware/json-body-limit";
 
 let t: ReturnType<typeof createTestContext>;
@@ -27,8 +28,15 @@ let uploads: Set<string>;
 let store: FileStore;
 let failDelete: boolean;
 let failAbort: boolean;
+let resizeImage: ImageResizer;
+let background: Promise<unknown>[];
 function setup() {
-  const deps = { ...t.deps, getStore: () => store };
+  const deps = {
+    ...t.deps,
+    getStore: () => store,
+    resizeImage: ((source, width) => resizeImage(source, width)) satisfies ImageResizer,
+    waitUntil: (promise: Promise<unknown>) => void background.push(promise),
+  };
   return new Hono()
     .route("/files/public", createPublicFileRoutes(deps))
     .route("/files", createFileRoutes(deps))
@@ -41,6 +49,11 @@ beforeEach(async () => {
   uploads = new Set();
   failDelete = false;
   failAbort = false;
+  background = [];
+  resizeImage = async (source, width) => {
+    const { byteLength } = await new Response(source).arrayBuffer();
+    return new TextEncoder().encode(`${byteLength} bytes at ${width}`);
+  };
   store = {
     async createUpload() {
       const id = crypto.randomUUID();
@@ -54,6 +67,9 @@ beforeEach(async () => {
     async upload(key, body, _size, id) {
       const bytes = new Uint8Array(await new Response(body).arrayBuffer());
       if (!uploads.delete(id)) throw new Error("Upload aborted");
+      objects.set(key, bytes);
+    },
+    async put(key, bytes) {
       objects.set(key, bytes);
     },
     async delete(key) {
@@ -600,6 +616,7 @@ describe("file library and quota", () => {
       const routes = createFileRoutes({
         ...t.deps,
         getStore: () => store,
+        resizeImage,
         waitUntil: (promise) => {
           background.push(promise);
         },
@@ -1242,5 +1259,90 @@ describe("private files", () => {
       await app.request("/files?access=public", t.as("guest"))
     ).json()) as Page;
     expect(onlyPublic.items.map((item) => item.id)).toEqual([shared.id]);
+  });
+});
+
+describe("smaller versions of pictures", () => {
+  const original = `${png.length} bytes at`;
+  const get = (path: string, as?: string) => app.request(path, as ? t.as(as) : undefined);
+
+  test("an upload prepares every width, and ?w= serves that one as WebP", async () => {
+    const id = await upload();
+    await Promise.all(background);
+    // The original, the blurred preview and four sizes.
+    expect(objects.size).toBe(6);
+    resizeImage = async () => {
+      throw new Error("already made");
+    };
+    for (const width of [24, 160, 480, 960, 1920]) {
+      const res = await get(`/files/public/${id}?w=${width}`);
+      expect(res.headers.get("content-type")).toBe("image/webp");
+      expect(await res.text()).toBe(`${original} ${width}`);
+    }
+    const full = await get(`/files/public/${id}`);
+    expect(full.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await full.arrayBuffer())).toEqual(png);
+  });
+
+  test("a picture stored before sizes existed gets one on first view", async () => {
+    const id = await upload();
+    await Promise.all(background);
+    for (const key of objects.keys()) if (key.endsWith(".webp")) objects.delete(key);
+    expect(await (await get(`/files/public/${id}?w=480`)).text()).toBe(`${original} 480`);
+    expect(objects.size).toBe(2);
+  });
+
+  test("other widths are refused", async () => {
+    const id = await upload();
+    for (const width of ["481", "0", "abc"])
+      expect((await get(`/files/public/${id}?w=${width}`)).status).toBe(400);
+  });
+
+  test("the original is served when resizing fails or the file is no picture", async () => {
+    resizeImage = async () => {
+      throw new Error("Images quota used up");
+    };
+    const id = await upload();
+    const res = await get(`/files/public/${id}?w=480`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(png);
+
+    const text = await upload(new Uint8Array([1, 2, 3]), "text/plain");
+    expect((await get(`/files/public/${text}?w=480`)).headers.get("content-type")).toBe(
+      "text/plain",
+    );
+  });
+
+  test("a private picture's sizes follow its access and stay out of caches", async () => {
+    const id = await upload();
+    await t.db.update(uploadedFile).set({ access: "private" }).where(eq(uploadedFile.id, id));
+    expect((await get(`/files/public/${id}?w=480`)).status).toBe(404);
+    expect((await get(`/files/${id}/content?w=480`, "other")).status).toBe(404);
+    const own = await get(`/files/${id}/content?w=480`, "guest");
+    expect(await own.text()).toBe(`${original} 480`);
+    expect(own.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  test("deleting a picture deletes every size", async () => {
+    const id = await upload();
+    await Promise.all(background);
+    expect(objects.size).toBe(6);
+    expect((await app.request(`/files/${id}`, t.as("guest", { method: "DELETE" }))).status).toBe(
+      200,
+    );
+    expect(objects.size).toBe(0);
+  });
+
+  test("a size still being made when its picture is deleted is not left behind", async () => {
+    const id = await upload();
+    await Promise.all(background);
+    for (const key of objects.keys()) if (key.endsWith(".webp")) objects.delete(key);
+    resizeImage = async () => {
+      await app.request(`/files/${id}`, t.as("guest", { method: "DELETE" }));
+      return new Uint8Array([1]);
+    };
+    expect((await get(`/files/public/${id}?w=480`)).status).toBe(404);
+    expect(objects.size).toBe(0);
   });
 });

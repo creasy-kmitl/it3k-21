@@ -235,6 +235,9 @@ export const server = Cloudflare.Worker("server", {
   env: {
     DB: db,
     UPLOADS: uploads,
+    // Resizes uploaded pictures (apps/server/src/routes/files/variants.ts).
+    // `alchemy dev` runs it locally through Sharp.
+    IMAGES: Cloudflare.Images.Images("IMAGES"),
     EMAIL: email,
     EMAIL_QUEUE: emailQueue,
     LIVE_HUB: Cloudflare.DurableObject("LiveScoreHub"),
