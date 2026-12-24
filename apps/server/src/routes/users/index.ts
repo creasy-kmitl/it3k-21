@@ -5,7 +5,7 @@ import { HOST_INSTITUTION, INSTITUTION_IDS } from "@it3k/db/profile";
 import { department, departmentAppearance } from "@it3k/db/schema/department";
 import { leadership, leadershipSocial } from "@it3k/db/schema/leadership";
 import { DEPARTMENT_KINDS, roleForKind } from "@it3k/db/invitation-rules";
-import { type SQL, and, eq, notExists, sql } from "drizzle-orm";
+import { type SQL, and, desc, eq, notExists, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
@@ -48,6 +48,10 @@ import { usedBytes } from "../files";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 
 const idParam = z.strictObject({ id: z.string().min(1) });
+
+const accountQuery = userQuery.extend({
+  role: z.enum(["guest", "participant", "athlete", "staff", "admin"]).optional(),
+});
 
 const assignmentInput = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.enum(["guest", "participant", "athlete"]) }),
@@ -200,14 +204,16 @@ export const createUserRoutes = (deps: RouteDeps) =>
       );
     })
 
-    .get("/", managerOnly, validate("query", userQuery), async (c) => {
-      const { q, departmentId, page } = c.req.valid("query");
+    .get("/", managerOnly, validate("query", accountQuery), async (c) => {
+      const { q, departmentId, role, page } = c.req.valid("query");
       const filters: SQL[] = [];
       if (departmentId) filters.push(eq(user.departmentId, departmentId));
       if (q) filters.push(containsAny([user.name], q));
+      if (role) filters.push(eq(user.role, role));
       const rows = await selectAccounts(c.var.db)
         .where(and(...filters))
-        .orderBy(user.name, user.id)
+        // Guests are mostly people waiting to be let in, so the latest to sign up come first.
+        .orderBy(role === "guest" ? desc(user.createdAt) : user.name, user.id)
         .limit(PAGE_SIZE + 1)
         .offset((page - 1) * PAGE_SIZE);
       return c.json(

@@ -424,6 +424,37 @@ describe("/staff/athletes lists", () => {
     await waitFor(() => expect(reviewed).toEqual(["r-1", "r-2"]));
   });
 
+  test("a selection survives another page and covers both, until the filter changes", async () => {
+    const reviewed: string[] = [];
+    const other = item({
+      id: "r-2",
+      userId: "u-2",
+      athlete: { ...item().athlete, userId: "u-2", name: "Somsri K" },
+    });
+    const view = setup(listPage(), {
+      list: async ({ page }) =>
+        page === 2
+          ? listPage({ items: [other], page: 2, pageCount: 2, total: 2 })
+          : listPage({ hasMore: true, pageCount: 2, total: 2 }),
+      review: async (id) => {
+        reviewed.push(id);
+        return item({ id, status: "approved" });
+      },
+    });
+    fireEvent.click(await view.findByRole("checkbox", { name: "เลือก Somchai G ฟุตบอลชาย" }));
+    fireEvent.click(view.getByRole("button", { name: "ถัดไป" }));
+    fireEvent.click(await view.findByRole("checkbox", { name: "เลือก Somsri K ฟุตบอลชาย" }));
+    const bar = within(view.getByRole("region", { name: "จัดการที่เลือก" }));
+    expect(bar.getByText(/เลือก 2 คน/).textContent).toContain("อยู่หน้าอื่น 1 คน");
+    fireEvent.click(bar.getByRole("button", { name: "อนุมัติที่เลือก" }));
+    await waitFor(() => expect(reviewed).toEqual(["r-1", "r-2"]));
+    await waitFor(() => expect(view.queryByRole("region", { name: "จัดการที่เลือก" })).toBeNull());
+
+    fireEvent.click(view.getByRole("checkbox", { name: "เลือก Somsri K ฟุตบอลชาย" }));
+    fireEvent.click(view.getByRole("button", { name: /^รอตรวจสอบ/ }));
+    await waitFor(() => expect(view.queryByRole("region", { name: "จัดการที่เลือก" })).toBeNull());
+  });
+
   test("an empty filtered list offers to clear the filters", async () => {
     const view = setup(listPage({ items: [], total: 0 }));
     expect(await view.findByText("ไม่พบการสมัคร")).toBeTruthy();

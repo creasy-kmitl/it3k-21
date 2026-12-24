@@ -7,7 +7,17 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Award, ExternalLink, FilterX, Medal, Pencil, Search, SearchX, Trophy } from "lucide-react";
+import {
+  Award,
+  CircleDashed,
+  ExternalLink,
+  FilterX,
+  Medal,
+  Pencil,
+  Search,
+  SearchX,
+  Trophy,
+} from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -30,6 +40,8 @@ import { useMe } from "@/lib/users";
 const searchSchema = z.object({
   q: optional(z.string().max(64)),
   sport: optional(z.string().max(64)),
+  // Only the divisions whose places are not saved yet.
+  missing: optional(z.boolean()),
 });
 type StandingsSearch = z.output<typeof searchSchema>;
 
@@ -125,10 +137,14 @@ export function StaffStandingsPage({
   ];
 
   const query = searchText.trim().toLocaleLowerCase("th");
-  const hasFilter = sportFilter !== null || query.length > 0;
+  const isMissing = (division: CompetitionDivision) =>
+    !medalsByDivision.get(division.id)?.places.length;
+  const missingCount = allDivisions.filter(isMissing).length;
+  const hasFilter = sportFilter !== null || query.length > 0 || !!filters.missing;
   const visibleGroups = groupBySport(
     allDivisions.filter((division) => {
       if (sportFilter !== null && division.sportId !== sportFilter) return false;
+      if (filters.missing && !isMissing(division)) return false;
       if (!query) return true;
       return (
         division.name.toLocaleLowerCase("th").includes(query) ||
@@ -137,7 +153,7 @@ export function StaffStandingsPage({
     }),
   );
   const clearFilters = () => {
-    setFilters({ sport: undefined, q: undefined });
+    setFilters({ sport: undefined, q: undefined, missing: undefined });
     setSearchText("");
   };
 
@@ -224,6 +240,17 @@ export function StaffStandingsPage({
               onChange={(event) => setSearchText(event.target.value)}
             />
           </div>
+          {medals.data && allDivisions.length > 0 && (
+            <Button
+              type="button"
+              variant={filters.missing ? "default" : "outline"}
+              aria-pressed={!!filters.missing}
+              onClick={() => setFilters({ missing: filters.missing ? undefined : true })}
+            >
+              <CircleDashed data-icon="inline-start" aria-hidden />
+              ยังไม่บันทึก {missingCount} จาก {allDivisions.length}
+            </Button>
+          )}
           {hasFilter && (
             <Button type="button" variant="ghost" onClick={clearFilters}>
               <FilterX data-icon="inline-start" aria-hidden />
@@ -251,7 +278,13 @@ export function StaffStandingsPage({
             description="สร้างประเภทกีฬาในหน้าประเภทกีฬาก่อนบันทึกอันดับ"
           />
         ) : visibleGroups.length === 0 ? (
-          <EmptyState icon={SearchX} title="ไม่พบประเภทกีฬา" description="ลองเปลี่ยนคำค้นหรือตัวกรอง" />
+          <EmptyState
+            icon={SearchX}
+            title={
+              filters.missing && missingCount === 0 ? "บันทึกอันดับครบทุกประเภทแล้ว" : "ไม่พบประเภทกีฬา"
+            }
+            description="ลองเปลี่ยนคำค้นหรือตัวกรอง"
+          />
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {visibleGroups.map((group) => (
