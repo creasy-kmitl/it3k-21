@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
   sampleContext,
   sampleCustom,
@@ -81,9 +83,17 @@ describe("renderEmail", () => {
   test("custom email keeps the staff subject and renders the document", async () => {
     const out = await renderEmail(sampleCustom, sampleContext);
     expect(out.subject).toBe(sampleCustom.subject);
-    expect(out.html).toContain("<strong>นัดซ้อมพิธีเปิด</strong>");
+    expect(out.html).toMatch(/<strong[^>]*>นัดซ้อมพิธีเปิด<\/strong>/);
     expect(out.html).toContain("<ul");
     expect(out.text).toContain("ชุดกีฬาของสถาบัน");
+  });
+
+  test("the banner is a file the web app serves", async () => {
+    const out = await renderEmail(sampleRoleGranted, sampleContext);
+    const src = out.html.match(/<img[^>]*src="([^"]+)"/)?.[1] ?? "";
+    expect(src).toStartWith(`${sampleContext.webOrigin}/`);
+    const publicDir = join(import.meta.dir, "../../../apps/web/public");
+    expect(existsSync(join(publicDir, new URL(src).pathname))).toBe(true);
   });
 
   test("text from people is escaped, never markup", async () => {

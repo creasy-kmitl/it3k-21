@@ -198,6 +198,32 @@ Production endpoints: [web](https://it3kings.com) and [API](https://api.it3kings
 - **Preview cleanup.** `sweep-previews.yml` runs daily and can also be started by hand. It destroys preview stages whose PR has closed but that were not cleaned up.
 - **Logs.** Each deployed tier (prod or nonprod) has one Axiom dataset. Every event is tagged with its stage (`DEPLOY_ENV`), so you can tell `staging` and `pr-42` apart. Local development logs stay in the terminal unless `AXIOM_DEV_ENABLED=true`.
 
+## Sender picture in Gmail and Apple Mail
+
+The round picture next to a sender's name is not part of the email. Gmail and Apple Mail take it from a brand that they have verified for the sending domain, so no template change can set it. Emails come from `noreply@mail.it3kings.com`. The logo for every step below is `apps/web/public/brand/bimi.svg` (SVG Tiny PS), served at `https://it3kings.com/brand/bimi.svg`.
+
+### Incoming mail
+
+Cloudflare Email Routing forwards every address on `it3kings.com`, and `noreply@mail.it3kings.com`, to the team's Gmail inbox. It is set up by hand with `cf email-routing`, not by Alchemy. Cloudflare allows a catch-all on the main domain only, so any other address on `mail.it3kings.com` needs its own rule.
+
+### Apple Mail: Branded Mail
+
+Branded Mail is set up in [Apple Business](https://support.apple.com/guide/business/abcb761b19d2/web), and Apple reviews the request for up to seven business days.
+
+1. Verify the organization and add the brand with its logo. The organization must own the brand.
+2. Add the domain `it3kings.com`, which also covers `mail.it3kings.com`.
+3. Add the DNS records Apple gives you within 14 days.
+
+Apple shows the logo in iCloud Mail on the web, and on iPhones set to English, Portuguese, French, Italian, German, Spanish or Simplified Chinese. An iPhone set to Thai does not show it.
+
+### Gmail: BIMI
+
+[Gmail's BIMI support](https://knowledge.workspace.google.com/admin/security/set-up-bimi) needs a paid certificate for the logo: a VMC for a registered trademark, or a CMC for a logo without one.
+
+1. Publish an enforced DMARC policy on `_dmarc.it3kings.com`, for example `v=DMARC1; p=reject;`. `mail.it3kings.com` already has one. Any other service that sends as `it3kings.com` must pass DKIM or SPF first.
+2. Buy the certificate with `bimi.svg` and host the PEM file over HTTPS.
+3. Add a TXT record on `default._bimi.mail.it3kings.com`: `v=BIMI1; l=https://it3kings.com/brand/bimi.svg; a=<PEM URL>`.
+
 ## Contributing
 
 - Open a pull request against `main`, which deploys `staging` when merged. Changes reach `prod` only through a pull request from `main`.
