@@ -2,6 +2,7 @@ import { cn } from "@it3k/ui/lib/utils";
 import type { LucideIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
+import { ProgressiveImage } from "@/components/progressive-image";
 import { Crest } from "@/components/site/arena-match";
 import { Wordmark } from "@/components/site/brand";
 
@@ -71,10 +72,11 @@ export function KioskResult({
             {person && (
               <div className="flex items-center gap-5 p-6 text-start md:gap-10 md:p-10 wide-xl:gap-14 wide-xl:p-14">
                 {person.image ? (
-                  <img
+                  <ProgressiveImage
                     src={person.image}
                     alt=""
-                    className="size-24 shrink-0 rounded-2xl object-cover md:size-40 wide-xl:size-60 wide-xl:rounded-3xl"
+                    sizes="240px"
+                    className="size-24 shrink-0 rounded-2xl md:size-40 wide-xl:size-60 wide-xl:rounded-3xl"
                   />
                 ) : (
                   <Crest

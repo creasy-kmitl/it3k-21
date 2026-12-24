@@ -16,12 +16,17 @@ async function setup() {
     upload: async (_key, body) => {
       await new Response(body).arrayBuffer();
     },
+    put: async () => {},
     delete: async () => {},
     download: async () => null,
   };
   const app = new Hono().route(
     "/api/files",
-    createFileRoutes({ ...t.deps, getStore: () => store }),
+    createFileRoutes({
+      ...t.deps,
+      getStore: () => store,
+      resizeImage: async () => new Uint8Array(),
+    }),
   );
   const request = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input, init);

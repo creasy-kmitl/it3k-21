@@ -1,5 +1,6 @@
 import type { Role } from "@it3k/auth/permissions";
 import type { FileAccess } from "@it3k/db/file-access";
+import { IMAGE_WIDTHS, type VariantWidth } from "@it3k/db/image-variants";
 import { hc, type ClientRequestOptions, type InferResponseType } from "hono/client";
 import type { FileRoutes } from "../../../server/src/routes/files";
 import { ENV } from "../env.public";
@@ -25,6 +26,26 @@ export function fileContentUrl(id: string) {
 /** The link that fits the file: its public one, or the signed-in one when private. */
 export function fileUrl(file: { id: string; access: FileAccess }) {
   return file.access === "public" ? publicFileUrl(file.id) : fileContentUrl(file.id);
+}
+/** A file link of this API with nothing after it, public or signed-in. */
+const isFileLink = (src: string) =>
+  src.startsWith(`${ENV.VITE_SERVER_URL}/api/files/`) &&
+  /^\/(public\/[^/?#]+|[^/?#]+\/content)$/.test(
+    src.slice(`${ENV.VITE_SERVER_URL}/api/files`.length),
+  );
+/**
+ * `src` at one of the widths the API resizes uploads to. Pictures from
+ * elsewhere (a Google photo, a pasted link) have no sizes and stay as they are.
+ */
+export function imageAt(src: string, width: VariantWidth): string;
+export function imageAt(src: string | null | undefined, width: VariantWidth): string | undefined;
+export function imageAt(src: string | null | undefined, width: VariantWidth) {
+  return src && isFileLink(src) ? `${src}?w=${width}` : (src ?? undefined);
+}
+/** Every width of an uploaded picture for `srcSet`, or undefined for other links. */
+export function imageSrcSet(src: string) {
+  if (!isFileLink(src)) return undefined;
+  return IMAGE_WIDTHS.map((width) => `${imageAt(src, width)} ${width}w`).join(", ");
 }
 export function fileSize(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;

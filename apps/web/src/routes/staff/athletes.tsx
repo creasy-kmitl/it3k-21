@@ -71,6 +71,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { imageAt } from "@/lib/files";
 import {
   IconLabel,
   RegistrationFieldsEditor,
@@ -877,7 +878,7 @@ function AthleteAvatar({
 }) {
   return (
     <Avatar className={className}>
-      <AvatarImage src={athlete.image ?? undefined} alt="" />
+      <AvatarImage src={imageAt(athlete.image, 160)} alt="" />
       <AvatarFallback>{athlete.name.trim().slice(0, 2).toUpperCase()}</AvatarFallback>
     </Avatar>
   );

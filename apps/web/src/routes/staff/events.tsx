@@ -159,6 +159,7 @@ export function EventsPage() {
                 icon={eventIcon(event)}
                 seed={event.id}
                 label={event.name}
+                sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
               />
               <div className="flex flex-1 flex-col gap-2 p-4">
                 <div className="flex items-start gap-2">

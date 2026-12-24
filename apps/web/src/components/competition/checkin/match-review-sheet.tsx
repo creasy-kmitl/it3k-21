@@ -16,6 +16,7 @@ import { ArrowLeft, CircleAlert, IdCard, RefreshCw, UserCheck } from "lucide-rea
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
+import { imageAt } from "@/lib/files";
 import { CheckinCamera, ScanForm, focusOnDesk, isDesk } from "@/components/checkin/scan-checkin";
 import { LoadingButton } from "@/components/loading-button";
 import { PrivateFileLink, PrivateImage } from "@/components/private-file";
@@ -254,7 +255,7 @@ function Athlete({ person, side, checkin, card }: MatchLookup) {
       )}
       <div className="flex items-center gap-4">
         <Avatar className="size-24">
-          <AvatarImage src={person.image ?? undefined} alt={`รูปโปรไฟล์ของ ${person.name}`} />
+          <AvatarImage src={imageAt(person.image, 480)} alt={`รูปโปรไฟล์ของ ${person.name}`} />
           <AvatarFallback className="text-2xl">
             {person.name.trim().slice(0, 2).toUpperCase()}
           </AvatarFallback>

@@ -135,6 +135,7 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
               icon={ticket.event.sports[0]?.icon ?? "general"}
               seed={ticket.event.id}
               label=""
+              sizes="80px"
               className="w-20 shrink-0 rounded-lg"
             />
             <div className="flex min-w-28 flex-1 flex-col gap-0.5">

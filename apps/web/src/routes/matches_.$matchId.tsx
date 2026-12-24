@@ -15,6 +15,7 @@ import {
   UsersRound,
 } from "lucide-react";
 
+import { ProgressiveImage } from "@/components/progressive-image";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { MarkdownView } from "@/components/markdown-view";
@@ -241,11 +242,12 @@ export function MatchDetail({ match }: { match: MatchPage }) {
                     rel="noreferrer noopener"
                     className="group overflow-hidden rounded-2xl border border-ci-bone/10 transition-colors hover:border-ci-scarlet/50"
                   >
-                    <img
+                    <ProgressiveImage
                       src={image.url}
                       alt={image.caption ?? ""}
+                      sizes="(min-width: 640px) 320px, 50vw"
                       loading="lazy"
-                      className="aspect-video w-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
+                      className="aspect-video w-full transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
                     />
                   </a>
                   {image.caption && (

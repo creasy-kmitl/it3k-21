@@ -51,6 +51,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ProgressiveImage } from "@/components/progressive-image";
 import { useApis } from "@/lib/api-context";
 import { DraftSaver, type SaveState } from "@/lib/draft-saver";
 import { publicFileUrl } from "@/lib/files";
@@ -275,10 +276,11 @@ export function ParticipantForm({
                 return (
                   <Field data-invalid={invalid}>
                     {field.state.value ? (
-                      <img
+                      <ProgressiveImage
                         src={publicFileUrl(field.state.value)}
                         alt="รูปที่เลือกสำหรับโปรไฟล์"
-                        className="aspect-square w-full rounded-2xl object-cover"
+                        sizes="(min-width: 1024px) 320px, 100vw"
+                        className="aspect-square w-full rounded-2xl"
                       />
                     ) : (
                       <div className="flex aspect-square items-center justify-center rounded-2xl border border-dashed bg-muted">

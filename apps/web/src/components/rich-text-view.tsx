@@ -2,6 +2,8 @@ import type { RichBlock, RichInline, RichTextDoc } from "@it3k/db/rich-text";
 import { cn } from "@it3k/ui/lib/utils";
 import type { ReactNode } from "react";
 
+import { imageAt } from "@/lib/files";
+
 function Inline({ node }: { node: RichInline }) {
   if (node.type === "hardBreak") return <br />;
   let out: ReactNode = node.text;
@@ -46,7 +48,10 @@ function Block({ block }: { block: RichBlock }) {
         <h3>{inlines(block.content)}</h3>
       );
     case "image":
-      return <img src={block.attrs.src} alt={block.attrs.alt ?? ""} loading="lazy" />;
+      // Shown at its own size, so there is no frame to fill with a blurred copy.
+      return (
+        <img src={imageAt(block.attrs.src, 1920)} alt={block.attrs.alt ?? ""} loading="lazy" />
+      );
     case "horizontalRule":
       return <hr />;
     case "blockquote":

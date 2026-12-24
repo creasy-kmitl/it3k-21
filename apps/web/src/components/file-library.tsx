@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ProgressiveImage } from "@/components/progressive-image";
 import { ConfirmDelete } from "@/components/form-dialog";
 import { LoadingButton } from "@/components/loading-button";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -50,24 +51,6 @@ import { isAccountChanged, isSignedOut } from "@/lib/leadership";
 import { useEndSession } from "./session-boundary";
 import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
-
-/** An image tile's picture, pulsing until it has loaded. */
-function TileImage({ src }: { src: string }) {
-  const [settled, setSettled] = useState(false);
-  return (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      className={cn(
-        "aspect-square w-full rounded-lg bg-muted object-cover",
-        !settled && "animate-pulse",
-      )}
-      onLoad={() => setSettled(true)}
-      onError={() => setSettled(true)}
-    />
-  );
-}
 
 export function FileLibrary({
   userId,
@@ -359,7 +342,13 @@ export function FileLibrary({
                           onClick={() => setSelected(file)}
                         >
                           {PHOTO_TYPES.some((type) => type === file.contentType) ? (
-                            <TileImage src={file.url} />
+                            <ProgressiveImage
+                              src={file.url}
+                              alt=""
+                              sizes="(min-width: 640px) 160px, 50vw"
+                              loading="lazy"
+                              className="aspect-square w-full rounded-lg bg-muted"
+                            />
                           ) : (
                             <div className="flex aspect-square items-center justify-center rounded-lg bg-muted">
                               <FileIcon className="size-10 text-muted-foreground" />

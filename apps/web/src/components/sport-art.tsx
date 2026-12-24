@@ -2,6 +2,8 @@ import type { SportIcon } from "@it3k/db/sport-rules";
 import { cn } from "@it3k/ui/lib/utils";
 import { type ReactNode, useId, useState } from "react";
 
+import { ProgressiveImage } from "@/components/progressive-image";
+
 // Line drawings in a 100×100 box centred on 0,0, stroked in white over the
 // theme's red ramp. They stand in for a thumbnail until someone sets one.
 const GLYPHS: Record<SportIcon, ReactNode> = {
@@ -199,22 +201,26 @@ export function SportThumbnail({
   icon,
   seed,
   label,
+  sizes,
   className,
 }: {
   src: string | null;
   icon: SportIcon;
   seed: string;
   label: string;
+  /** How wide it is shown, as in `<img sizes>`. */
+  sizes: string;
   className?: string;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (src && failed !== src) {
     return (
-      <img
+      <ProgressiveImage
         src={src}
         alt={label}
+        sizes={sizes}
         loading="lazy"
-        className={cn("block w-full object-cover", className, THUMBNAIL_SHAPE)}
+        className={cn("w-full", className, THUMBNAIL_SHAPE)}
         onError={() => setFailed(src)}
       />
     );

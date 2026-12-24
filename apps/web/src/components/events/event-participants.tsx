@@ -35,6 +35,7 @@ import { formatBangkok } from "@/lib/bangkok-time";
 import { csvBlob } from "@/lib/csv";
 import { toastError } from "@/lib/errors";
 import type { EventDetail, Participant } from "@/lib/events";
+import { imageAt } from "@/lib/files";
 import { type Decoder, createDecoder } from "@/lib/kiosk";
 import { downloadBlob } from "@/lib/qr-export";
 
@@ -314,7 +315,7 @@ export function EventParticipants({
                     className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
                   >
                     <Avatar>
-                      <AvatarImage src={item.image ?? undefined} alt="" />
+                      <AvatarImage src={imageAt(item.image, 160)} alt="" />
                       <AvatarFallback>{item.name.trim().slice(0, 2).toUpperCase()}</AvatarFallback>
                     </Avatar>
                     <div className="flex min-w-0 flex-1 flex-col gap-1">

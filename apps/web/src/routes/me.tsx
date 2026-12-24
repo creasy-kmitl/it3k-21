@@ -33,6 +33,7 @@ import {
 import { type ReactNode, useCallback, useEffect } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ProgressiveImage } from "@/components/progressive-image";
 import { DiscordCard } from "@/components/discord-card";
 import { DiscordInviteDialog, discordLinkedSearch } from "@/components/discord-invite-dialog";
 import { PageHeader } from "@/components/page-header";
@@ -201,10 +202,11 @@ function MePage() {
               >
                 <div className="flex flex-col gap-5 p-5 sm:p-6">
                   <TicketMasthead caption="PLAYER PASS" />
-                  <img
+                  <ProgressiveImage
                     src={publicFileUrl(values.photoFileId)}
                     alt={`รูปของ ${values.firstName}`}
-                    className="aspect-square w-full rounded-2xl border border-ci-bone/10 object-cover"
+                    sizes="(min-width: 1024px) 352px, 100vw"
+                    className="aspect-square w-full rounded-2xl border border-ci-bone/10"
                   />
                   <div className="flex flex-col gap-1">
                     <h2 className="font-display text-3xl leading-snug font-bold text-balance break-words">

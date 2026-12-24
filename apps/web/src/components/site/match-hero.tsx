@@ -14,6 +14,7 @@ import {
   WhistleIcon,
 } from "lucide-react";
 
+import { ProgressiveImage } from "@/components/progressive-image";
 import { ScoreDisplay } from "../competition/score-display";
 import {
   periodLabel,
@@ -155,7 +156,12 @@ export function MatchHero({ match, cover }: { match: MatchPage; cover: string | 
     >
       {cover && (
         <>
-          <img src={cover} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
+          <ProgressiveImage
+            src={cover}
+            alt=""
+            sizes="(min-width: 1024px) 1024px, 100vw"
+            className="absolute inset-0 -z-20 size-full"
+          />
           <div
             aria-hidden
             className="absolute inset-0 -z-10 bg-gradient-to-b from-ci-ink/60 via-ci-ink/75 to-ci-ink"
