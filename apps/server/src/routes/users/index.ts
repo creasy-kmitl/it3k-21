@@ -43,6 +43,7 @@ import {
 } from "../../policies/leadership";
 import { validate } from "../../middleware/validation";
 import { canManageBotTokens } from "../../policies/bot-tokens";
+import { canManagePublicPages } from "../../policies/public-pages";
 import { canManageDepartments } from "../../policies/departments";
 import { canSendEmail } from "../../policies/email";
 import { canSport, sportAccessIsAsRead, sportAccessJson } from "../../policies/sports";
@@ -200,6 +201,7 @@ export const createUserRoutes = (deps: RouteDeps & MailDeps) =>
           sportAccess: sportAccessJson(actor),
           canSendEmail: canSendEmail(actor),
           canManageBotTokens: canManageBotTokens(actor),
+          canManagePublicPages: canManagePublicPages(actor),
           viewingAs: actor.simulated,
         },
         200,

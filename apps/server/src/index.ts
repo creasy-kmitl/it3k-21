@@ -19,6 +19,7 @@ import { createRegistrationRoutes } from "./routes/registrations";
 import { createAthleteRoutes } from "./routes/athletes";
 import { createEventRoutes } from "./routes/events";
 import { createPublicEventRoutes } from "./routes/public-events";
+import { createOpenPagesRoutes, createPublicPageRoutes } from "./routes/public-pages";
 import { createPublicSitemapRoutes } from "./routes/public-sitemap";
 import { createPublicVenueRoutes } from "./routes/public-venues";
 import { createCompetitionDivisionRoutes } from "./routes/competition-divisions";
@@ -119,6 +120,7 @@ app.route("/api/users", createUserRoutes({ ...deps, ...mailDeps }));
 app.route("/api/invitations", createInvitationRoutes({ ...deps, ...mailDeps }));
 app.route("/api/view-as", createViewAsRoutes(deps));
 app.route("/api/bot-tokens", createBotTokenRoutes(deps));
+app.route("/api/public-pages", createPublicPageRoutes(deps));
 const fileDeps = {
   ...deps,
   getStore: () => createFileStore(env.UPLOADS),
@@ -171,6 +173,8 @@ app.route("/api/competition/scores", createCompetitionScoreRoutes({ ...deps, ...
 app.route("/api/competition/checkins", createCompetitionCheckinRoutes(deps));
 // Public: link previews (Open Graph) for event pages, fetched signed out.
 app.route("/api/public/events", createPublicEventRoutes(deps));
+// Public: which pages are open; the web asks before showing one.
+app.route("/api/public/pages", createOpenPagesRoutes(deps));
 // Public: the pages the web's sitemap.xml lists.
 app.route("/api/public/sitemap", createPublicSitemapRoutes(deps));
 // Public: the places on the campus map.
