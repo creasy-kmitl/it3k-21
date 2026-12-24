@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
@@ -15,14 +15,19 @@ import { ApiProvider } from "@/lib/api-context";
 import type { CompetitionDivisionsApi } from "@/lib/competition-divisions";
 import type { CompetitionMatchesApi, MatchFilters, MatchListItem } from "@/lib/competition-matches";
 import type { CompetitionTeamsApi } from "@/lib/competition-teams";
-import { choose, fakeApis, fakeVenuesApi, loudFake } from "@/test/query";
+import type { MatchSearch } from "@/lib/match-search";
+import type { Me } from "@/lib/users";
+import { choose, fakeApis, fakeUsersApi, fakeVenuesApi, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
 import { MatchesPage, bracketPreset, groupByDay } from "./matches";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setSystemTime();
+});
 
-async function setup(items: MatchListItem[], canManage: boolean) {
+async function setup(items: MatchListItem[], canManage: boolean, search?: MatchSearch) {
   const list = mock(async (_filters?: MatchFilters) => ({ items, canManage, canScore: true }));
   const create = mock(async (_input: unknown) => ({ match: detail({ id: "m-new" }) }));
   const createBracket = mock(async (_input: unknown) => ({ matchIds: ["a", "b", "c", "d"] }));
@@ -30,7 +35,16 @@ async function setup(items: MatchListItem[], canManage: boolean) {
   const createTeam = mock(async (_input: unknown) => ({
     team: { id: "team-new", label: "สจล. Phoenix" },
   }));
+  const onSearch = mock((_patch: Partial<MatchSearch>) => {});
   const apis = fakeApis({
+    users: fakeUsersApi({
+      me: async () =>
+        ({
+          sportAccess: {
+            permissions: ["competition.read", ...(canManage ? ["matches.manage"] : [])],
+          },
+        }) as unknown as Me,
+    }),
     competitionMatches: loudFake<CompetitionMatchesApi>("competitionMatches", {
       list: list as unknown as CompetitionMatchesApi["list"],
       setup: async () => matchSetup(),
@@ -55,14 +69,17 @@ async function setup(items: MatchListItem[], canManage: boolean) {
   const view = await renderAtRoot(() => (
     <QueryClientProvider client={client}>
       <ApiProvider value={apis}>
-        <MatchesPage onCreated={() => {}} />
+        <MatchesPage
+          onCreated={() => {}}
+          search={search && { value: search, onChange: onSearch }}
+        />
       </ApiProvider>
     </QueryClientProvider>
   ));
-  return { view, list, create, createBracket, updateBracketSlots, createTeam };
+  return { view, list, create, createBracket, updateBracketSlots, createTeam, onSearch };
 }
 
-/** The page opens on the bracket; the day-by-day list is the second tab. */
+/** Managers start on the bracket; the day-by-day list is the second tab. */
 async function showList(view: Awaited<ReturnType<typeof setup>>["view"]) {
   fireEvent.click(await view.findByRole("button", { name: /^รายการ$/ }));
 }
@@ -124,6 +141,58 @@ describe("/staff/matches", () => {
     expect(view.queryByRole("button", { name: /สร้างแมตช์/ })).toBeNull();
   });
 
+  test("everyone else starts on the list at today, with earlier finished days folded", async () => {
+    setSystemTime(DEC_2_1300);
+    const { view } = await setup(
+      [
+        listItem({ id: "m-done", status: "finished", startAt: DEC_1_0900 }),
+        listItem({ id: "m-late", status: "live", startAt: DEC_1_0900 }),
+        listItem({ id: "m-today", startAt: DEC_2_1300 }),
+      ],
+      false,
+    );
+    const hrefs = () =>
+      view
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href"))
+        .filter((href) => href?.startsWith("/staff/matches/"));
+    expect(await view.findByRole("heading", { name: /วันนี้ · .*2 ธันวาคม/ })).toBeTruthy();
+    // A match still running from an earlier day is not hidden.
+    expect(hrefs()).toEqual(["/staff/matches/m-late", "/staff/matches/m-today"]);
+    fireEvent.click(view.getByRole("button", { name: "แมตช์ก่อนวันนี้ที่จบแล้ว 1 แมตช์" }));
+    expect(hrefs()).toContain("/staff/matches/m-done");
+  });
+
+  test("finished matches show at once when they are asked for, or are all there is", async () => {
+    setSystemTime(DEC_2_1300);
+    const done = listItem({ id: "m-done", status: "finished", startAt: DEC_1_0900 });
+    const over = await setup([done], false);
+    expect(await over.view.findByRole("region", { name: /1 ธันวาคม/ })).toBeTruthy();
+    cleanup();
+    const asked = await setup(
+      [done, listItem({ id: "m-2", status: "finished", startAt: DEC_2_1300 })],
+      false,
+      {
+        status: "finished",
+      },
+    );
+    expect(await asked.view.findByRole("region", { name: /1 ธันวาคม/ })).toBeTruthy();
+  });
+
+  test("the view and filters come from the URL and go back to it", async () => {
+    const { view, list, onSearch } = await setup([listItem()], true, {
+      view: "list",
+      division: "d-football",
+    });
+    await view.findByText("มจธ.");
+    expect(list).toHaveBeenLastCalledWith({ divisionId: "d-football" });
+    expect(view.getByRole("button", { name: "รายการ" }).getAttribute("aria-pressed")).toBe("true");
+    await choose(view.getByRole("combobox", { name: "ประเภท" }), "ฟุตซอลหญิง");
+    expect(onSearch).toHaveBeenLastCalledWith({ division: "d-futsal" });
+    fireEvent.click(view.getByRole("button", { name: "สายการแข่ง" }));
+    expect(onSearch).toHaveBeenLastCalledWith({ view: "bracket" });
+  });
+
   test("managers get the create button; filtering by division asks the API again", async () => {
     const { view, list } = await setup([listItem()], true);
     expect(await view.findByRole("button", { name: /สร้างแมตช์/ })).toBeTruthy();
@@ -139,7 +208,7 @@ describe("/staff/matches", () => {
     expect(await view.findByText("ยังไม่มีแมตช์")).toBeTruthy();
   });
 
-  test("the page opens on the bracket, which draws knockout rounds for whole divisions", async () => {
+  test("managers start on the bracket, which draws knockout rounds for whole divisions", async () => {
     const { view, list } = await setup(
       [
         listItem({ id: "m-sf", matchNo: 1, stageName: "รอบรองชนะเลิศ" }),
@@ -160,7 +229,7 @@ describe("/staff/matches", () => {
           ],
         }),
       ],
-      false,
+      true,
     );
     await view.findAllByText("สจล.");
     const bracket = await view.findByRole("region", { name: /ฟุตบอล · ฟุตบอลชาย/ });
@@ -197,6 +266,7 @@ describe("/staff/matches", () => {
   test("staff who cannot manage matches see no add buttons", async () => {
     const { view } = await setup(knockout(), false);
     await view.findAllByText("สจล.");
+    fireEvent.click(view.getByRole("button", { name: "สายการแข่ง" }));
     await view.findByRole("region", { name: /ฟุตบอล · ฟุตบอลชาย/ });
     expect(view.queryByRole("button", { name: /ต่อรอบถัดไป|เพิ่มแมตช์ก่อนหน้า|เพิ่มสายการแข่ง/ })).toBeNull();
     expect(view.queryByRole("complementary", { name: "ถาดทีม" })).toBeNull();

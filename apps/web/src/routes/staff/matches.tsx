@@ -10,8 +10,20 @@ import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CircleDot, Layers, List, MapPin, Medal, Network, Plus, Swords, Trophy } from "lucide-react";
-import { useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleDot,
+  Layers,
+  List,
+  MapPin,
+  Medal,
+  Network,
+  Plus,
+  Swords,
+  Trophy,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 
 import {
   type BracketAddRequest,
@@ -35,19 +47,32 @@ import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
-import { dateKey, formatBangkok } from "@/lib/bangkok-time";
+import { type FilterControl, useFilters } from "@/hooks/use-filters";
+import { useNow } from "@/hooks/use-now";
+import { dateKey, formatBangkok, startOfDay } from "@/lib/bangkok-time";
 import type { MatchFilters, MatchListItem } from "@/lib/competition-matches";
+import { type MatchSearch, matchSearchSchema, rememberMatchSearch } from "@/lib/match-search";
+import { useMe } from "@/lib/users";
 import { pickableVenues } from "@/lib/venues";
 
 export const Route = createFileRoute("/staff/matches")({
+  validateSearch: (search) => matchSearchSchema.parse(search),
   head: () => ({ meta: [{ title: "แมตช์ · IT3Kings" }] }),
   component: RouteComponent,
 });
 
 function RouteComponent() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
+  const setSearch = Route.useNavigate();
+  useEffect(() => rememberMatchSearch(search), [search]);
   return (
     <MatchesPage
+      search={{
+        value: search,
+        onChange: (patch) =>
+          void setSearch({ search: (previous) => ({ ...previous, ...patch }), replace: true }),
+      }}
       onCreated={(matchId) => void navigate({ to: "/staff/matches/$matchId", params: { matchId } })}
     />
   );
@@ -109,13 +134,31 @@ export function bracketPreset(request: BracketAddRequest): MatchPreset {
 /**
  * Every match, filtered by sport, division, venue and status, grouped by day;
  * or each division's knockout bracket, which needs every match of its rounds
- * and so is filtered by sport and division only.
+ * and so is filtered by sport and division only. People who arrange matches
+ * start on the bracket; everyone else starts on the list, at today.
  */
-export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => void }) {
+export function MatchesPage({
+  onCreated,
+  search: control,
+}: {
+  onCreated: (matchId: string) => void;
+  /** The view and filters when the URL holds them. */
+  search?: FilterControl<MatchSearch>;
+}) {
   const apis = useApis();
-  const [filters, setFilters] = useState<MatchFilters>({});
-  // The bracket is the main view; the list by day is one click away.
-  const [view, setView] = useState<View>("bracket");
+  const me = useMe(apis.users);
+  const now = useNow();
+  const [search, setSearch] = useFilters(control);
+  const filters: MatchFilters = {
+    ...(search.sport ? { sportId: search.sport } : {}),
+    ...(search.division ? { divisionId: search.division } : {}),
+    ...(search.venue ? { venueId: search.venue } : {}),
+    ...(search.status ? { status: search.status } : {}),
+  };
+  const arranges = me.data?.sportAccess.permissions.includes("matches.manage") ?? false;
+  const view: View = search.view ?? (arranges ? "bracket" : "list");
+  const choosingView = !search.view && me.isPending;
+  const [showPast, setShowPast] = useState(false);
   const [creating, setCreating] = useState(false);
   const [preset, setPreset] = useState<MatchPreset | null>(null);
   const [building, setBuilding] = useState(false);
@@ -151,7 +194,16 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
   const venueItems = venues.data?.items ?? [];
   const lookupsLoading = divisions.isPending || venues.isPending;
   const canManage = matches.data?.canManage ?? false;
-  const set = (patch: MatchFilters) => setFilters((current) => ({ ...current, ...patch }));
+
+  const items = matches.data?.items ?? [];
+  const today = startOfDay(now);
+  const isPast = (match: MatchListItem) =>
+    match.startAt !== null &&
+    match.startAt < today &&
+    (match.status === "finished" || match.status === "cancelled");
+  // Earlier days fold away once over, unless a status was asked for or nothing else is left.
+  const past = filters.status || items.every(isPast) ? [] : items.filter(isPast);
+  const listed = past.length > 0 && !showPast ? items.filter((match) => !isPast(match)) : items;
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -183,7 +235,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
           { value: "groups", label: "กลุ่มและอันดับ", icon: Medal },
         ]}
         value={view}
-        onChange={setView}
+        onChange={(next) => setSearch({ view: next })}
       />
 
       <div
@@ -204,7 +256,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
             })),
           ]}
           value={filters.sportId ?? null}
-          onChange={(sportId) => set({ sportId: sportId ?? undefined, divisionId: undefined })}
+          onChange={(sport) => setSearch({ sport: sport ?? undefined, division: undefined })}
           loading={divisions.isPending}
           loadError={divisions.isError}
         />
@@ -214,7 +266,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
           icon={<Layers aria-hidden className="text-muted-foreground" />}
           items={[{ value: null, label: "ทุกประเภท" }, ...divisionSelectItems(shownDivisions)]}
           value={filters.divisionId ?? null}
-          onChange={(divisionId) => set({ divisionId: divisionId ?? undefined })}
+          onChange={(division) => setSearch({ division: division ?? undefined })}
           loading={divisions.isPending}
           loadError={divisions.isError}
         />
@@ -231,7 +283,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
               })),
             ]}
             value={filters.venueId ?? null}
-            onChange={(venueId) => set({ venueId: venueId ?? undefined })}
+            onChange={(venue) => setSearch({ venue: venue ?? undefined })}
             loading={venues.isPending}
             loadError={venues.isError}
           />
@@ -250,7 +302,7 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
               })),
             ]}
             value={filters.status ?? null}
-            onChange={(status) => set({ status: status ?? undefined })}
+            onChange={(status) => setSearch({ status: status ?? undefined })}
           />
         )}
       </div>
@@ -261,9 +313,9 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
           divisionId={filters.divisionId ?? null}
           divisionsLoading={divisions.isPending}
           canManage={canManage}
-          onSelectDivision={(divisionId) => set({ divisionId: divisionId ?? undefined })}
+          onSelectDivision={(division) => setSearch({ division: division ?? undefined })}
         />
-      ) : matches.isPending ? (
+      ) : matches.isPending || choosingView ? (
         <div role="status" className="flex flex-col gap-2">
           <span className="sr-only">กำลังโหลด</span>
           <Skeleton className="h-24 w-full rounded-2xl" />
@@ -288,10 +340,21 @@ export function MatchesPage({ onCreated }: { onCreated: (matchId: string) => voi
         />
       ) : (
         <div className="flex flex-col gap-6">
-          {groupByDay(matches.data.items).map((day) => (
+          {past.length > 0 && (
+            <Button
+              variant="outline"
+              className="self-start"
+              aria-expanded={showPast}
+              onClick={() => setShowPast(!showPast)}
+            >
+              {showPast ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+              แมตช์ก่อนวันนี้ที่จบแล้ว {past.length} แมตช์
+            </Button>
+          )}
+          {groupByDay(listed).map((day) => (
             <section key={day.key} aria-label={day.label} className="flex flex-col gap-2">
               <h2 className="sticky top-0 z-10 -mx-1 bg-background/95 px-1 py-1 text-sm font-semibold text-muted-foreground backdrop-blur">
-                {day.label}
+                {day.key === dateKey(now) ? `วันนี้ · ${day.label}` : day.label}
                 <span className="ml-2 font-normal">{day.matches.length} แมตช์</span>
               </h2>
               <ul className="flex flex-col gap-2">

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 import { detail, setup, side } from "@/components/competition/match-test-fixtures";
 import { matchCheckins } from "@/components/competition/checkin/fixtures";
+import { rememberMatchSearch } from "@/lib/match-search";
 import { ApiProvider } from "@/lib/api-context";
 import type { CompetitionCheckinsApi } from "@/lib/competition-checkins";
 import type { CompetitionMatchesApi, MatchDetail } from "@/lib/competition-matches";
@@ -56,6 +57,14 @@ describe("/staff/matches/$matchId", () => {
     expect(view.getByText("สมศักดิ์")).toBeTruthy();
     expect(view.queryByRole("button", { name: /แก้ไข/ })).toBeNull();
     expect(view.queryByRole("button", { name: "เปลี่ยนสถานะ" })).toBeNull();
+  });
+
+  test("back returns to the match list as it was left", async () => {
+    rememberMatchSearch({ view: "list", sport: "s-football" });
+    const view = await render(detail());
+    const back = await view.findByRole("button", { name: "แมตช์ทั้งหมด" });
+    expect(back.getAttribute("href")).toBe("/staff/matches?view=list&sport=s-football");
+    rememberMatchSearch({});
   });
 
   test("managers change the status with the version they read", async () => {
@@ -127,9 +136,11 @@ describe("/staff/matches/$matchId", () => {
     });
     const section = await view.findByRole("region", { name: "รายงานตัว" });
     expect(await within(section).findByText("เปิดรายงานตัว ถึง 10:30 · ขั้นต่ำ 2 คนต่อฝั่ง")).toBeTruthy();
-    expect(within(section).getByRole("button", { name: /เปิด kiosk/ }).getAttribute("href")).toBe(
-      "/kiosk/matches/m-1",
-    );
+    expect(
+      within(section)
+        .getByRole("button", { name: /เปิด kiosk/ })
+        .getAttribute("href"),
+    ).toBe("/kiosk/matches/m-1");
     fireEvent.click(within(section).getByRole("checkbox", { name: /สมหญิง/ }));
     await waitFor(() => expect(checkIn).toHaveBeenCalledWith("m-1", "s-1", "p2"));
   });

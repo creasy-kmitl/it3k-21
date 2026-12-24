@@ -7,17 +7,9 @@ import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import {
-  Award,
-  ExternalLink,
-  FilterX,
-  Medal,
-  Pencil,
-  Search,
-  SearchX,
-  Trophy,
-} from "lucide-react";
+import { Award, ExternalLink, FilterX, Medal, Pencil, Search, SearchX, Trophy } from "lucide-react";
 import { useState } from "react";
+import { z } from "zod";
 
 import { SideDrawer } from "@/components/calendar/side-drawer";
 import { PlacementsEditor } from "@/components/competition/placements-editor";
@@ -28,15 +20,38 @@ import { InstitutionLogo } from "@/components/institution-logo";
 import { PageHeader } from "@/components/page-header";
 import { MedalTable } from "@/components/public/medal-table";
 import { SportArt, SportMark } from "@/components/sport-art";
+import { type FilterControl, useFilters, useSearchText } from "@/hooks/use-filters";
 import { useApis } from "@/lib/api-context";
 import type { CompetitionDivision } from "@/lib/competition-divisions";
+import { optional } from "@/lib/list-search";
 import { PUBLIC_COMPETITION_KEY, type Medals } from "@/lib/public-competition";
 import { useMe } from "@/lib/users";
 
-export const Route = createFileRoute("/staff/standings")({
-  head: () => ({ meta: [{ title: "อันดับและเหรียญ · IT3Kings" }] }),
-  component: StaffStandingsPage,
+const searchSchema = z.object({
+  q: optional(z.string().max(64)),
+  sport: optional(z.string().max(64)),
 });
+type StandingsSearch = z.output<typeof searchSchema>;
+
+export const Route = createFileRoute("/staff/standings")({
+  validateSearch: (search) => searchSchema.parse(search),
+  head: () => ({ meta: [{ title: "อันดับและเหรียญ · IT3Kings" }] }),
+  component: RouteComponent,
+});
+
+function RouteComponent() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <StaffStandingsPage
+      filters={{
+        value: search,
+        onChange: (patch) =>
+          void navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true }),
+      }}
+    />
+  );
+}
 
 const MEDAL_DOT_COLORS = ["bg-amber-400", "bg-slate-300", "bg-orange-400"] as const;
 
@@ -72,7 +87,12 @@ function groupBySport(divisions: readonly CompetitionDivision[]) {
   return groups;
 }
 
-export function StaffStandingsPage() {
+export function StaffStandingsPage({
+  filters: control,
+}: {
+  /** The filters when the URL holds them. */
+  filters?: FilterControl<StandingsSearch>;
+}) {
   const apis = useApis();
   const me = useMe(apis.users);
   const medals = useQuery({
@@ -84,8 +104,9 @@ export function StaffStandingsPage() {
     queryFn: () => apis.competitionDivisions.list(),
   });
   const [editing, setEditing] = useState<EditingDivision | null>(null);
-  const [sportFilter, setSportFilter] = useState<string | null>(null);
-  const [searchText, setSearchText] = useState("");
+  const [filters, setFilters] = useFilters(control);
+  const sportFilter = filters.sport ?? null;
+  const [searchText, setSearchText] = useSearchText(filters.q ?? "", (q) => setFilters({ q }));
 
   const canManage = me.data?.sportAccess.permissions.includes("matches.manage") ?? false;
   const medalsByDivision = new Map<string, Medals["divisions"][number]>(
@@ -116,7 +137,7 @@ export function StaffStandingsPage() {
     }),
   );
   const clearFilters = () => {
-    setSportFilter(null);
+    setFilters({ sport: undefined, q: undefined });
     setSearchText("");
   };
 
@@ -185,7 +206,7 @@ export function StaffStandingsPage() {
             loadError={divisions.isError}
             value={sportFilter}
             icon={<Trophy aria-hidden className="text-muted-foreground" />}
-            onChange={setSportFilter}
+            onChange={(sport) => setFilters({ sport: sport ?? undefined })}
             className="sm:w-56"
           />
           <div className="relative flex-1">
@@ -230,11 +251,7 @@ export function StaffStandingsPage() {
             description="สร้างประเภทกีฬาในหน้าประเภทกีฬาก่อนบันทึกอันดับ"
           />
         ) : visibleGroups.length === 0 ? (
-          <EmptyState
-            icon={SearchX}
-            title="ไม่พบประเภทกีฬา"
-            description="ลองเปลี่ยนคำค้นหรือตัวกรอง"
-          />
+          <EmptyState icon={SearchX} title="ไม่พบประเภทกีฬา" description="ลองเปลี่ยนคำค้นหรือตัวกรอง" />
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {visibleGroups.map((group) => (
