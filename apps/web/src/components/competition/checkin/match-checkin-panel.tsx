@@ -2,7 +2,7 @@ import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Flag, MonitorSmartphone } from "lucide-react";
+import { Flag, MonitorSmartphone, ScanBarcode } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -10,8 +10,10 @@ import { ErrorState } from "@/components/error-state";
 import { useApis } from "@/lib/api-context";
 import type { RosterEntry, RosterSide } from "@/lib/competition-checkins";
 import { toastError } from "@/lib/errors";
+import { type Decoder, createDecoder } from "@/lib/kiosk";
 
-import { windowLabel } from "./match-checkin-card";
+import { matchTitle, windowLabel } from "./match-checkin-card";
+import { MatchReviewSheet, type ReviewState } from "./match-review-sheet";
 import { ConfirmForfeit, SideRoster } from "./match-roster";
 import { matchCheckinKey } from "./scan-result";
 
@@ -19,11 +21,18 @@ import { matchCheckinKey } from "./scan-result";
 const REFRESH_MS = 15_000;
 
 /**
- * One match's check-in on its staff page: each side's players to tick in by
- * hand (esports over Discord, or anyone the kiosk missed), the way to the
- * match's kiosk, and forfeiting a side still short once check-in has closed.
+ * One match's check-in on its staff page. Players at the venue are checked in
+ * after staff compare their student card, found by scanning or from the list,
+ * or by themselves at the match's kiosk. Players of a division on Discord are
+ * ticked in by hand. A side still short once check-in has closed can forfeit.
  */
-export function MatchCheckinPanel({ matchId }: { matchId: string }) {
+export function MatchCheckinPanel({
+  matchId,
+  decoderFactory = createDecoder,
+}: {
+  matchId: string;
+  decoderFactory?: () => Promise<Decoder>;
+}) {
   const { competitionCheckins: api } = useApis();
   const queryClient = useQueryClient();
   const detail = useQuery({
@@ -32,6 +41,7 @@ export function MatchCheckinPanel({ matchId }: { matchId: string }) {
     refetchInterval: REFRESH_MS,
   });
   const [confirming, setConfirming] = useState<RosterSide[] | null>(null);
+  const [review, setReview] = useState<ReviewState>({ step: "closed" });
 
   const refresh = () =>
     Promise.all([
@@ -102,14 +112,20 @@ export function MatchCheckinPanel({ matchId }: { matchId: string }) {
           {[windowLabel(match.window), `ขั้นต่ำ ${match.minPlayers} คนต่อฝั่ง`].join(" · ")}
         </p>
         {kiosk && canCheckIn && (
-          <Button
-            size="sm"
-            variant="secondary"
-            render={<Link to="/kiosk/matches/$matchId" params={{ matchId }} />}
-            nativeButton={false}
-          >
-            <MonitorSmartphone data-icon="inline-start" aria-hidden /> เปิด kiosk
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-11 sm:h-8"
+              render={<Link to="/kiosk/matches/$matchId" params={{ matchId }} />}
+              nativeButton={false}
+            >
+              <MonitorSmartphone data-icon="inline-start" aria-hidden /> เปิด kiosk
+            </Button>
+            <Button size="sm" className="h-11 sm:h-8" onClick={() => setReview({ step: "scan" })}>
+              <ScanBarcode data-icon="inline-start" aria-hidden /> สแกนเช็คอิน
+            </Button>
+          </div>
         )}
       </div>
       {!kiosk && (
@@ -121,7 +137,7 @@ export function MatchCheckinPanel({ matchId }: { matchId: string }) {
         <p className="text-sm text-muted-foreground">แมตช์นี้เริ่มแข่ง จบ หรือยกเลิกแล้ว</p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {match.sides.map((side) => (
           <SideRoster
             key={side.participantId}
@@ -130,6 +146,11 @@ export function MatchCheckinPanel({ matchId }: { matchId: string }) {
             canCheckIn={canCheckIn}
             busyUserId={toggle.isPending ? (toggle.variables?.entry.userId ?? null) : null}
             onToggle={(entry, checked) => toggle.mutate({ side, entry, checked })}
+            onReview={
+              kiosk && canCheckIn
+                ? (entry) => setReview({ step: "review", code: entry.userId, from: "roster" })
+                : undefined
+            }
           />
         ))}
       </div>
@@ -158,6 +179,14 @@ export function MatchCheckinPanel({ matchId }: { matchId: string }) {
           </div>
         </div>
       )}
+
+      <MatchReviewSheet
+        matchId={matchId}
+        matchName={matchTitle(match)}
+        state={review}
+        onChange={setReview}
+        decoderFactory={decoderFactory}
+      />
 
       {confirming && (
         <ConfirmForfeit

@@ -350,6 +350,7 @@ export function ScanForm({
   keepFocused = false,
   label = "รหัสตั๋วหรือรหัสผู้ใช้",
   placeholder = "สแกนด้วยเครื่องสแกน หรือพิมพ์รหัสแล้วกด Enter",
+  submitLabel = "เช็คอิน",
   className,
   inputClassName,
   buttonClassName,
@@ -362,6 +363,7 @@ export function ScanForm({
   /** What the box asks for, read out by screen readers. */
   label?: string;
   placeholder?: string;
+  submitLabel?: string;
   className?: string;
   inputClassName?: string;
   buttonClassName?: string;
@@ -394,7 +396,7 @@ export function ScanForm({
         disabled={!typed.trim()}
         className={buttonClassName}
       >
-        เช็คอิน
+        {submitLabel}
       </LoadingButton>
     </form>
   );

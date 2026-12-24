@@ -12,7 +12,8 @@ import { createScanGate } from "@/lib/kiosk";
 
 import { matchTitle } from "./match-checkin-card";
 
-const SAME_CODE_MS = 5000;
+/** How long the same badge is ignored. */
+export const SAME_CODE_MS = 5000;
 
 /** The query key of one match's check-in state, shared by its page and its kiosk. */
 export const matchCheckinKey = (matchId: string) =>

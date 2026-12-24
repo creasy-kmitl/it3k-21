@@ -1,4 +1,5 @@
-// Match check-in: a match's kiosk scans, and the match page's ticks and forfeits.
+// Match check-in: a match's kiosk scans, and the match page's card reviews,
+// ticks and forfeits.
 import { hc } from "hono/client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
@@ -19,6 +20,9 @@ export type ScanPerson = ScanSuccess["person"];
 /** A match with each side's count, without the rosters. */
 export type CheckinMatch = ScanSuccess["match"];
 export type CheckinSide = CheckinMatch["sides"][number];
+
+/** Who a code is, with their side and student card, before staff check them in. */
+export type MatchLookup = InferResponseType<Client["matches"][":matchId"]["lookup"]["$post"], 200>;
 
 /** What one scan at the kiosk came to: checked in, already in, or why not. */
 export type ScanOutcome =
@@ -82,6 +86,15 @@ export function createCompetitionCheckinsApi(
           ? body.message
           : `Request failed (${res.status})`;
       throw new ApiError(res.status, message, body);
+    },
+    /** Looks up a scanned code or an account id without checking anyone in. */
+    async lookup(matchId: string, code: string) {
+      const res = await client.matches[":matchId"].lookup.$post({
+        param: { matchId },
+        json: { code },
+      });
+      if (!res.ok) throw await toApiError(res);
+      return res.json();
     },
     async match(matchId: string) {
       const res = await client.matches[":matchId"].$get({ param: { matchId } });

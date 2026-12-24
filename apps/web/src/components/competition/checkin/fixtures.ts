@@ -1,5 +1,10 @@
 // Test-only: check-in data shaped like the API's answers.
-import type { CheckinMatch, MatchCheckins, RosterEntry } from "@/lib/competition-checkins";
+import type {
+  CheckinMatch,
+  MatchCheckins,
+  MatchLookup,
+  RosterEntry,
+} from "@/lib/competition-checkins";
 
 export const NOW = "2026-12-05T03:00:00.000Z";
 
@@ -68,6 +73,17 @@ export function rosterEntry(overrides: Partial<RosterEntry> = {}): RosterEntry {
     role: null,
     listed: true,
     checkin: null,
+    ...overrides,
+  };
+}
+
+/** The lookup of "สมหญิง", who has not checked in yet in `matchCheckins()`. */
+export function matchLookup(overrides: Partial<MatchLookup> = {}): MatchLookup {
+  return {
+    person: { userId: "p2", name: "สมหญิง", image: null, institution: "kmitl", shirtNumber: 9 },
+    side: { participantId: "s-1", label: "สจล. 2" },
+    checkin: null,
+    card: { studentId: "66070002", fileId: "card-2" },
     ...overrides,
   };
 }
