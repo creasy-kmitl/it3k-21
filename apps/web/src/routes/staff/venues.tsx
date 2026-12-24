@@ -1,10 +1,4 @@
-import {
-  VENUE_CATEGORIES,
-  VENUE_CATEGORY_LABELS,
-  type VenueCategory,
-  type VenueInput,
-  venueInput,
-} from "@it3k/db/event-rules";
+import { type VenueInput, venueInput } from "@it3k/db/event-rules";
 import { Button } from "@it3k/ui/components/button";
 import { Input } from "@it3k/ui/components/input";
 import { Skeleton } from "@it3k/ui/components/skeleton";
@@ -44,13 +38,15 @@ import {
   TextField,
   issuesOf,
 } from "@/components/form-dialog";
-import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
+import { ImageUrlField } from "@/components/image-url-field";
+import { CategoryForm, CategoryManager } from "@/components/venues/category-dialogs";
+import { categoryIcon } from "@/components/venues/category-icons";
 import type { LngLat } from "@/components/venues/venue-map";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useApis } from "@/lib/api-context";
 import { toastError } from "@/lib/errors";
-import { type Venue, venueMapUrl } from "@/lib/venues";
+import { type Venue, type VenueCategory, venueMapUrl } from "@/lib/venues";
 
 export const Route = createFileRoute("/staff/venues")({
   component: VenuesPage,
@@ -58,7 +54,10 @@ export const Route = createFileRoute("/staff/venues")({
 
 type Dialog =
   | { kind: "venue"; venue: Venue | null; position?: LngLat }
-  | { kind: "delete"; venue: Venue };
+  | { kind: "delete"; venue: Venue }
+  | { kind: "categories" }
+  | { kind: "category"; category: VenueCategory | null }
+  | { kind: "delete-category"; category: VenueCategory };
 
 /** What the map is doing besides showing venues. */
 type Mode =
@@ -87,6 +86,7 @@ export function VenuesPage() {
   const venues = useQuery({ queryKey: ["venues"], queryFn: () => api.list() });
   const canManage = venues.data?.canManage ?? false;
   const items = venues.data?.items ?? [];
+  const categories = venues.data?.categories ?? [];
 
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: "browse" });
@@ -102,10 +102,10 @@ export function VenuesPage() {
   const fly = (position: LngLat) => setFlyTo({ ...position, key: Date.now() });
 
   const save = useMutation({
-    mutationFn: async (action: () => Promise<unknown>) => action(),
-    onSuccess: () => {
+    mutationFn: async ({ action }: { action: () => Promise<unknown>; next?: Dialog }) => action(),
+    onSuccess: (_saved, { next }) => {
       toast.success("บันทึกแล้ว");
-      setDialog(null);
+      setDialog(next ?? null);
       setMode({ kind: "browse" });
     },
     onError: (error) => toastError(error, "บันทึกไม่สำเร็จ"),
@@ -159,16 +159,18 @@ export function VenuesPage() {
   };
 
   const saveMove = (venue: Venue, position: LngLat) =>
-    save.mutate(() =>
-      api.update(venue.id, {
-        name: venue.name,
-        description: venue.description ?? "",
-        category: venue.category,
-        latitude: round(position.lat),
-        longitude: round(position.lng),
-        externalUrl: venue.externalUrl ?? "",
-      }),
-    );
+    save.mutate({
+      action: () =>
+        api.update(venue.id, {
+          name: venue.name,
+          description: venue.description ?? "",
+          categoryId: venue.categoryId,
+          latitude: round(position.lat),
+          longitude: round(position.lng),
+          externalUrl: venue.externalUrl ?? "",
+          thumbnailUrl: venue.thumbnailUrl ?? "",
+        }),
+    });
 
   const dropAtMyLocation = () => {
     if (!("geolocation" in navigator)) {
@@ -253,7 +255,8 @@ export function VenuesPage() {
               <span className="truncate">สถานที่</span>
               {venues.data && (
                 <span className="text-sm font-normal text-muted-foreground">
-                  {items.length} แห่ง
+                  {items.length}
+                  <span className="sr-only"> แห่ง</span>
                 </span>
               )}
             </h1>
@@ -267,6 +270,15 @@ export function VenuesPage() {
                   onClick={dropAtMyLocation}
                 >
                   <LocateFixed />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label="จัดการหมวดสถานที่"
+                  title="จัดการหมวดสถานที่"
+                  onClick={() => setDialog({ kind: "categories" })}
+                >
+                  <Shapes />
                 </Button>
                 <Button size="sm" onClick={() => setDialog({ kind: "venue", venue: null })}>
                   <Plus /> เพิ่มสถานที่
@@ -324,12 +336,15 @@ export function VenuesPage() {
         <VenueForm
           key={dialog.venue?.id ?? "new"}
           initial={dialog.venue}
+          categories={categories}
           initialPosition={dialog.position}
           pending={save.isPending}
           onClose={() => setDialog(null)}
           onSubmit={(input) => {
             const { venue } = dialog;
-            save.mutate(() => (venue ? api.update(venue.id, input) : api.create(input)));
+            save.mutate({
+              action: () => (venue ? api.update(venue.id, input) : api.create(input)),
+            });
           }}
         />
       )}
@@ -341,9 +356,52 @@ export function VenuesPage() {
           onClose={() => setDialog(null)}
           onConfirm={() => {
             const { venue } = dialog;
-            save.mutate(async () => {
-              await api.remove(venue.id);
-              setSelectedId((id) => (id === venue.id ? null : id));
+            save.mutate({
+              action: async () => {
+                await api.remove(venue.id);
+                setSelectedId((id) => (id === venue.id ? null : id));
+              },
+            });
+          }}
+        />
+      )}
+      {dialog?.kind === "categories" && (
+        <CategoryManager
+          categories={categories}
+          venues={items}
+          onClose={() => setDialog(null)}
+          onAdd={() => setDialog({ kind: "category", category: null })}
+          onEdit={(category) => setDialog({ kind: "category", category })}
+          onDelete={(category) => setDialog({ kind: "delete-category", category })}
+        />
+      )}
+      {dialog?.kind === "category" && (
+        <CategoryForm
+          key={dialog.category?.id ?? "new"}
+          initial={dialog.category}
+          pending={save.isPending}
+          onClose={() => setDialog({ kind: "categories" })}
+          onSubmit={(input) => {
+            const { category } = dialog;
+            save.mutate({
+              action: () =>
+                category ? api.updateCategory(category.id, input) : api.createCategory(input),
+              next: { kind: "categories" },
+            });
+          }}
+        />
+      )}
+      {dialog?.kind === "delete-category" && (
+        <ConfirmDelete
+          name={dialog.category.name}
+          description="หมวดนี้จะหายไปจากตัวกรองบนหน้าแผนที่"
+          pending={save.isPending}
+          onClose={() => setDialog({ kind: "categories" })}
+          onConfirm={() => {
+            const { category } = dialog;
+            save.mutate({
+              action: () => api.removeCategory(category.id),
+              next: { kind: "categories" },
             });
           }}
         />
@@ -392,27 +450,30 @@ function VenueList({
         <p className="px-1 py-2 text-muted-foreground">ไม่พบสถานที่ที่ค้นหา</p>
       ) : (
         <ul className="flex flex-col">
-          {shown.map((venue) => (
-            <li key={venue.id}>
-              <button
-                type="button"
-                onClick={() => onSelect(venue)}
-                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-              >
-                <MapPin
-                  className={cn(
-                    "size-5 shrink-0",
-                    hasPosition(venue) ? "text-primary" : "text-muted-foreground/50",
+          {shown.map((venue) => {
+            const CategoryIcon = categoryIcon(venue.category);
+            return (
+              <li key={venue.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(venue)}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                >
+                  <CategoryIcon
+                    className={cn(
+                      "size-5 shrink-0",
+                      hasPosition(venue) ? "text-primary" : "text-muted-foreground/50",
+                    )}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium">{venue.name}</span>
+                  {!hasPosition(venue) && (
+                    <span className="shrink-0 text-xs text-muted-foreground">ไม่มีพิกัด</span>
                   )}
-                  aria-hidden
-                />
-                <span className="min-w-0 flex-1 truncate font-medium">{venue.name}</span>
-                {!hasPosition(venue) && (
-                  <span className="shrink-0 text-xs text-muted-foreground">ไม่มีพิกัด</span>
-                )}
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -435,18 +496,25 @@ function VenueCard({
   onDelete: () => void;
 }) {
   const mapUrl = venueMapUrl(venue);
-  const CategoryIcon = VENUE_CATEGORY_ICONS[venue.category];
+  const CategoryIcon = categoryIcon(venue.category);
   const pinned = hasPosition(venue);
   return (
     <div className="flex flex-col gap-3 p-4">
       <Button variant="ghost" size="sm" className="-ml-2 w-fit" onClick={onBack}>
         <ArrowLeft /> สถานที่ทั้งหมด
       </Button>
+      {venue.thumbnailUrl && (
+        <img
+          src={venue.thumbnailUrl}
+          alt={`ภาพ${venue.name}`}
+          className="aspect-video w-full rounded-xl border object-cover"
+        />
+      )}
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">{venue.name}</h2>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <CategoryIcon className="size-4" aria-hidden />
-          {VENUE_CATEGORY_LABELS[venue.category]}
+          {venue.category.name}
         </p>
         {venue.description && (
           <p className="text-sm whitespace-pre-wrap text-muted-foreground">{venue.description}</p>
@@ -562,12 +630,14 @@ const coordinate = (text: string) => (text.trim() === "" ? null : Number(text));
 
 function VenueForm({
   initial,
+  categories,
   initialPosition,
   pending,
   onClose,
   onSubmit,
 }: {
   initial: Venue | null;
+  categories: VenueCategory[];
   /** A pin dropped on the map, filled in for a new venue. */
   initialPosition?: LngLat;
   pending: boolean;
@@ -576,7 +646,7 @@ function VenueForm({
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [category, setCategory] = useState<VenueCategory>(initial?.category ?? "arena");
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? categories[0]?.id ?? "");
   const [latitude, setLatitude] = useState(
     (initial?.latitude ?? initialPosition?.lat)?.toString() ?? "",
   );
@@ -584,6 +654,7 @@ function VenueForm({
     (initial?.longitude ?? initialPosition?.lng)?.toString() ?? "",
   );
   const [externalUrl, setExternalUrl] = useState(initial?.externalUrl ?? "");
+  const [thumbnailUrl, setThumbnailUrl] = useState(initial?.thumbnailUrl ?? "");
   const [issues, setIssues] = useState<Record<string, string>>({});
 
   return (
@@ -596,10 +667,11 @@ function VenueForm({
         const parsed = venueInput.safeParse({
           name,
           description,
-          category,
+          categoryId,
           latitude: coordinate(latitude),
           longitude: coordinate(longitude),
           externalUrl,
+          thumbnailUrl,
         });
         if (!parsed.success) {
           setIssues(issuesOf(parsed.error));
@@ -621,13 +693,22 @@ function VenueForm({
         id="venue-category"
         label="หมวด"
         icon={Shapes}
-        value={category}
-        options={VENUE_CATEGORIES.map((value) => ({
-          value,
-          label: VENUE_CATEGORY_LABELS[value],
-          icon: VENUE_CATEGORY_ICONS[value],
+        value={categoryId}
+        options={categories.map((category) => ({
+          value: category.id,
+          label: category.name,
+          icon: categoryIcon(category),
         }))}
-        onChange={setCategory}
+        onChange={setCategoryId}
+      />
+      <ImageUrlField
+        id="venue-picture"
+        label="รูปสถานที่"
+        selectTitle="เลือกรูปสถานที่"
+        value={thumbnailUrl}
+        onChange={setThumbnailUrl}
+        error={issues.thumbnailUrl}
+        hint="แสดงบนหน้าแผนที่ และในลิงก์กับรูปสตอรี่ที่แชร์"
       />
       <TextAreaField
         id="venue-description"

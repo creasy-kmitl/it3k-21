@@ -17,6 +17,8 @@ import { showsPointDiff, showsTftStats } from "@/components/public/standings-tab
 import { isPaused, versusOf, won } from "@/components/site/arena-match";
 
 import { formatBangkok, formatRange } from "./bangkok-time";
+import { type PlaceActivity, isOver } from "./campus-activity";
+import { placePath } from "./public-venues";
 import type { MatchPage, MatchPageSide, Medals, StandingsDivision } from "./public-competition";
 import { type EventDetail, eventPath, ticketRef } from "./tickets";
 
@@ -72,7 +74,18 @@ export type EventStory = {
   cover: string | null;
 };
 
-export type Story = MatchStory | TableStory | EventStory;
+export type PlaceStory = {
+  kind: "place";
+  name: string;
+  category: string;
+  /** Where exactly, in the staff's words, else the campus. */
+  where: string;
+  /** What is on there next, soonest first. */
+  coming: string[];
+  cover: string | null;
+};
+
+export type Story = MatchStory | TableStory | EventStory | PlaceStory;
 
 /** What one share button shares: a link, and a picture per story to pick from. */
 export type ShareTarget = {
@@ -331,5 +344,53 @@ export function eventShare(event: EventDetail, loadedAt: number): ShareTarget {
     fileName: `it3k-event-${ticketRef(event)}.jpg`,
     asOf: Date.parse(event.endAt) <= loadedAt ? null : asOfLabel(loadedAt),
     stories: [{ label: event.name, story: eventStory(event) }],
+  };
+}
+
+/** What fits under a place's name and still reads on a phone. */
+const COMING_ROWS = 3;
+
+function comingAt({ events, matches }: PlaceActivity) {
+  const rows = [
+    ...events.map((event) => ({ at: Date.parse(event.startAt), title: event.name })),
+    ...matches.flatMap((match) =>
+      // A postponed match's old time would read as its new one.
+      match.startAt === null || isOver(match) || match.status === "postponed"
+        ? []
+        : [
+            {
+              at: match.startAt,
+              title: [match.division.name, sidesLabel(match.sides)].filter(Boolean).join(" "),
+            },
+          ],
+    ),
+  ];
+  return rows
+    .sort((a, b) => a.at - b.at)
+    .slice(0, COMING_ROWS)
+    .map(({ at, title }) => `${formatBangkok(at, "day")} ${formatBangkok(at, "time")} ${title}`);
+}
+
+export function placeStory(activity: PlaceActivity): PlaceStory {
+  const { place } = activity;
+  return {
+    kind: "place",
+    name: place.name,
+    category: place.category.name,
+    where: place.description?.replace(/\s+/g, " ").trim() || "สจล. ลาดกระบัง",
+    coming: comingAt(activity),
+    cover: place.thumbnailUrl,
+  };
+}
+
+export function placeShare(activity: PlaceActivity, loadedAt: number): ShareTarget {
+  const { place } = activity;
+  const story = placeStory(activity);
+  return {
+    title: place.name,
+    path: placePath(place.id),
+    fileName: `it3k-place-${place.id}.jpg`,
+    asOf: story.coming.length > 0 ? asOfLabel(loadedAt) : null,
+    stories: [{ label: place.name, story }],
   };
 }

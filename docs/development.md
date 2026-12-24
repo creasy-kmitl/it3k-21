@@ -116,7 +116,7 @@ browser ─▶ web worker (TanStack Start)
 | `/api/sports`        | Sports and divisions                                                                            |
 | `/api/registrations` | An athlete's own sport registrations                                                            |
 | `/api/athletes`      | Staff review, edit and export of registrations                                                  |
-| `/api/venues`        | Venues                                                                                          |
+| `/api/venues`        | Venues; `/categories` for the kinds of place and their order on the campus map                  |
 | `/api/events`        | Events, participants and check-in                                                               |
 | `/api/tickets`       | Event tickets                                                                                   |
 | `/api/emails`        | Staff emails to chosen audiences                                                                |

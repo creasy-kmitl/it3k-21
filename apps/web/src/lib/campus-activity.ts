@@ -1,7 +1,7 @@
 // What goes on at each place of the campus map, and the search over it all.
 // Events come from the viewer's own event list and matches from the public
 // one, so the map shows nothing those pages would not.
-import { EVENT_TYPE_LABELS, VENUE_CATEGORY_LABELS } from "@it3k/db/event-rules";
+import { EVENT_TYPE_LABELS } from "@it3k/db/event-rules";
 import { MATCH_STATUS_LABELS } from "@it3k/db/competition-rules";
 
 import { institutionOf, roundLabel } from "@/components/public/match-format";
@@ -62,7 +62,7 @@ const fold = (parts: readonly (string | null | undefined)[]) =>
   parts.filter(Boolean).join(" ").normalize("NFKC").toLowerCase();
 
 const placeText = (place: CampusPlace) =>
-  fold([place.name, place.description, VENUE_CATEGORY_LABELS[place.category]]);
+  fold([place.name, place.description, place.category.name]);
 
 const eventText = (event: OpenEvent) =>
   fold([

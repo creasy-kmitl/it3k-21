@@ -3,7 +3,8 @@ import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 
 import type { VenueMapProps } from "@/components/venues/venue-map";
 import { type Venue, type VenuesApi, pickableVenues, venueMapUrl } from "@/lib/venues";
-import { fakeVenuesApi, renderRoute } from "@/test/query";
+import { staffCategories } from "@/test/campus";
+import { choose, fakeVenuesApi, renderRoute } from "@/test/query";
 
 import { VenuesPage } from "./venues";
 
@@ -43,15 +44,23 @@ afterEach(cleanup);
 
 const NOW = "2026-11-14T00:00:00.000Z";
 
+const CATEGORIES = staffCategories();
+const categoryOf = (id: string) => {
+  const category = CATEGORIES.find((item) => item.id === id);
+  if (!category) throw new Error(`No category ${id}`);
+  return { categoryId: id, category };
+};
+
 function venue(overrides: Partial<Venue> = {}): Venue {
   return {
     id: "v-1",
     name: "สนามฟุตบอลกลาง",
     description: null,
-    category: "arena",
+    ...categoryOf("arena"),
     latitude: 13.7299,
     longitude: 100.7782,
     externalUrl: null,
+    thumbnailUrl: null,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,
@@ -59,7 +68,10 @@ function venue(overrides: Partial<Venue> = {}): Venue {
 }
 
 function setup(items: Venue[], canManage: boolean, overrides: Partial<VenuesApi> = {}) {
-  const venues = fakeVenuesApi({ list: async () => ({ items, canManage }), ...overrides });
+  const venues = fakeVenuesApi({
+    list: async () => ({ items, categories: CATEGORIES, canManage }),
+    ...overrides,
+  });
   return renderRoute({ options: { component: VenuesPage } }, { venues });
 }
 
@@ -79,9 +91,8 @@ describe("pickableVenues", () => {
   test("offers places that hold events, and keeps the one already picked", () => {
     const items = [
       venue({ id: "field" }),
-      venue({ id: "faculty", category: "building" }),
-      venue({ id: "canteen", category: "food" }),
-      venue({ id: "toilet", category: "toilet" }),
+      venue({ id: "faculty", ...categoryOf("building") }),
+      venue({ id: "canteen", ...categoryOf("food") }),
     ];
     expect(pickableVenues(items, null).map((v) => v.id)).toEqual(["field", "faculty"]);
     expect(pickableVenues(items, "canteen").map((v) => v.id)).toEqual([
@@ -143,10 +154,11 @@ describe("/staff/venues", () => {
         {
           name: "โรงยิม",
           description: "",
-          category: "arena",
+          categoryId: "arena",
           latitude: 13.74,
           longitude: 100.79,
           externalUrl: "",
+          thumbnailUrl: "",
         },
       ]),
     );
@@ -186,10 +198,11 @@ describe("/staff/venues", () => {
         {
           name: "โรงยิม",
           description: "",
-          category: "arena",
+          categoryId: "arena",
           latitude: 13.73,
           longitude: 100.78,
           externalUrl: "",
+          thumbnailUrl: "",
         },
       ]),
     );
@@ -198,7 +211,14 @@ describe("/staff/venues", () => {
   test("managers move a pin and keep the venue's other details", async () => {
     const updated: unknown[] = [];
     const view = setup(
-      [venue({ category: "food", description: "ข้างหอสมุด", externalUrl: "https://maps.example/a" })],
+      [
+        venue({
+          ...categoryOf("food"),
+          description: "ข้างหอสมุด",
+          externalUrl: "https://maps.example/a",
+          thumbnailUrl: "https://files.test/a.jpg",
+        }),
+      ],
       true,
       {
         update: async (id, json) => {
@@ -218,10 +238,11 @@ describe("/staff/venues", () => {
           {
             name: "สนามฟุตบอลกลาง",
             description: "ข้างหอสมุด",
-            category: "food",
+            categoryId: "food",
             latitude: 13.75,
             longitude: 100.8,
             externalUrl: "https://maps.example/a",
+            thumbnailUrl: "https://files.test/a.jpg",
           },
         ],
       ]),
@@ -249,10 +270,11 @@ describe("/staff/venues", () => {
           {
             name: "สนามฟุตบอลกลาง",
             description: "",
-            category: "arena",
+            categoryId: "arena",
             latitude: 13.7311,
             longitude: 100.7801,
             externalUrl: "",
+            thumbnailUrl: "",
           },
         ],
       ]),
@@ -271,5 +293,93 @@ describe("/staff/venues", () => {
     fireEvent.click(view.getByRole("button", { name: "ลบ สนามฟุตบอลกลาง" }));
     fireEvent.click(await view.findByRole("button", { name: "ลบ" }));
     await waitFor(() => expect(removed).toEqual(["v-1"]));
+  });
+
+  test("managers give a venue a picture, and members see it", async () => {
+    const updated: unknown[] = [];
+    const view = setup([venue({ thumbnailUrl: "https://files.test/old.jpg" })], true, {
+      update: async (_id, json) => {
+        updated.push(json.thumbnailUrl);
+        return venue();
+      },
+    });
+    fireEvent.click(await view.findByRole("button", { name: "หมุด สนามฟุตบอลกลาง" }));
+    expect(view.getByRole("img", { name: "ภาพสนามฟุตบอลกลาง" }).getAttribute("src")).toBe(
+      "https://files.test/old.jpg",
+    );
+    fireEvent.click(view.getByRole("button", { name: "แก้ไข สนามฟุตบอลกลาง" }));
+    const field = view.getByLabelText("รูปสถานที่");
+    fireEvent.change(field, { target: { value: "http://files.test/new.jpg" } });
+    fireEvent.click(view.getByRole("button", { name: "บันทึก" }));
+    expect(await view.findByText("ใช้ลิงก์ที่ขึ้นต้นด้วย https://")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "https://files.test/new.jpg" } });
+    fireEvent.click(view.getByRole("button", { name: "บันทึก" }));
+    await waitFor(() => expect(updated).toEqual(["https://files.test/new.jpg"]));
+  });
+});
+
+describe("venue categories", () => {
+  const open = async (view: ReturnType<typeof setup>) =>
+    fireEvent.click(await view.findByRole("button", { name: "จัดการหมวดสถานที่" }));
+
+  test("are not for members without the right", async () => {
+    const view = setup([venue()], false);
+    await view.findByRole("button", { name: "หมุด สนามฟุตบอลกลาง" });
+    expect(view.queryByRole("button", { name: "จัดการหมวดสถานที่" })).toBeNull();
+  });
+
+  test("managers add one, and return to the list", async () => {
+    const created: unknown[] = [];
+    const view = setup([], true, {
+      createCategory: async (json) => {
+        created.push(json);
+        return { ...categoryOf("food").category, ...json };
+      },
+    });
+    await open(view);
+    fireEvent.click(view.getByRole("button", { name: "เพิ่มหมวด" }));
+    fireEvent.click(view.getByRole("button", { name: "บันทึก" }));
+    expect(await view.findByText("กรอกชื่อหมวด")).toBeTruthy();
+    fireEvent.change(view.getByLabelText("ชื่อหมวด"), { target: { value: "ที่จอดรถ" } });
+    await choose(view.getByRole("combobox", { name: "ไอคอน" }), "ที่จอดรถ");
+    fireEvent.click(view.getByRole("checkbox", { name: "แสดงตั้งแต่เปิดแผนที่" }));
+    fireEvent.click(view.getByRole("button", { name: "บันทึก" }));
+    await waitFor(() =>
+      expect(created).toEqual([
+        { name: "ที่จอดรถ", icon: "parking", holdsEvents: false, shownFirst: true },
+      ]),
+    );
+    expect(await view.findByRole("heading", { name: "หมวดสถานที่" })).toBeTruthy();
+  });
+
+  test("managers move one up, sending the whole order", async () => {
+    const orders: string[][] = [];
+    const view = setup([], true, {
+      orderCategories: async (ids) => {
+        orders.push(ids);
+        return { ids };
+      },
+    });
+    await open(view);
+    fireEvent.click(view.getByRole("button", { name: "เลื่อน โรงอาหาร ขึ้น" }));
+    await waitFor(() => expect(orders).toEqual([["arena", "food", "building"]]));
+  });
+
+  test("one with venues cannot be deleted; an empty one can, after confirming", async () => {
+    const removed: string[] = [];
+    const view = setup([venue()], true, {
+      removeCategory: async (id) => {
+        removed.push(id);
+        return { id };
+      },
+    });
+    await open(view);
+    const used = view.getByRole("button", {
+      name: "ลบ สนามและจุดจัดกิจกรรม",
+    }) as HTMLButtonElement;
+    expect(used.disabled).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "ลบ โรงอาหาร" }));
+    fireEvent.click(await view.findByRole("button", { name: "ลบ" }));
+    await waitFor(() => expect(removed).toEqual(["food"]));
   });
 });

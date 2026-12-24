@@ -12,11 +12,12 @@ import {
   useMap,
 } from "@it3k/ui/components/map";
 import { cn } from "@it3k/ui/lib/utils";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 
-import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
+import { categoryIcon } from "@/components/venues/category-icons";
 import { useMapZoom } from "@/hooks/use-map-zoom";
 import { CAMPUS_BOUNDS, CAMPUS_ZONES, ZONE_LABELS } from "@/lib/campus-zones";
+import type { Position } from "@/lib/distance";
 import type { CampusPlace } from "@/lib/public-venues";
 
 import { LiveDot } from "./campus-activity";
@@ -27,6 +28,9 @@ export type CampusPlacesViewProps = {
   selected: CampusPlace | null;
   /** Room the panel takes, so a chosen pin is never under it. */
   padding: { bottom: number; left: number };
+  /** Where the reader is, once they asked the map to find them. */
+  me: Position | null;
+  onLocate: (me: Position) => void;
   onSelect: (id: string) => void;
 };
 
@@ -34,9 +38,14 @@ export type CampusPlacesViewProps = {
 const LABEL_ZOOM = 16;
 const PLACE_ZOOM = 17;
 
-export function CampusPlacesView({ pins, selected, padding, onSelect }: CampusPlacesViewProps) {
-  const [me, setMe] = useState<{ longitude: number; latitude: number } | null>(null);
-
+export function CampusPlacesView({
+  pins,
+  selected,
+  padding,
+  me,
+  onLocate,
+  onSelect,
+}: CampusPlacesViewProps) {
   return (
     <div className="absolute inset-0" style={{ "--sheet": `${padding.bottom}px` } as CSSProperties}>
       <MapView
@@ -51,7 +60,7 @@ export function CampusPlacesView({ pins, selected, padding, onSelect }: CampusPl
         <MapControls
           position="top-right"
           showLocate
-          onLocate={setMe}
+          onLocate={onLocate}
           className="top-3 right-3 md:top-auto md:bottom-10"
         />
 
@@ -118,7 +127,7 @@ function PlacePin({
   onSelect: (id: string) => void;
 }) {
   const named = useMapZoom() >= LABEL_ZOOM;
-  const Icon = VENUE_CATEGORY_ICONS[place.category];
+  const Icon = categoryIcon(place.category);
   return (
     <MapMarker
       longitude={place.longitude}

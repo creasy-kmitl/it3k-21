@@ -87,6 +87,29 @@ describe("sharing the picture", () => {
     ]);
   });
 
+  test("copies the link beside it, for the story's link sticker", async () => {
+    browser({ share, canShare: () => true });
+    const told = spyOn(toast, "success");
+    setup(picture);
+    await ready();
+    fireEvent.click(button("แชร์ลงสตอรี่"));
+    expect(copied).toEqual([LINK]);
+    await waitFor(() => expect(told.mock.calls.at(-1)?.[0]).toContain("สติกเกอร์"));
+    told.mockRestore();
+  });
+
+  test("still shares the picture when the clipboard is refused", async () => {
+    browser({
+      share,
+      canShare: () => true,
+      clipboard: { writeText: () => Promise.reject(new Error("no")) },
+    });
+    setup(picture);
+    await ready();
+    fireEvent.click(button("แชร์ลงสตอรี่"));
+    expect(shared).toHaveLength(1);
+  });
+
   test("without file sharing, saving is the way", async () => {
     browser({ share, canShare: () => false });
     setup(picture);

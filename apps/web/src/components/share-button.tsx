@@ -26,9 +26,11 @@ type Draw = (story: Story, asOf: string | null) => Promise<Blob>;
 /** Opens a picture made for an Instagram story, and the page's link, ready to share. */
 export function ShareButton({
   target,
+  size = "sm",
   draw = renderStory,
 }: {
   target: ShareTarget;
+  size?: "sm" | "lg";
   /** Tests draw without a canvas. */
   draw?: Draw;
 }) {
@@ -37,7 +39,7 @@ export function ShareButton({
     <>
       <Button
         variant="outline"
-        size="sm"
+        size={size}
         aria-label={`แชร์ ${target.title}`}
         onClick={() => setOpen(true)}
       >
@@ -89,8 +91,21 @@ function useObjectUrl(blob: Blob | undefined) {
   return url;
 }
 
+const linkOf = (target: ShareTarget) => new URL(target.path, window.location.origin).href;
+
+/**
+ * Puts the link where Instagram's link sticker can take it: a picture cannot
+ * carry one, and no site can add the sticker itself. Quiet when refused, since
+ * the link has a button of its own.
+ */
+async function copyForSticker(target: ShareTarget) {
+  if (await copyText(linkOf(target)).catch(() => false)) {
+    toast.success("คัดลอกลิงก์แล้ว วางในสติกเกอร์ “ลิงก์” ของสตอรี่ได้เลย");
+  }
+}
+
 async function shareLink(target: ShareTarget) {
-  const url = new URL(target.path, window.location.origin).href;
+  const url = linkOf(target);
   if ((await share({ title: target.title, url })) !== "failed") return;
   const copied = await copyText(url).catch(() => false);
   if (copied) toast.success("คัดลอกลิงก์แล้ว");
@@ -155,10 +170,10 @@ function ShareOptions({ target, draw }: { target: ShareTarget; draw: Draw }) {
 
       <p className="text-center text-xs text-muted-foreground">
         {shareable
-          ? "เลือก Instagram แล้วเพิ่มลงสตอรี่ได้เลย"
+          ? "เลือก Instagram แล้ววางลิงก์ที่คัดลอกให้ในสติกเกอร์ “ลิงก์”"
           : holdToSave
             ? "กดค้างที่รูปเพื่อบันทึก แล้วเพิ่มลงสตอรี่ ถ้าบันทึกไม่ได้ ให้เปิดหน้านี้ในเบราว์เซอร์"
-            : "บันทึกรูปไว้ แล้วเพิ่มลงสตอรี่ใน Instagram"}
+            : "บันทึกรูปไว้ แล้วเพิ่มลงสตอรี่พร้อมสติกเกอร์ “ลิงก์” ที่คัดลอกให้"}
       </p>
 
       <div className="grid grid-cols-2 gap-2">
@@ -166,7 +181,12 @@ function ShareOptions({ target, draw }: { target: ShareTarget; draw: Draw }) {
           <Button
             className={cn(ciButton.primary, "col-span-2 h-11")}
             disabled={!file}
-            onClick={() => file && void shareFile(file)}
+            onClick={() => {
+              if (!file) return;
+              // Not awaited: the share sheet opens only straight from the tap.
+              void copyForSticker(target);
+              void shareFile(file);
+            }}
           >
             <Share2 data-icon="inline-start" aria-hidden />
             แชร์ลงสตอรี่
@@ -176,7 +196,11 @@ function ShareOptions({ target, draw }: { target: ShareTarget; draw: Draw }) {
           <Button
             className={shareable ? ciButton.quiet : cn(ciButton.primary, "col-span-2 h-11")}
             disabled={!file}
-            onClick={() => file && downloadBlob(file, file.name)}
+            onClick={() => {
+              if (!file) return;
+              void copyForSticker(target);
+              downloadBlob(file, file.name);
+            }}
           >
             <Download data-icon="inline-start" aria-hidden />
             บันทึกรูป

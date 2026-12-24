@@ -143,7 +143,7 @@ function setup(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const apis = fakeApis({
     events,
-    venues: fakeVenuesApi({ list: async () => ({ items: [], canManage: true }) }),
+    venues: fakeVenuesApi({ list: async () => ({ items: [], categories: [], canManage: true }) }),
     sports: fakeSportsApi({ list: async () => ({ items: [], canManage: true }) }),
     users: fakeUsersApi({ me: async () => ({ id: "u-me" }) as never }),
   });
@@ -171,7 +171,9 @@ function setup(
   ));
 }
 
-const checkedInOutcome = (overrides: Partial<Extract<CheckinOutcome, { code: "checked-in" }>> = {}) =>
+const checkedInOutcome = (
+  overrides: Partial<Extract<CheckinOutcome, { code: "checked-in" }>> = {},
+) =>
   ({
     code: "checked-in",
     person: PEOPLE[0] as Participant,
@@ -370,7 +372,9 @@ describe("/staff/events/$eventId tickets and tabs", () => {
     expect(await view.findByText("นายสมชาย ใจดี")).toBeTruthy();
     expect(view.queryByRole("tab")).toBeNull();
     expect(view.queryByLabelText("ชื่อกิจกรรม")).toBeNull();
-    expect(view.getByRole("button", { name: /ดูหน้ากิจกรรม/ }).getAttribute("href")).toBe("/events/e-1");
+    expect(view.getByRole("button", { name: /ดูหน้ากิจกรรม/ }).getAttribute("href")).toBe(
+      "/events/e-1",
+    );
   });
 
   test("managers switch to the edit tab by click or by Mod+2", async () => {

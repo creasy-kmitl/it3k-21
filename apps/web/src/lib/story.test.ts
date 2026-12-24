@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { HOUR, MORNING, matchPage } from "@/components/public/test-fixtures";
+import { HOUR, MORNING, matchPage, publicMatch } from "@/components/public/test-fixtures";
+import { campusEvent, campusPlace } from "@/test/campus";
 
-import type { MatchPage, Medals, StandingsDivision } from "./public-competition";
+import type { MatchPage, Medals, PublicMatch, StandingsDivision } from "./public-competition";
 import {
   type MatchStory,
   divisionShare,
@@ -11,6 +12,7 @@ import {
   matchStory,
   medalShare,
   medalStory,
+  placeShare,
 } from "./story";
 import type { EventDetail } from "./tickets";
 
@@ -357,5 +359,47 @@ describe("when a picture was true", () => {
   test("tables always do", () => {
     expect(medalShare([], MORNING).asOf).toBe(NOW);
     expect(divisionShare(division(), MORNING).asOf).toBe(NOW);
+  });
+});
+
+describe("a place's story", () => {
+  const FIELD = { id: "field", name: "สนามกีฬากลาง", onMap: true };
+  const place = { ...campusPlace("field", "สนามกีฬากลาง"), description: "ประตู 1\nข้างหอสมุด" };
+  const at = (id: string, hours: number, status: PublicMatch["status"] = "scheduled") =>
+    publicMatch({ id, venue: FIELD, status, startAt: MORNING + hours * HOUR });
+
+  test("says where it is and the next three things there, and links to its pin", () => {
+    const activity = {
+      place,
+      events: [campusEvent({ startAt: new Date(MORNING + 2 * HOUR).toISOString() })],
+      matches: [
+        at("a", 1),
+        at("done", 0, "finished"),
+        at("off", 0, "postponed"),
+        at("b", 3),
+        at("c", 4),
+      ],
+    };
+    const target = placeShare(activity, MORNING);
+    expect(target.path).toBe("/map?place=field");
+    expect(target.asOf).toStartWith("ข้อมูล ณ ");
+    const [{ story } = { story: null }] = target.stories;
+    expect(story).toMatchObject({
+      kind: "place",
+      category: "สนามและจุดจัดกิจกรรม",
+      where: "ประตู 1 ข้างหอสมุด",
+    });
+    const coming = story?.kind === "place" ? story.coming : [];
+    expect(coming.map((line) => line.match(/\d\d:\d\d/)?.[0])).toEqual(["11:00", "12:00", "13:00"]);
+    expect(coming[1]).toContain("พิธีเปิด");
+  });
+
+  test("with nothing on, it goes out of date never and names the campus", () => {
+    const target = placeShare(
+      { place: campusPlace("wc", "ห้องน้ำ"), events: [], matches: [] },
+      MORNING,
+    );
+    expect(target.asOf).toBeNull();
+    expect(target.stories[0]?.story).toMatchObject({ where: "สจล. ลาดกระบัง", coming: [] });
   });
 });

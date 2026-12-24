@@ -1,14 +1,19 @@
-import { VENUE_CATEGORIES, VENUE_CATEGORY_LABELS, type VenueCategory } from "@it3k/db/event-rules";
 import { Button } from "@it3k/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@it3k/ui/components/input-group";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, MapPinnedIcon, RotateCwIcon, SearchIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ChevronDownIcon,
+  MapPinnedIcon,
+  RotateCwIcon,
+  SearchIcon,
+} from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
-import { VENUE_CATEGORY_ICONS } from "@/components/venues/category-icons";
+import { categoryIcon } from "@/components/venues/category-icons";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useApis } from "@/lib/api-context";
@@ -19,8 +24,9 @@ import {
   placeActivities,
   searchCampus,
 } from "@/lib/campus-activity";
+import { type Position, distanceLabel, metresBetween } from "@/lib/distance";
 import { useMatchList } from "@/lib/public-competition-queries";
-import type { CampusPlace } from "@/lib/public-venues";
+import type { CampusCategory, CampusPlace } from "@/lib/public-venues";
 import { TICKETS_KEY } from "@/lib/tickets";
 
 import { EventSummary, LiveDot, MatchSummary, campusRow } from "./campus-activity";
@@ -36,21 +42,26 @@ export type CampusSearch = { q?: string; place?: string };
 const ALL_MATCHES = {};
 const NO_MATCHES: PlaceActivity["matches"] = [];
 const NO_EVENTS: PlaceActivity["events"] = [];
+const NO_CATEGORIES: CampusCategory[] = [];
 const isLive = (activity: PlaceActivity) =>
   activity.matches.some((match) => match.status === "live");
 
 /**
  * The campus map with its places, and what is on at each. Categories are
- * switches, several on at once; it opens on the arenas. A search looks through
- * places, events and matches of every category. Phones get the panel as a
- * sheet along the bottom, wider screens as a card on the left.
+ * switches, several on at once; staff choose which it opens on. A search looks
+ * through places, events and matches of every category. Once the map has found
+ * the reader, the nearest places come first. Phones get the panel as a sheet
+ * along the bottom, wider screens as a card on the left.
  */
 export function CampusPlaces({
   search,
   onSearchChange,
+  onLeave,
 }: {
   search: CampusSearch;
   onSearchChange: (next: CampusSearch) => void;
+  /** Goes back to the page that linked here; left out when none did. */
+  onLeave?: () => void;
 }) {
   const { publicVenues, tickets } = useApis();
   const venues = useQuery({
@@ -73,7 +84,16 @@ export function CampusPlaces({
     [venues.data, events.data, matches.data],
   );
 
-  const [active, setActive] = useState<ReadonlySet<VenueCategory>>(() => new Set(["arena"]));
+  const categories = venues.data?.categories ?? NO_CATEGORIES;
+  // Null until the reader switches one: then it is what staff show first.
+  const [switched, setSwitched] = useState<ReadonlySet<string> | null>(null);
+  const active = useMemo(
+    () =>
+      switched ??
+      new Set(categories.filter((category) => category.shownFirst).map((category) => category.id)),
+    [switched, categories],
+  );
+  const [me, setMe] = useState<Position | null>(null);
   const [text, setText] = useSearchText(search, onSearchChange);
   const hits = useMemo(() => searchCampus(activities, text), [activities, text]);
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -84,13 +104,12 @@ export function CampusPlaces({
   };
 
   // The map pins what the list shows, and the open place whatever its category.
-  const listed = useMemo(
-    () =>
-      hits
-        ? hitActivities(activities, hits)
-        : activities.filter((a) => active.has(a.place.category)),
-    [activities, active, hits],
-  );
+  const listed = useMemo(() => {
+    if (hits) return hitActivities(activities, hits);
+    const shown = activities.filter((a) => active.has(a.place.category.id));
+    if (!me) return shown;
+    return shown.sort((a, b) => metresBetween(me, a.place) - metresBetween(me, b.place));
+  }, [activities, active, hits, me]);
   const pins = useMemo(() => {
     const shown = selected && !listed.includes(selected) ? [...listed, selected] : listed;
     return shown.map((activity) => ({ place: activity.place, live: isLive(activity) }));
@@ -111,6 +130,10 @@ export function CampusPlaces({
     [isPhone, bottom, width],
   );
 
+  // The oldest of what a shared picture would be drawn from.
+  const loadedAt = Math.min(
+    ...[venues, events, matches].filter((q) => q.data).map((q) => q.dataUpdatedAt),
+  );
   const failed = [events, matches].filter((query) => query.isError && !query.data);
   const notice =
     failed.length > 0 ? (
@@ -146,6 +169,8 @@ export function CampusPlaces({
           pins={pins}
           selected={selected?.place ?? null}
           padding={padding}
+          me={me}
+          onLocate={setMe}
           onSelect={select}
         />
       </Suspense>
@@ -159,6 +184,16 @@ export function CampusPlaces({
           "md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:h-auto md:max-h-[calc(100%-2rem)] md:w-96 md:rounded-3xl md:border md:pb-0 md:shadow-[0_0_80px_-30px] md:shadow-ci-scarlet",
         )}
       >
+        {onLeave && (
+          <button
+            type="button"
+            onClick={onLeave}
+            className="mx-2 mt-2 -mb-1 flex min-h-11 shrink-0 items-center gap-2 self-start rounded-full px-3 text-sm font-medium text-ci-bone/80 hover:bg-ci-bone/10 hover:text-ci-bone focus-visible:outline-2 focus-visible:outline-ci-bone"
+          >
+            <ArrowLeftIcon className="size-4" aria-hidden />
+            กลับหน้าก่อนหน้า
+          </button>
+        )}
         <div className={cn("flex shrink-0 items-center gap-2 px-4 pt-3", selected && "sr-only")}>
           <MapPinnedIcon className="size-5 shrink-0 text-ci-scarlet" aria-hidden />
           <h1 id="campus-places" className="font-display text-2xl font-black">
@@ -202,6 +237,8 @@ export function CampusPlaces({
           <CampusPlaceDetail
             key={selected.place.id}
             activity={selected}
+            me={me}
+            loadedAt={loadedAt}
             pickedId={pickedId}
             notice={notice}
             onBack={() => select(undefined)}
@@ -234,15 +271,14 @@ export function CampusPlaces({
             </search>
             {!hits && (
               <CategorySwitches
+                categories={categories}
                 activities={activities}
                 active={active}
-                onToggle={(category) =>
-                  setActive((current) => {
-                    const next = new Set(current);
-                    if (!next.delete(category)) next.add(category);
-                    return next;
-                  })
-                }
+                onToggle={(id) => {
+                  const next = new Set(active);
+                  if (!next.delete(id)) next.add(id);
+                  setSwitched(next);
+                }}
               />
             )}
             <div
@@ -253,13 +289,18 @@ export function CampusPlaces({
               )}
             >
               {hits ? (
-                <SearchResults hits={hits} notice={notice} onSelect={select} />
+                <SearchResults hits={hits} me={me} notice={notice} onSelect={select} />
               ) : listed.length === 0 ? (
                 <p className="p-4 text-sm text-ci-bone/60">เลือกหมวดเพื่อแสดงสถานที่</p>
               ) : (
                 <ul className="flex flex-col p-2">
                   {listed.map((activity) => (
-                    <PlaceRow key={activity.place.id} activity={activity} onSelect={select} />
+                    <PlaceRow
+                      key={activity.place.id}
+                      activity={activity}
+                      me={me}
+                      onSelect={select}
+                    />
                   ))}
                 </ul>
               )}
@@ -295,13 +336,15 @@ function hitActivities(activities: readonly PlaceActivity[], hits: CampusHits) {
 }
 
 function CategorySwitches({
+  categories,
   activities,
   active,
   onToggle,
 }: {
+  categories: readonly CampusCategory[];
   activities: readonly PlaceActivity[];
-  active: ReadonlySet<VenueCategory>;
-  onToggle: (category: VenueCategory) => void;
+  active: ReadonlySet<string>;
+  onToggle: (id: string) => void;
 }) {
   return (
     <fieldset
@@ -310,17 +353,17 @@ function CategorySwitches({
       // default as wide as its content, which leaves nothing to scroll.
       className="flex min-w-0 shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] md:flex-wrap"
     >
-      {VENUE_CATEGORIES.map((category) => {
-        const count = activities.filter(({ place }) => place.category === category).length;
+      {categories.map((category) => {
+        const count = activities.filter(({ place }) => place.category.id === category.id).length;
         if (count === 0) return null;
-        const Icon = VENUE_CATEGORY_ICONS[category];
-        const on = active.has(category);
+        const Icon = categoryIcon(category);
+        const on = active.has(category.id);
         return (
           <button
-            key={category}
+            key={category.id}
             type="button"
             aria-pressed={on}
-            onClick={() => onToggle(category)}
+            onClick={() => onToggle(category.id)}
             className={cn(
               "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ci-bone",
               on
@@ -329,7 +372,7 @@ function CategorySwitches({
             )}
           >
             <Icon aria-hidden className="size-4" />
-            {VENUE_CATEGORY_LABELS[category]}
+            {category.name}
             <span className="text-xs opacity-70">{count}</span>
           </button>
         );
@@ -340,15 +383,18 @@ function CategorySwitches({
 
 function PlaceRow({
   activity,
+  me,
   onSelect,
 }: {
   activity: PlaceActivity;
+  me: Position | null;
   onSelect: (id: string) => void;
 }) {
   const { place, events, matches } = activity;
-  const Icon = VENUE_CATEGORY_ICONS[place.category];
+  const Icon = categoryIcon(place.category);
   const coming = matches.filter((match) => !isOver(match)).length;
   const summary = [
+    me && distanceLabel(metresBetween(me, place)),
     events.length > 0 && `${events.length} กิจกรรม`,
     coming > 0 && `${coming} แมตช์`,
   ].filter(Boolean);
@@ -379,10 +425,12 @@ const MATCH_ROWS = 30;
 /** What a search found. Every row opens its place, with that event or match marked. */
 function SearchResults({
   hits,
+  me,
   notice,
   onSelect,
 }: {
   hits: CampusHits;
+  me: Position | null;
   notice: React.ReactNode;
   onSelect: (place: CampusPlace["id"], picked?: string) => void;
 }) {
@@ -400,7 +448,7 @@ function SearchResults({
       {hits.places.length > 0 && (
         <Section title="สถานที่" count={hits.places.length}>
           {hits.places.map((activity) => (
-            <PlaceRow key={activity.place.id} activity={activity} onSelect={onSelect} />
+            <PlaceRow key={activity.place.id} activity={activity} me={me} onSelect={onSelect} />
           ))}
         </Section>
       )}

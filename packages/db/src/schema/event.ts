@@ -10,7 +10,12 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-import { CHECKIN_METHODS, EVENT_TYPES, type TicketRole, VENUE_CATEGORIES } from "../event-rules";
+import {
+  CHECKIN_METHODS,
+  EVENT_TYPES,
+  type TicketRole,
+  type VenueCategoryIcon,
+} from "../event-rules";
 import type { Institution } from "../profile";
 import type { RichTextDoc } from "../rich-text";
 import { user } from "./auth";
@@ -30,6 +35,24 @@ const timestamps = () => ({
     .notNull(),
 });
 
+/** A kind of place on the campus map, and a filter there. Managed at /staff/venues. */
+export const venueCategory = sqliteTable(
+  "venue_category",
+  {
+    // The first five keep the keys venues already held before this table.
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text("name").notNull(),
+    icon: text("icon").$type<VenueCategoryIcon>().notNull(),
+    holdsEvents: integer("holds_events", { mode: "boolean" }).notNull().default(false),
+    shownFirst: integer("shown_first", { mode: "boolean" }).notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    ...timestamps(),
+  },
+  (table) => [uniqueIndex("venue_category_name_uidx").on(table.name)],
+);
+
 /** A place on the campus map: where events happen, and what people look for around them. */
 export const venue = sqliteTable(
   "venue",
@@ -39,14 +62,16 @@ export const venue = sqliteTable(
       .$defaultFn(() => crypto.randomUUID()),
     name: text("name").notNull(),
     description: text("description"),
-    // Kept valid by `venueInput`, not a CHECK: adding one would rebuild the
-    // table, and on D1 that cascades into the rows that point here.
-    category: text("category", { enum: VENUE_CATEGORIES }).notNull().default("arena"),
+    // A `venueCategory` id, kept valid by the routes' batches, not a foreign key:
+    // adding one would rebuild the table, and on D1 that cascades into the
+    // rows that point here.
+    categoryId: text("category").notNull().default("arena"),
     // Both or neither, for a map pin.
     latitude: real("latitude"),
     longitude: real("longitude"),
     // A map or directions link.
     externalUrl: text("external_url"),
+    thumbnailUrl: text("thumbnail_url"),
     ...timestamps(),
   },
   (table) => [

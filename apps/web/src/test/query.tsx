@@ -184,6 +184,10 @@ export function fakeVenuesApi(overrides: Partial<VenuesApi> = {}): VenuesApi {
     create: unexpected("venues.create"),
     update: unexpected("venues.update"),
     remove: unexpected("venues.remove"),
+    createCategory: unexpected("venues.createCategory"),
+    updateCategory: unexpected("venues.updateCategory"),
+    removeCategory: unexpected("venues.removeCategory"),
+    orderCategories: unexpected("venues.orderCategories"),
     ...overrides,
   };
 }

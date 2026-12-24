@@ -1,17 +1,24 @@
-// Link previews (Open Graph) for pages people share: /events, one event, and
-// a ticket. Those pages render only in the browser (`ssr: false`), where the
-// session is, but chat apps and social sites fetch previews signed out and run
-// no JavaScript. So the root route, which always renders on the server,
+// Link previews (Open Graph) for pages people share: /events, one event, a
+// ticket, and a place on /map. What those pages say is loaded only in the
+// browser, but chat apps and social sites fetch previews signed out and run no
+// JavaScript. So the root route, which always renders on the server,
 // looks the page up through the public preview API and puts its tags in the
 // document head. The QR and anything about the viewer stay out of previews.
 import { createIsomorphicFn } from "@tanstack/react-start";
 
 import { ENV } from "../env.public";
 import { formatBangkok, formatRange } from "./bangkok-time";
+import { type CampusPlace, placePath } from "./public-venues";
 import { fetchServer } from "./server-binding";
 
 /** What a shared link shows. `image` is absolute, or null for the site picture. */
-export type PageOg = { title: string; description: string; image: string | null };
+export type PageOg = {
+  title: string;
+  description: string;
+  image: string | null;
+  /** The shared address, when it is more than the page's path. */
+  path?: string;
+};
 
 /** GET /api/public/events/:ref */
 export type PublicEvent = {
@@ -31,12 +38,20 @@ export type PublicEventList = {
   items: { name: string; thumbnailUrl: string | null }[];
 };
 
-export type PreviewTarget = { kind: "events" } | { kind: "event" | "ticket"; ref: string };
+export type PreviewTarget =
+  | { kind: "events" }
+  | { kind: "event" | "ticket" | "place"; ref: string };
 
 /** Which shared page a path is, when it has a preview of its own. */
-export function previewTarget(pathname: string): PreviewTarget | null {
+export function previewTarget(
+  pathname: string,
+  search: { place?: unknown } = {},
+): PreviewTarget | null {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/events") return { kind: "events" };
+  if (path === "/map") {
+    return typeof search.place === "string" ? { kind: "place", ref: search.place } : null;
+  }
   const match = /^\/(events|tickets)\/([^/]+)$/.exec(path);
   if (!match?.[2]) return null;
   try {
@@ -91,6 +106,18 @@ export function eventsOg(list: PublicEventList, apiBase: string): PageOg {
   };
 }
 
+/** One place on the campus map. */
+export function placeOg(place: CampusPlace, apiBase: string): PageOg {
+  return {
+    title: place.name,
+    description: [`${place.category.name} · แผนที่ สจล.`, place.description]
+      .filter(Boolean)
+      .join(" — "),
+    image: absoluteImage(place.thumbnailUrl, apiBase),
+    path: placePath(place.id),
+  };
+}
+
 async function fetchJson<T>(url: string): Promise<T | null> {
   try {
     // A preview is worth little next to a slow page; give up quickly.
@@ -103,9 +130,15 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 
 /** The page's preview, or null for the site's own. Server only: browsers skip it. */
 export const loadPageOg = createIsomorphicFn()
-  .server(async (pathname: string): Promise<PageOg | null> => {
-    const target = previewTarget(pathname);
+  .server(async (pathname: string, search: object): Promise<PageOg | null> => {
+    const target = previewTarget(pathname, search);
     if (!target) return null;
+    if (target.kind === "place") {
+      const url = `${ENV.VITE_SERVER_URL}/api/public/venues`;
+      const list = await fetchJson<{ items: CampusPlace[] }>(url);
+      const place = list?.items.find((item) => item.id === target.ref);
+      return place ? placeOg(place, url) : null;
+    }
     const api = `${ENV.VITE_SERVER_URL}/api/public/events`;
     if (target.kind === "events") {
       const list = await fetchJson<PublicEventList>(api);
@@ -114,4 +147,4 @@ export const loadPageOg = createIsomorphicFn()
     const item = await fetchJson<PublicEvent>(`${api}/${encodeURIComponent(target.ref)}`);
     return item ? eventOg(item, target.kind, api) : null;
   })
-  .client(async (_pathname: string): Promise<PageOg | null> => null);
+  .client(async (_pathname: string, _search: object): Promise<PageOg | null> => null);

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { type PublicEvent, absoluteImage, eventOg, eventsOg, previewTarget } from "./og";
+import { campusPlace } from "@/test/campus";
+
+import { type PublicEvent, absoluteImage, eventOg, eventsOg, placeOg, previewTarget } from "./og";
 
 const API = "https://api.test/api/public/events";
 
@@ -23,6 +25,12 @@ describe("previewTarget", () => {
     expect(previewTarget("/events/opening")).toEqual({ kind: "event", ref: "opening" });
     expect(previewTarget("/tickets/opening")).toEqual({ kind: "ticket", ref: "opening" });
     expect(previewTarget("/events/%E0%B8%81")).toEqual({ kind: "event", ref: "ก" });
+  });
+
+  test("knows a place on the map, but not the map alone", () => {
+    expect(previewTarget("/map", { place: "v-1" })).toEqual({ kind: "place", ref: "v-1" });
+    expect(previewTarget("/map", {})).toBeNull();
+    expect(previewTarget("/map", { place: 7 })).toBeNull();
   });
 
   test("leaves every other page to the site preview", () => {
@@ -80,5 +88,21 @@ describe("eventsOg", () => {
     const og = eventsOg({ total: 0, items: [] }, API);
     expect(og.description).toContain("รับตั๋วกิจกรรม");
     expect(og.image).toBeNull();
+  });
+});
+
+describe("placeOg", () => {
+  test("says what the place is, with its picture and its own address", () => {
+    const place = {
+      ...campusPlace("v 1", "โรงอาหารเฟส 3", "food"),
+      description: "ข้างหอสมุด",
+      thumbnailUrl: "https://files.test/food.jpg",
+    };
+    expect(placeOg(place, API)).toEqual({
+      title: "โรงอาหารเฟส 3",
+      description: "โรงอาหาร · แผนที่ สจล. — ข้างหอสมุด",
+      image: "https://files.test/food.jpg",
+      path: "/map?place=v%201",
+    });
   });
 });
