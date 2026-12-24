@@ -4,6 +4,7 @@
 import type { Database } from "@it3k/db";
 import type { Institution } from "@it3k/db/profile";
 import {
+  athlete,
   competitionLineup,
   competitionMatch,
   competitionMatchCheckin,
@@ -452,6 +453,48 @@ export async function athleteFor(db: Database, userId: string, divisionId: strin
 }
 
 export type Athlete = NonNullable<Awaited<ReturnType<typeof athleteFor>>>;
+
+/**
+ * The student id and card on file, for staff who may read registrations. Kept
+ * out of `athleteFor`, whose result the kiosk shows to everyone around it.
+ */
+export async function studentCardFor(db: Database, userId: string, divisionId: string) {
+  const [row] = await db
+    .select({
+      studentId: athlete.studentId,
+      lastFileId: athlete.studentCardFileId,
+      fileId: sportRegistration.studentCardFileId,
+    })
+    .from(athlete)
+    .leftJoin(
+      sportRegistration,
+      and(
+        eq(sportRegistration.userId, athlete.userId),
+        eq(sportRegistration.divisionId, divisionId),
+      ),
+    )
+    .where(eq(athlete.userId, userId));
+  return { studentId: row?.studentId || null, fileId: row?.fileId ?? row?.lastFileId ?? null };
+}
+
+/** An athlete's check-in to a match and the side it counts for, or null. */
+export async function checkinFor(db: Database, matchId: string, userId: string) {
+  const [row] = await db
+    .select({
+      participantId: competitionMatchCheckin.participantId,
+      method: competitionMatchCheckin.method,
+      createdAt: competitionMatchCheckin.createdAt,
+      by: user.name,
+    })
+    .from(competitionMatchCheckin)
+    .leftJoin(user, eq(user.id, competitionMatchCheckin.checkedInBy))
+    .where(
+      and(eq(competitionMatchCheckin.matchId, matchId), eq(competitionMatchCheckin.userId, userId)),
+    );
+  if (!row) return null;
+  const { participantId, method, createdAt, by } = row;
+  return { participantId, checkin: { method, at: createdAt.toISOString(), by } };
+}
 
 export async function checkinCount(db: Database, participantId: string) {
   const [row] = await db

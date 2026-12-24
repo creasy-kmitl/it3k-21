@@ -100,6 +100,9 @@ async function send(userId: string, method: string, path: string, json?: unknown
 const scan = (code: string, who = "tech", matchId = match.id) =>
   send(who, "POST", `/matches/${matchId}/scan`, { code });
 
+const lookup = (code: string, who = "tech", matchId = match.id) =>
+  send(who, "POST", `/matches/${matchId}/lookup`, { code });
+
 const checkins = () => t.db.select().from(competitionMatchCheckin);
 
 describe("rules", () => {
@@ -272,6 +275,164 @@ describe("scanning at a match's kiosk", () => {
     expect((await scan("p1", "sports-staff")).res.status).toBe(403);
     expect((await scan("p1", "athlete")).res.status).toBe(403);
     expect((await scan("p1", "reg")).res.status).toBe(201);
+  });
+});
+
+describe("looking an athlete up before approving them by hand", () => {
+  beforeEach(async () => {
+    await t.db.insert(athlete).values({
+      userId: "p1",
+      studentId: "66070001",
+      studentCardFileId: "last-card",
+      checkinCode: "004213",
+    });
+  });
+
+  const attachCard = (userId: string, fileId: string) =>
+    t.db
+      .update(sportRegistration)
+      .set({ studentCardFileId: fileId })
+      .where(eq(sportRegistration.userId, userId));
+
+  test("shows who a code or an account id is, their side and card, and checks nobody in", async () => {
+    await attachCard("p1", "this-division-card");
+    const byCode = await lookup(" 004213 ");
+    expect(byCode.res.status).toBe(200);
+    expect(byCode.body).toEqual({
+      person: {
+        userId: "p1",
+        name: "ชื่อ-p1",
+        image: null,
+        institution: "kmitl",
+        shirtNumber: 7,
+      },
+      side: { participantId: match.home, label: "สจล." },
+      checkin: null,
+      card: { studentId: "66070001", fileId: "this-division-card" },
+    });
+    expect((await lookup("p1")).body).toEqual(byCode.body);
+    expect(await checkins()).toHaveLength(0);
+    expect(await t.db.select().from(competitionChange)).toHaveLength(0);
+  });
+
+  test("falls back to the card last attached, then to none", async () => {
+    expect((await lookup("p1")).body.card).toEqual({ studentId: "66070001", fileId: "last-card" });
+    expect((await lookup("p2")).body.card).toEqual({ studentId: null, fileId: null });
+  });
+
+  test("hides the card from check-in staff who may not read registrations", async () => {
+    await t.seedUser("sports-head", { department: "กีฬา", institution: "kmitl", seat: "head" });
+    const { res, body } = await lookup("004213", "sports-head");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ person: { userId: "p1" }, card: null });
+    expect(JSON.stringify(body)).not.toMatch(/66070001|last-card/);
+  });
+
+  test("needs the match check-in permission", async () => {
+    expect((await lookup("p1", "sports-staff")).res.status).toBe(403);
+    expect((await lookup("p1", "athlete")).res.status).toBe(403);
+    expect((await lookup("p1", "reg")).res.status).toBe(200);
+  });
+
+  test("says how someone already in was checked in, on the side they checked in to", async () => {
+    await scan("p1");
+    const [registration] = await t.db
+      .select({ id: sportRegistration.id })
+      .from(sportRegistration)
+      .where(eq(sportRegistration.userId, "p2"));
+    // The lineup that comes later leaves p1 out.
+    await t.db.insert(competitionLineup).values({
+      participantId: match.home,
+      matchId: match.id,
+      registrationId: defined(registration).id,
+      role: "starter",
+    });
+    const [saved] = await checkins();
+    const { res, body } = await lookup("p1");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({
+      side: { participantId: match.home, label: "สจล." },
+      checkin: { method: "scan", at: defined(saved).createdAt.toISOString(), by: "User tech" },
+    });
+  });
+
+  test("finds a walk-in's side by institution, and has no card for them", async () => {
+    expect((await lookup("outsider")).body.code).toBe("not-in-match");
+    await t.db
+      .update(sportDivision)
+      .set({ allowWalkin: true })
+      .where(eq(sportDivision.id, match.divisionId));
+    const { res, body } = await lookup("outsider");
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({
+      person: { userId: "outsider" },
+      side: { participantId: match.home },
+      card: { studentId: null, fileId: null },
+    });
+  });
+
+  test("works outside the window and for divisions without a kiosk", async () => {
+    clock = START - 40 * MIN - 1;
+    expect((await lookup("p1")).res.status).toBe(200);
+    clock = START + 5 * MIN;
+    expect((await lookup("p1")).res.status).toBe(200);
+    await t.db
+      .update(sportDivision)
+      .set({ checkinMode: "manual" })
+      .where(eq(sportDivision.id, match.divisionId));
+    expect((await lookup("p1")).res.status).toBe(200);
+  });
+
+  test("refuses with the kiosk's codes", async () => {
+    const refusal = async (code: string) => {
+      const { res, body } = await lookup(code);
+      expect(body.card).toBeUndefined();
+      return [res.status, body.code, (body.person as { userId: string } | undefined)?.userId];
+    };
+    expect(await refusal("it3k-t:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).toEqual([
+      400,
+      "ticket",
+      undefined,
+    ]);
+    expect(await refusal("999999")).toEqual([404, "unknown", undefined]);
+    expect(await refusal("nobody")).toEqual([404, "unknown", undefined]);
+    expect(await refusal("outsider")).toEqual([409, "not-in-match", "outsider"]);
+
+    const [registration] = await t.db
+      .select({ id: sportRegistration.id })
+      .from(sportRegistration)
+      .where(eq(sportRegistration.userId, "p1"));
+    await t.db.insert(competitionLineup).values({
+      participantId: match.home,
+      matchId: match.id,
+      registrationId: defined(registration).id,
+      role: "starter",
+    });
+    expect(await refusal("p2")).toEqual([409, "not-in-lineup", "p2"]);
+
+    await t.db
+      .update(competitionMatch)
+      .set({ status: "live" })
+      .where(eq(competitionMatch.id, match.id));
+    expect(await refusal("p1")).toEqual([409, "match-closed", "p1"]);
+    expect((await lookup("p1", "tech", "nope")).res.status).toBe(404);
+  });
+
+  test("the kiosk's own answers never carry the student id or card", async () => {
+    await attachCard("p1", "this-division-card");
+    const answers = [await scan("004213"), await scan("004213")];
+    clock = START;
+    answers.push(await scan("004213"));
+    answers.push(await send("tech", "GET", `/matches/${match.id}`));
+    expect(answers.map(({ body }) => body.code)).toEqual([
+      "checked-in",
+      "duplicate",
+      "closed",
+      undefined,
+    ]);
+    for (const { body } of answers) {
+      expect(JSON.stringify(body)).not.toMatch(/66070001|this-division-card|last-card|student/i);
+    }
   });
 });
 
