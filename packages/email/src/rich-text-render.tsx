@@ -10,7 +10,7 @@ const listStyle: CSSProperties = {
   paddingLeft: "24px",
   fontSize: "15px",
   lineHeight: "26px",
-  color: theme.foreground,
+  color: theme.body,
 };
 
 function Inline({ node }: { node: RichInline }) {
@@ -19,7 +19,7 @@ function Inline({ node }: { node: RichInline }) {
   for (const mark of node.marks ?? []) {
     switch (mark.type) {
       case "bold":
-        out = <strong>{out}</strong>;
+        out = <strong style={{ color: theme.bone }}>{out}</strong>;
         break;
       case "italic":
         out = <em>{out}</em>;
@@ -32,10 +32,7 @@ function Inline({ node }: { node: RichInline }) {
         break;
       case "link":
         out = (
-          <Link
-            href={mark.attrs.href}
-            style={{ color: theme.primary, textDecoration: "underline" }}
-          >
+          <Link href={mark.attrs.href} style={{ color: theme.bone, textDecoration: "underline" }}>
             {out}
           </Link>
         );
@@ -99,7 +96,7 @@ function Block({
             fontSize: block.attrs.level === 2 ? "19px" : "16px",
             lineHeight: block.attrs.level === 2 ? "28px" : "24px",
             fontWeight: 700,
-            color: theme.foreground,
+            color: theme.bone,
           }}
         >
           <Inlines nodes={block.content} />
@@ -119,6 +116,8 @@ function Block({
             height: "auto",
             margin: "0 0 16px",
             borderRadius: "8px",
+            // Dark lettering on a transparent upload would vanish on ink.
+            backgroundColor: "#ffffff",
           }}
         />
       );
@@ -128,10 +127,10 @@ function Block({
       return (
         <div
           style={{
-            borderLeft: `3px solid ${theme.primary}`,
+            borderLeft: `3px solid ${theme.red}`,
             padding: "2px 0 2px 14px",
             margin: "0 0 16px",
-            color: theme.mutedForeground,
+            color: theme.muted,
           }}
         >
           <Blocks blocks={block.content} apiOrigin={apiOrigin} tight />

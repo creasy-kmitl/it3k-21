@@ -12,7 +12,6 @@ import {
 } from "../components/layout";
 import { formatEventTime } from "../format";
 import type { TicketClaimedJob } from "../jobs";
-import { theme } from "../theme";
 
 export const ticketClaimedSubject = (job: TicketClaimedJob) => `ตั๋ว ${job.ticket.eventName} ของคุณ`;
 
@@ -63,25 +62,19 @@ export function TicketClaimedEmail({
   );
 }
 
-const qrBox = {
-  textAlign: "center" as const,
-  margin: "8px 0 20px",
-  padding: "16px",
-  border: `1px solid ${theme.border}`,
-  borderRadius: theme.radius,
-  backgroundColor: "#ffffff",
-};
+const qrBox = { textAlign: "center" as const, margin: "8px 0 24px" };
 
 // White behind the code itself, so a dark-mode client cannot tint it.
 const qrImage = {
   display: "block",
   margin: "0 auto",
   backgroundColor: "#ffffff",
+  borderRadius: "16px",
   imageRendering: "pixelated" as const,
 };
 
 const qrCaption = {
   ...mutedText,
-  margin: "8px 0 0",
+  margin: "12px 0 0",
   textAlign: "center" as const,
 };

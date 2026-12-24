@@ -6,6 +6,7 @@ import {
   Container,
   Head,
   Heading,
+  Hr,
   Html,
   Img,
   Link,
@@ -28,14 +29,14 @@ export const text: CSSProperties = {
   margin: "0 0 16px",
   fontSize: "15px",
   lineHeight: "26px",
-  color: theme.foreground,
+  color: theme.body,
 };
 
 export const mutedText: CSSProperties = {
   ...text,
   fontSize: "13px",
   lineHeight: "22px",
-  color: theme.mutedForeground,
+  color: theme.muted,
 };
 
 export function EmailLayout({
@@ -54,82 +55,51 @@ export function EmailLayout({
   return (
     <Html lang="th">
       <Head>
-        <meta name="color-scheme" content="light" />
-        <meta name="supported-color-schemes" content="light" />
+        {/* Already dark, so clients that honour this leave the colours alone. */}
+        <meta name="color-scheme" content="light dark" />
+        <meta name="supported-color-schemes" content="light dark" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Alumni+Sans:wght@600&family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap"
         />
       </Head>
       <Preview>{preview}</Preview>
       <Body
         style={{
           margin: 0,
-          padding: "24px 12px",
-          backgroundColor: theme.muted,
+          padding: 0,
+          backgroundColor: theme.ink,
           fontFamily: theme.fontFamily,
-          color: theme.foreground,
+          color: theme.body,
         }}
       >
-        <Container style={{ maxWidth: "560px", margin: "0 auto" }}>
-          <Section style={{ padding: "0 4px 16px" }}>
-            <Row>
-              <Column style={{ width: "40px", verticalAlign: "middle" }}>
-                <Link href={ctx.webOrigin}>
-                  <Img
-                    src={`${ctx.webOrigin}/icon-192.png`}
-                    width="36"
-                    height="36"
-                    alt={BRAND}
-                    style={{ borderRadius: "8px", display: "block" }}
-                  />
-                </Link>
-              </Column>
-              <Column style={{ verticalAlign: "middle", paddingLeft: "10px" }}>
-                <Text
-                  style={{
-                    margin: 0,
-                    fontSize: "17px",
-                    fontWeight: 700,
-                    lineHeight: "22px",
-                    color: theme.foreground,
-                  }}
-                >
-                  {BRAND}
-                </Text>
-              </Column>
-            </Row>
-          </Section>
+        <Container style={{ maxWidth: "600px", margin: "0 auto", backgroundColor: theme.ink }}>
+          <Link href={ctx.webOrigin} style={bannerLink}>
+            <Img
+              src={`${ctx.webOrigin}/brand/email-header.jpg`}
+              width="600"
+              alt={`${BRAND} ครั้งที่ 21`}
+              style={{ display: "block", width: "100%", height: "auto" }}
+            />
+          </Link>
 
-          <Section
-            style={{
-              backgroundColor: theme.background,
-              border: `1px solid ${theme.border}`,
-              borderRadius: theme.radius,
-              borderTop: `4px solid ${theme.primary}`,
-              padding: "28px 28px 12px",
-            }}
-          >
-            <Heading
-              as="h1"
-              style={{
-                margin: "0 0 20px",
-                fontSize: "22px",
-                lineHeight: "32px",
-                fontWeight: 700,
-                color: theme.foreground,
-              }}
-            >
+          <Section style={{ padding: "20px 24px 12px" }}>
+            <Heading as="h1" style={titleStyle}>
               {title}
             </Heading>
             {children}
           </Section>
 
-          <Section style={{ padding: "16px 8px 0", textAlign: "center" }}>
+          <Section style={{ padding: "0 24px 40px", textAlign: "center" }}>
+            <Hr style={{ borderColor: theme.border, margin: "0 0 24px" }} />
+            <Text style={hostedBy}>HOSTED BY IT KMITL</Text>
             {footer}
             <Text style={{ ...mutedText, fontSize: "12px", margin: "4px 0 0" }}>
               อีเมลนี้ส่งจากระบบ {BRAND} ·{" "}
-              <Link href={ctx.webOrigin} style={{ color: theme.mutedForeground }}>
+              <Link
+                href={ctx.webOrigin}
+                style={{ color: theme.muted, textDecoration: "underline" }}
+              >
                 {ctx.webOrigin.replace(/^https?:\/\//, "")}
               </Link>
             </Text>
@@ -140,19 +110,51 @@ export function EmailLayout({
   );
 }
 
+// The text styles are what a client with images off shows as the banner.
+const bannerLink: CSSProperties = {
+  display: "block",
+  fontSize: "28px",
+  lineHeight: "40px",
+  fontWeight: 700,
+  textAlign: "center",
+  textDecoration: "none",
+  color: theme.bone,
+};
+
+const titleStyle: CSSProperties = {
+  margin: "0 0 20px",
+  fontSize: "30px",
+  lineHeight: "42px",
+  fontWeight: 700,
+  textAlign: "center",
+  color: theme.bone,
+};
+
+const hostedBy: CSSProperties = {
+  margin: "0 0 8px",
+  fontFamily: theme.displayFamily,
+  fontSize: "15px",
+  lineHeight: "20px",
+  fontWeight: 600,
+  letterSpacing: "0.4em",
+  color: theme.muted,
+};
+
+/** The home page's main button: a blood red pill, lit where the client draws shadows. */
 export function PrimaryButton({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Section style={{ margin: "8px 0 20px" }}>
+    <Section style={{ margin: "8px 0 24px", textAlign: "center" }}>
       <Button
         href={href}
         style={{
-          backgroundColor: theme.primary,
-          color: theme.primaryForeground,
-          borderRadius: "8px",
+          backgroundColor: theme.red,
+          color: theme.bone,
+          borderRadius: "999px",
+          boxShadow: "0 0 24px -6px rgba(192, 0, 0, 0.6)",
           fontSize: "15px",
           fontWeight: 600,
           lineHeight: "20px",
-          padding: "12px 22px",
+          padding: "13px 26px",
           textDecoration: "none",
           display: "inline-block",
         }}
@@ -165,42 +167,32 @@ export function PrimaryButton({ href, children }: { href: string; children: Reac
 
 export type InfoRow = { label: string; value: ReactNode };
 
-/** Label/value pairs in a muted panel, one per line on every screen width. */
+/** Label/value pairs ruled apart like the home page's facts, one per line on every screen width. */
 export function InfoTable({ rows }: { rows: InfoRow[] }) {
   return (
-    <Section
-      style={{
-        backgroundColor: theme.muted,
-        borderRadius: "8px",
-        padding: "6px 16px",
-        margin: "0 0 20px",
-      }}
-    >
-      {rows.map((row, index) => (
-        <Row
-          key={row.label}
-          style={{ borderTop: index === 0 ? "none" : `1px solid ${theme.border}` }}
-        >
+    <Section style={{ borderBottom: `1px solid ${theme.border}`, margin: "0 0 24px" }}>
+      {rows.map((row) => (
+        <Row key={row.label} style={{ borderTop: `1px solid ${theme.border}` }}>
           <Column
             style={{
               width: "38%",
-              padding: "10px 12px 10px 0",
+              padding: "12px 12px 12px 0",
               verticalAlign: "top",
               fontSize: "13px",
               lineHeight: "20px",
-              color: theme.mutedForeground,
+              color: theme.muted,
             }}
           >
             {row.label}
           </Column>
           <Column
             style={{
-              padding: "10px 0",
+              padding: "12px 0",
               verticalAlign: "top",
               fontSize: "14px",
               lineHeight: "20px",
               fontWeight: 600,
-              color: theme.foreground,
+              color: theme.bone,
               wordBreak: "break-word",
             }}
           >
@@ -212,7 +204,7 @@ export function InfoTable({ rows }: { rows: InfoRow[] }) {
   );
 }
 
-/** A coloured pill for a status, red for the brand's own emphasis. */
+/** A coloured pill for a status. */
 export function StatusBadge({
   tone,
   children,
@@ -221,9 +213,9 @@ export function StatusBadge({
   children: ReactNode;
 }) {
   const colors = {
-    success: { background: "#dcfce7", color: "#166534" },
-    danger: { background: "#fee2e2", color: theme.primary },
-    neutral: { background: theme.border, color: theme.foreground },
+    success: { backgroundColor: "#12301c", color: "#86efac" },
+    danger: { backgroundColor: "#450a0a", color: "#fca5a5" },
+    neutral: { backgroundColor: theme.border, color: theme.bone },
   }[tone];
   return (
     <span
