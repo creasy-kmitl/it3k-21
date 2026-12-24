@@ -51,6 +51,24 @@ import { useEndSession } from "./session-boundary";
 import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
 
+/** An image tile's picture, pulsing until it has loaded. */
+function TileImage({ src }: { src: string }) {
+  const [settled, setSettled] = useState(false);
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      className={cn(
+        "aspect-square w-full rounded-lg bg-muted object-cover",
+        !settled && "animate-pulse",
+      )}
+      onLoad={() => setSettled(true)}
+      onError={() => setSettled(true)}
+    />
+  );
+}
+
 export function FileLibrary({
   userId,
   onClose,
@@ -82,6 +100,8 @@ export function FileLibrary({
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploadName, setUploadName] = useState("");
+  // Files just uploaded that the library's list does not have yet.
+  const [arriving, setArriving] = useState(0);
   const [error, setError] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState<LibraryFile | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -98,9 +118,12 @@ export function FileLibrary({
   const search = useDebouncedValue(q);
   // A public picker must never hand a private file to content anyone may see.
   const only = onSelect && access === "public" ? "public" : undefined;
+  const listOptions = (q: string, page: number) => ({
+    queryKey: ["files", userId, { q, page, images: !!onSelect, access: only }],
+    queryFn: () => files.list({ userId, q, page, images: !!onSelect, access: only }),
+  });
   const library = useQuery({
-    queryKey: ["files", userId, { q: search, page, images: !!onSelect, access: only }],
-    queryFn: () => files.list({ userId, q: search, page, images: !!onSelect, access: only }),
+    ...listOptions(search, page),
     // Keep the last page on screen while the next one loads, instead of a skeleton.
     placeholderData: keepPreviousData,
   });
@@ -128,7 +151,7 @@ export function FileLibrary({
     abort.current = controller;
     setUploading(true);
     setError("");
-    let uploaded = false;
+    let uploaded = 0;
     try {
       for (const file of Array.from(input)) {
         if (controller.signal.aborted) break;
@@ -146,9 +169,10 @@ export function FileLibrary({
             if (mounted.current) setProgress(value);
           },
         });
-        uploaded = true;
+        uploaded += 1;
       }
       if (mounted.current && uploaded) {
+        setArriving(uploaded);
         setTab("library");
         setPage(1);
         setQ("");
@@ -160,7 +184,13 @@ export function FileLibrary({
     } finally {
       abort.current = null;
       if (mounted.current) setUploading(false);
-      await queryClient.invalidateQueries({ queryKey: ["files"] });
+      const refreshed = queryClient.invalidateQueries({ queryKey: ["files"] });
+      // The new files are on the first page, which may not be the one on screen.
+      // A failed load shows in the library itself.
+      if (mounted.current && uploaded)
+        await queryClient.fetchQuery(listOptions("", 1)).catch(() => undefined);
+      await refreshed;
+      if (mounted.current) setArriving(0);
     }
   }
 
@@ -277,7 +307,7 @@ export function FileLibrary({
                     "flex min-h-64 flex-col gap-4 transition-opacity",
                     switching && "opacity-60",
                   )}
-                  aria-busy={switching || library.isPending}
+                  aria-busy={switching || library.isPending || arriving > 0}
                 >
                   {library.isPending ? (
                     <Skeleton className="h-64 w-full" />
@@ -288,7 +318,7 @@ export function FileLibrary({
                       title="โหลดคลังไฟล์ไม่สำเร็จ"
                       size="sm"
                     />
-                  ) : !library.data.items.length ? (
+                  ) : !library.data.items.length && !arriving ? (
                     <Empty>
                       <EmptyHeader>
                         <EmptyTitle>{search ? "ไม่พบไฟล์" : "ยังไม่มีไฟล์"}</EmptyTitle>
@@ -299,6 +329,23 @@ export function FileLibrary({
                     </Empty>
                   ) : (
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                      {arriving > 0 && (
+                        <span role="status" className="sr-only">
+                          กำลังโหลดไฟล์ที่เพิ่งอัปโหลด
+                        </span>
+                      )}
+                      {Array.from({ length: arriving }, (_, index) => (
+                        <div
+                          key={`arriving-${index}`}
+                          className="flex flex-col gap-2 rounded-xl border p-2"
+                          aria-hidden
+                        >
+                          <Skeleton className="flex aspect-square w-full items-center justify-center rounded-lg">
+                            <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+                          </Skeleton>
+                          <Skeleton className="h-4 w-3/4" />
+                        </div>
+                      ))}
                       {library.data.items.map((file) => (
                         <button
                           key={file.id}
@@ -312,12 +359,7 @@ export function FileLibrary({
                           onClick={() => setSelected(file)}
                         >
                           {PHOTO_TYPES.some((type) => type === file.contentType) ? (
-                            <img
-                              src={file.url}
-                              alt=""
-                              loading="lazy"
-                              className="aspect-square w-full rounded-lg bg-muted object-cover"
-                            />
+                            <TileImage src={file.url} />
                           ) : (
                             <div className="flex aspect-square items-center justify-center rounded-lg bg-muted">
                               <FileIcon className="size-10 text-muted-foreground" />
