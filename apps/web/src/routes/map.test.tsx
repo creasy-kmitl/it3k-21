@@ -34,7 +34,10 @@ mock.module("@/components/site/campus-places-view", () => ({
 
 const { CampusPlaces } = await import("@/components/site/campus-places");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const FIELD = { id: "field", name: "สนามกีฬากลาง", onMap: true };
 const HALL = { id: "hall", name: "หอประชุมใหญ่", onMap: true };
@@ -221,6 +224,18 @@ describe("/map", () => {
     fireEvent.click(view.getByRole("button", { name: /^โรงอาหาร\d/ }));
     expect(now.getAttribute("aria-pressed")).toBe("false");
     expect(rows().join()).not.toContain("สนามกีฬากลาง");
+  });
+
+  test("without a connection it shows the last places, and says how old they are", async () => {
+    const online = await setup();
+    await online.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ });
+    cleanup();
+    const failing = async () => {
+      throw new Error("offline");
+    };
+    const view = await setup({ places: failing, events: failing, matches: failing });
+    expect(await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ })).toBeTruthy();
+    expect(view.getByText(/^เชื่อมต่อไม่ได้ แสดงข้อมูลเมื่อ/)).toBeTruthy();
   });
 
   test("offers the way back only when another page led here", async () => {

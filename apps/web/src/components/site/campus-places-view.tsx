@@ -18,6 +18,7 @@ import { categoryIcon } from "@/components/venues/category-icons";
 import { useMapZoom } from "@/hooks/use-map-zoom";
 import { CAMPUS_BOUNDS, CAMPUS_ZONES, ZONE_LABELS } from "@/lib/campus-zones";
 import type { Position } from "@/lib/distance";
+import { keepMapOffline } from "@/lib/offline-map";
 import type { CampusPlace } from "@/lib/public-venues";
 
 import { LiveDot } from "./campus-activity";
@@ -64,6 +65,7 @@ export function CampusPlacesView({
           className="top-3 right-3 md:top-auto md:bottom-10"
         />
 
+        <KeepOffline />
         <ZoneOutlines />
         {ZONE_LABELS.map((zone) => (
           <MapMarker key={zone.label} longitude={zone.longitude} latitude={zone.latitude}>
@@ -163,6 +165,20 @@ function PlacePin({
       </MarkerContent>
     </MapMarker>
   );
+}
+
+/** Once the map has drawn everything, keeps it for a visit without a connection. */
+function KeepOffline() {
+  const { map } = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const keep = () => void keepMapOffline(map.getStyle());
+    map.once("idle", keep);
+    return () => {
+      map.off("idle", keep);
+    };
+  }, [map]);
+  return null;
 }
 
 /** Keeps the view clear of the panel and flies to the chosen place. */

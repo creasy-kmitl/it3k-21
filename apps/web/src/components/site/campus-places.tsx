@@ -9,6 +9,7 @@ import {
   MapPinnedIcon,
   RotateCwIcon,
   SearchIcon,
+  WifiOffIcon,
 } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 
@@ -17,7 +18,10 @@ import { categoryIcon } from "@/components/venues/category-icons";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
+import { useOfflineCopy } from "@/hooks/use-offline-copy";
+import { useOnline } from "@/hooks/use-online";
 import { useApis } from "@/lib/api-context";
+import { formatBangkok } from "@/lib/bangkok-time";
 import {
   type CampusHits,
   type PlaceActivity,
@@ -27,7 +31,7 @@ import {
   searchCampus,
 } from "@/lib/campus-activity";
 import { type Position, distanceLabel, metresBetween } from "@/lib/distance";
-import { useMatchList } from "@/lib/public-competition-queries";
+import { matchListKey, useMatchList } from "@/lib/public-competition-queries";
 import type { CampusCategory, CampusPlace } from "@/lib/public-venues";
 import { TICKETS_KEY } from "@/lib/tickets";
 
@@ -46,6 +50,8 @@ const NO_MATCHES: PlaceActivity["matches"] = [];
 const NO_EVENTS: PlaceActivity["events"] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_CATEGORIES: CampusCategory[] = [];
+const VENUES_KEY = ["public-venues"];
+const MATCHES_KEY = matchListKey(ALL_MATCHES);
 
 /**
  * The campus map with its places, and what is on at each. Categories are
@@ -67,7 +73,7 @@ export function CampusPlaces({
 }) {
   const { publicVenues, tickets } = useApis();
   const venues = useQuery({
-    queryKey: ["public-venues"],
+    queryKey: VENUES_KEY,
     queryFn: () => publicVenues.list(),
     staleTime: 60_000,
   });
@@ -76,6 +82,9 @@ export function CampusPlaces({
     queryFn: () => tickets.openEvents(),
   });
   const matches = useMatchList(ALL_MATCHES);
+  // Not the events: that answer also says which tickets the reader holds.
+  const oldVenues = useOfflineCopy("it3k:map:venues:1", VENUES_KEY, venues);
+  const oldMatches = useOfflineCopy("it3k:map:matches:1", MATCHES_KEY, matches);
   const activities = useMemo(
     () =>
       placeActivities(
@@ -145,9 +154,17 @@ export function CampusPlaces({
   const loadedAt = Math.min(
     ...[venues, events, matches].filter((q) => q.data).map((q) => q.dataUpdatedAt),
   );
+  const online = useOnline();
+  // Matches are asked for every minute, so a failure there shows a dead connection the device missed.
+  const behind =
+    oldVenues || oldMatches || (!!venues.data && (!online || (!!matches.data && matches.isError)));
   const failed = [events, matches].filter((query) => query.isError && !query.data);
   const notice =
-    failed.length > 0 ? (
+    !online && !(events.data && matches.data) ? (
+      <p className="text-sm text-ci-bone/60">
+        {matches.data ? "กิจกรรม" : "กิจกรรมและแมตช์"}จะแสดงเมื่อกลับมาออนไลน์
+      </p>
+    ) : failed.length > 0 ? (
       <div className="flex items-center justify-between gap-3 text-sm text-ci-bone/70">
         โหลดกิจกรรมหรือแมตช์ไม่สำเร็จ
         <Button
@@ -227,13 +244,24 @@ export function CampusPlaces({
           )}
         </div>
 
-        {venues.isPending ? (
+        {behind && (
+          <p
+            role="status"
+            className="mx-4 mt-2 flex shrink-0 items-center gap-2 rounded-xl bg-ci-bone/10 px-3 py-2 text-sm text-ci-bone/80"
+          >
+            <WifiOffIcon className="size-4 shrink-0" aria-hidden />
+            เชื่อมต่อไม่ได้ แสดงข้อมูลเมื่อ {formatBangkok(loadedAt, "day")}{" "}
+            {formatBangkok(loadedAt, "time")} น.
+          </p>
+        )}
+
+        {venues.isPending && !venues.isPaused ? (
           <div role="status" className="flex flex-col gap-3 p-4">
             <span className="sr-only">กำลังโหลดสถานที่</span>
             <Skeleton className="h-11 rounded-full bg-ci-bone/10" />
             <Skeleton className="h-9 w-48 rounded-full bg-ci-bone/10" />
           </div>
-        ) : venues.isError && !venues.data ? (
+        ) : !venues.data ? (
           <div className="overflow-y-auto p-4">
             <ErrorState
               error={venues.error}

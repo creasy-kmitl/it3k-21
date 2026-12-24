@@ -32,13 +32,13 @@ type MapLibreModule = typeof MapLibreGL;
 let maplibrePromise: Promise<MapLibreModule> | null = null;
 
 function loadMapLibre() {
-  maplibrePromise ??= import("maplibre-gl")
-    .then((lib) => {
-      if (!lib.getWorkerUrl()) {
-        lib.setWorkerUrl(
-          `https://unpkg.com/maplibre-gl@${lib.getVersion()}/dist/maplibre-gl-worker.mjs`,
-        );
-      }
+  maplibrePromise ??= Promise.all([
+    import("maplibre-gl"),
+    // Served by the site itself, so the map needs no other host for its code.
+    import("maplibre-gl/dist/maplibre-gl-worker.mjs?url"),
+  ])
+    .then(([lib, worker]) => {
+      lib.setWorkerUrl(worker.default);
       return lib;
     })
     .catch((error) => {

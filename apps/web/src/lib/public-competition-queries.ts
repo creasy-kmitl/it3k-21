@@ -62,11 +62,17 @@ export function useMedals() {
   });
 }
 
+export const matchListKey = (filters: MatchFilters) => [
+  ...PUBLIC_COMPETITION_KEY,
+  "matches",
+  filters,
+];
+
 /** The matches `filters` leave, refreshed more often while one of them is live. */
 export function useMatchList(filters: MatchFilters) {
   const { publicCompetition: api } = useApis();
   return useQuery({
-    queryKey: [...PUBLIC_COMPETITION_KEY, "matches", filters],
+    queryKey: matchListKey(filters),
     queryFn: () => api.matches(filters),
     placeholderData: keepPreviousData,
     refetchInterval: (query) =>
