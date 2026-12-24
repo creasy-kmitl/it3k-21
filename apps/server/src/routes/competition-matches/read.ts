@@ -15,7 +15,7 @@ import {
   sportDivision,
   venue,
 } from "@it3k/db/schema/index";
-import { type SQL, and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { type SQL, and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { chunks, teamName } from "./shared";
@@ -169,6 +169,43 @@ export async function listMatches(db: Database, query: ListQuery) {
     startAt: row.startAt?.getTime() ?? null,
     pausedAt: row.pausedAt?.getTime() ?? null,
     participants: sides.get(row.id) ?? [],
+  }));
+}
+
+/** Scheduled matches that start between two times, soonest first, with their sides' names. */
+export async function matchesStarting(db: Database, from: Date, to: Date, limit: number) {
+  const rows = await db
+    .select({
+      id: competitionMatch.id,
+      matchNo: competitionMatch.matchNo,
+      stageName: competitionMatch.stageName,
+      divisionName: sportDivision.name,
+      startAt: competitionMatch.startAt,
+      venueName: venue.name,
+      court: competitionMatch.court,
+      updatedAt: competitionMatch.updatedAt,
+    })
+    .from(competitionMatch)
+    .innerJoin(sportDivision, eq(sportDivision.id, competitionMatch.divisionId))
+    .leftJoin(venue, eq(venue.id, competitionMatch.venueId))
+    .where(
+      and(
+        isNull(competitionMatch.parentMatchId),
+        eq(competitionMatch.status, "scheduled"),
+        gte(competitionMatch.startAt, from),
+        lte(competitionMatch.startAt, to),
+      ),
+    )
+    .orderBy(asc(competitionMatch.startAt), asc(competitionMatch.matchNo))
+    .limit(limit);
+  const sides = await sidesOf(
+    db,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => ({
+    ...row,
+    startAt: row.startAt as Date,
+    sides: (sides.get(row.id) ?? []).map((side) => side.name),
   }));
 }
 

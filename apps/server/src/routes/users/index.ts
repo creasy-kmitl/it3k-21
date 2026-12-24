@@ -20,6 +20,8 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import type { MailDeps } from "../../email/mailer";
+import { emailRoleGranted } from "../../email/role-granted";
 import {
   NOT_HOST_SEAT,
   PAGE_SIZE,
@@ -163,7 +165,7 @@ const managerOnly = createMiddleware<CurrentUserEnv>(async (c, next) => {
   await next();
 });
 
-export const createUserRoutes = (deps: RouteDeps) =>
+export const createUserRoutes = (deps: RouteDeps & MailDeps) =>
   new Hono<CurrentUserEnv>()
     .use(requireJsonPosts)
     .use(requireUser(deps))
@@ -245,7 +247,13 @@ export const createUserRoutes = (deps: RouteDeps) =>
         const actor = c.var.user;
 
         const [target] = await db
-          .select({ id: user.id, name: user.name, role: user.role, institution: user.institution })
+          .select({
+            id: user.id,
+            name: user.name,
+            role: user.role,
+            institution: user.institution,
+            departmentId: user.departmentId,
+          })
           .from(user)
           .where(eq(user.id, id));
         if (!target) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
@@ -364,6 +372,17 @@ export const createUserRoutes = (deps: RouteDeps) =>
             return c.json({ message: "ข้อมูลถูกแก้ไขระหว่างที่คุณกำลังแก้ กรุณาโหลดใหม่แล้วลองอีกครั้ง" }, 409);
           }
           throw error;
+        }
+
+        if (input.kind === "staff" || input.kind === "head" || input.kind === "vicehead") {
+          const wasStaff = isAdmin || hasRole(target.role, "staff");
+          await emailRoleGranted(
+            c,
+            deps,
+            id,
+            { role: input.kind, departmentId },
+            wasStaff ? { role: current?.role ?? "staff", departmentId: target.departmentId } : null,
+          );
         }
 
         const account = await findAccount(db, id, actor);
@@ -504,6 +523,9 @@ export const createUserRoutes = (deps: RouteDeps) =>
       } catch (error) {
         if (constraintError(error)) return c.json({ message: "ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดใหม่" }, 409);
         throw error;
+      }
+      if (admin && !hasRole(target.role, "admin")) {
+        await emailRoleGranted(c, deps, id, { role: "admin", departmentId: null }, null);
       }
       const account = await findAccount(db, id, actor);
       if (!account) return c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);

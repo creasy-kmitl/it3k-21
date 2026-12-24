@@ -93,6 +93,18 @@ export type InvitationJob = {
   };
 };
 
+export type RoleGrantedJob = {
+  kind: "role-granted";
+  to: Recipient;
+  grant: {
+    role: "admin" | Extract<AssignKind, "staff" | "head" | "vicehead">;
+    /** The department's name; null for admins. */
+    department: string | null;
+    /** Who gave it, by display name. */
+    grantedBy: string | null;
+  };
+};
+
 export type CustomJob = {
   kind: "custom";
   campaignId: string;
@@ -112,6 +124,7 @@ export type EmailJob =
   | SportReviewedJob
   | TicketClaimedJob
   | InvitationJob
+  | RoleGrantedJob
   | CustomJob;
 
 /** A staff email with its content loaded, ready to render for one person. */

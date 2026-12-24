@@ -24,6 +24,7 @@ import { type CompetitionCheckinsApi, competitionCheckinsApi } from "./competiti
 import { type PublicCompetitionApi, publicCompetitionApi } from "./public-competition";
 import { type PublicVenuesApi, publicVenuesApi } from "./public-venues";
 import { type BotTokensApi, botTokensApi } from "./bot-tokens";
+import { type StaffNoticesApi, staffNoticesApi } from "./staff-notices";
 
 /** The API clients route pages call; tests swap in fakes with ApiProvider. */
 export type Apis = {
@@ -51,6 +52,7 @@ export type Apis = {
   publicCompetition: PublicCompetitionApi;
   publicVenues: PublicVenuesApi;
   botTokens: BotTokensApi;
+  staffNotices: StaffNoticesApi;
 };
 
 const ApiContext = createContext<Apis>({
@@ -78,6 +80,7 @@ const ApiContext = createContext<Apis>({
   publicCompetition: publicCompetitionApi,
   publicVenues: publicVenuesApi,
   botTokens: botTokensApi,
+  staffNotices: staffNoticesApi,
 });
 
 export const ApiProvider = ApiContext.Provider;

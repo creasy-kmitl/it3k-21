@@ -3,6 +3,7 @@ import type {
   CustomEmail,
   InvitationJob,
   ProfileSubmittedJob,
+  RoleGrantedJob,
   SportRegisteredJob,
   SportReviewedJob,
   TicketClaimedJob,
@@ -86,6 +87,12 @@ export const sampleTicketClaimed: TicketClaimedJob = {
     venue: "หอประชุมเจ้าพระยาสุรวงษ์ไวยวัฒน์",
     code: "Zx3sQm9vT2kLp8RwYb4NcHd7Ue1Fa6Jg",
   },
+};
+
+export const sampleRoleGranted: RoleGrantedJob = {
+  kind: "role-granted",
+  to,
+  grant: { role: "head", department: "ทะเบียน", grantedBy: "สมหญิง รักงาน" },
 };
 
 export const sampleInvitation: InvitationJob = {

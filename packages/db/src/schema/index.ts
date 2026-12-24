@@ -11,3 +11,4 @@ export * from "./competition";
 export * from "./email";
 export * from "./invitation";
 export * from "./bot-token";
+export * from "./staff-notice";

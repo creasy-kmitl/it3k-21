@@ -28,6 +28,8 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import type { MailDeps } from "../../email/mailer";
+import { emailRoleGranted } from "../../email/role-granted";
 import {
   allowed,
   assignerIsAsRead,
@@ -58,13 +60,14 @@ type LeadershipEnv = {
   Variables: CurrentUserEnv["Variables"] & { log?: AuditableLogger };
 };
 
-export type LeadershipDeps = RouteDeps & {
-  /**
-   * Mirrors a reveal to the observability pipeline (Axiom). The durable record
-   * is the D1 row the route writes first, so a failure here does not block.
-   */
-  audit: (c: Context<LeadershipEnv>, event: ContactRevealAudit) => Promise<void>;
-};
+export type LeadershipDeps = RouteDeps &
+  MailDeps & {
+    /**
+     * Mirrors a reveal to the observability pipeline (Axiom). The durable record
+     * is the D1 row the route writes first, so a failure here does not block.
+     */
+    audit: (c: Context<LeadershipEnv>, event: ContactRevealAudit) => Promise<void>;
+  };
 
 /**
  * Records a reveal as an evlog audit on the request's wide event. Audits are
@@ -504,6 +507,15 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
       }
       const summary = await findSummary(db, id, c.var.user);
       if (!summary) throw new Error("Created seat is missing");
+      if (fields.userId) {
+        await emailRoleGranted(
+          c,
+          deps,
+          fields.userId,
+          { role: fields.role, departmentId: fields.departmentId },
+          null,
+        );
+      }
       return c.json(summary, 201);
     })
 
@@ -513,7 +525,11 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
       const db = c.var.db;
       const actor = c.var.user;
       const [current] = await db
-        .select({ departmentId: leadership.departmentId, userId: leadership.userId })
+        .select({
+          departmentId: leadership.departmentId,
+          userId: leadership.userId,
+          role: leadership.role,
+        })
         .from(leadership)
         .where(eq(leadership.id, id));
       if (!current) {
@@ -626,6 +642,18 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
         return hasFullAssignRights(actor)
           ? c.json({ message: "ไม่พบหัวหน้าฝ่ายนี้" }, 404)
           : c.json({ message: "ตำแหน่งนี้ถูกแก้ไขระหว่างที่คุณกำลังแก้ กรุณาโหลดใหม่แล้วลองอีกครั้ง" }, 409);
+      }
+      if (holder) {
+        await emailRoleGranted(
+          c,
+          deps,
+          holder,
+          {
+            role: fields.role ?? current.role,
+            departmentId: fields.departmentId ?? current.departmentId,
+          },
+          holder === current.userId ? current : null,
+        );
       }
       const summary = await findSummary(db, id, actor);
       if (!summary) {
