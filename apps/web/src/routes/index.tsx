@@ -40,13 +40,13 @@ const SOCIALS = [
   },
 ];
 
-/**
- * The home page's hero, without links to the pages that are not announced yet.
- * To launch, take this file and its test from `main`, with the title in `__root.tsx`.
- */
+/** The new site's hero, without the links to pages prod does not have yet. */
 function ComingSoonPage() {
   return (
-    <main className="ci-grain relative isolate flex min-h-svh w-full flex-col items-center justify-between gap-8 overflow-hidden bg-ci-ink px-4 py-10 text-center text-ci-bone">
+    <main
+      data-coming-soon
+      className="ci-grain relative isolate flex min-h-svh w-full flex-col items-center justify-between gap-8 overflow-hidden bg-ci-ink px-4 py-10 text-center text-ci-bone"
+    >
       <img
         src="/brand/stage.webp"
         alt=""

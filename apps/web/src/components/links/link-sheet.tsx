@@ -23,12 +23,10 @@ import {
   ScanQrCode,
   Tag,
   UserRound,
-  X,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
-import { LoadingButton } from "@/components/loading-button";
 import { SideDrawer } from "@/components/calendar/side-drawer";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
@@ -43,10 +41,6 @@ import {
 
 import { LinkForm } from "./link-form";
 import { CopyButton, LinkStateBadge, displayUrl } from "./link-parts";
-import { ErrorState } from "@/components/error-state";
-import { toastError } from "@/lib/errors";
-import { BusyRegion } from "@/components/busy-region";
-import { isRefreshing } from "@/lib/query-state";
 
 const ACTION_LABELS: Record<ShortLinkChange["action"], { label: string; icon: LucideIcon }> = {
   create: { label: "สร้างลิงก์", icon: Plus },
@@ -259,14 +253,11 @@ function LinkBody({
   link,
   range,
   onRange,
-  rangeLoading,
   knownTags,
 }: {
   link: ShortLinkDetail;
   range: StatsRange;
   onRange: (range: StatsRange) => void;
-  /** Another range's visits are loading; the chart still shows the last one. */
-  rangeLoading: boolean;
   knownTags?: string[];
 }) {
   const { links } = useApis();
@@ -288,7 +279,7 @@ function LinkBody({
         toast.error(STALE);
         void queryClient.invalidateQueries({ queryKey: ["links"] });
       } else if (!linkError(error)) {
-        toastError(error, "บันทึกไม่สำเร็จ");
+        toast.error(`บันทึกไม่สำเร็จ: ${error.message}`);
       }
     },
   });
@@ -406,18 +397,17 @@ function LinkBody({
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setConfirmingOff(false)}>
-                <X data-icon="inline-start" aria-hidden />
                 ยกเลิก
               </Button>
-              <LoadingButton
+              <Button
                 variant="destructive"
                 size="sm"
-                icon={CirclePause}
-                loading={update.isPending}
+                disabled={update.isPending}
                 onClick={() => update.mutate({ enabled: false })}
               >
+                <CirclePause data-icon="inline-start" />
                 ปิดลิงก์
-              </LoadingButton>
+              </Button>
             </div>
           </div>
         ) : (
@@ -432,22 +422,20 @@ function LinkBody({
                 ปิดลิงก์
               </Button>
             ) : (
-              <LoadingButton
+              <Button
                 variant="outline"
-                icon={CirclePlay}
-                loading={update.isPending}
+                disabled={update.isPending}
                 onClick={() => update.mutate({ enabled: true })}
               >
+                <CirclePlay data-icon="inline-start" />
                 เปิดลิงก์
-              </LoadingButton>
+              </Button>
             )}
           </div>
         ))}
 
       <Section icon={ChartColumn} title="การเข้าชม">
-        <BusyRegion busy={rangeLoading} label="กำลังโหลดการเข้าชม">
-          <VisitChart link={link} range={range} onRange={onRange} />
-        </BusyRegion>
+        <VisitChart link={link} range={range} onRange={onRange} />
       </Section>
 
       <Section icon={History} title="ประวัติ">
@@ -492,20 +480,14 @@ export function LinkSheet({
           link={detail.data}
           range={range}
           onRange={setRange}
-          rangeLoading={isRefreshing(detail)}
           knownTags={knownTags}
         />
       ) : detail.isError ? (
-        <ErrorState
-          error={detail.error}
-          onRetry={detail.refetch}
-          title={
-            detail.error instanceof ApiError && detail.error.status === 404
-              ? "ไม่พบลิงก์นี้"
-              : "โหลดลิงก์ไม่สำเร็จ"
-          }
-          size="sm"
-        />
+        <p role="alert" className="text-sm text-destructive">
+          {detail.error instanceof ApiError && detail.error.status === 404
+            ? "ไม่พบลิงก์นี้"
+            : `โหลดลิงก์ไม่สำเร็จ: ${detail.error.message}`}
+        </p>
       ) : (
         <div role="status" className="flex flex-col gap-3">
           <span className="sr-only">กำลังโหลด</span>

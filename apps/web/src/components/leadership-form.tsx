@@ -13,26 +13,22 @@ import {
   FieldDescription,
   FieldError,
   FieldGroup,
+  FieldLabel,
   FieldLegend,
   FieldSet,
 } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@it3k/ui/components/select";
+import { Spinner } from "@it3k/ui/components/spinner";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AtSign,
-  Building2,
-  ContactRound,
-  Crown,
-  Phone,
-  Plus,
-  Save,
-  Smile,
-  Trash2,
-  Unlink,
-  UserRound,
-  X,
-} from "lucide-react";
+import { Plus, Trash2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -46,12 +42,8 @@ import {
   leadershipApi,
 } from "@/lib/leadership";
 
-import { DepartmentIcon } from "./department-icon";
-import { FormLabel } from "./form-dialog";
-import { IconSelect, type IconSelectItem } from "./icon-select";
-import { ROLE_BADGES } from "./role-badge";
+import { DepartmentLabel } from "./department-icon";
 import { ROLE_LABELS } from "./leadership-list";
-import { LoadingButton } from "@/components/loading-button";
 
 export type FormMode =
   | { kind: "create" }
@@ -70,10 +62,7 @@ const PLATFORMS: [PlatformOption, ...PlatformOption[]] = [
 ];
 const ROLES = ["head", "vicehead"] as const;
 type Role = (typeof ROLES)[number];
-const ROLE_ITEMS = ROLES.map((role) => {
-  const Icon = ROLE_BADGES[role].icon;
-  return { value: role, label: ROLE_LABELS[role], icon: <Icon aria-hidden /> };
-});
+const ROLE_ITEMS = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }));
 
 // Mirrors the server's rules so mistakes show up before a round trip; the
 // server still validates everything.
@@ -175,12 +164,9 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
     staleTime: 5 * 60_000,
   });
 
-  const departmentItems: IconSelectItem<string>[] =
-    departments.data?.map((d) => ({
-      value: d.id,
-      label: d.name,
-      icon: <DepartmentIcon department={d} />,
-    })) ?? [];
+  const departmentItems =
+    departments.data?.map((d) => ({ value: d.id, label: <DepartmentLabel department={d} /> })) ??
+    [];
 
   const save = useMutation({
     mutationFn: (values: FormValues) =>
@@ -223,27 +209,33 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="departmentId">
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
-                <FormLabel htmlFor="leadership-department" icon={Building2}>
-                  ฝ่าย
-                </FormLabel>
-                <IconSelect
-                  id="leadership-department"
-                  label="ฝ่าย"
-                  icon={<Building2 aria-hidden className="text-muted-foreground" />}
-                  placeholder="เลือกฝ่าย"
+                <FieldLabel htmlFor="leadership-department">ฝ่าย</FieldLabel>
+                <Select
                   items={departmentItems}
                   disabled={selfOnly}
-                  loading={departments.isPending}
-                  loadError={departments.isError}
                   value={field.state.value || null}
-                  invalid={!field.state.meta.isValid}
-                  onBlur={field.handleBlur}
-                  onChange={(value) => {
+                  onValueChange={(value: string | null) => {
                     field.handleChange(value ?? "");
                     // An attached account must belong to the seat's department.
                     form.setFieldValue("account", null);
                   }}
-                />
+                >
+                  <SelectTrigger
+                    id="leadership-department"
+                    className="w-full"
+                    onBlur={field.handleBlur}
+                    aria-invalid={!field.state.meta.isValid}
+                  >
+                    <SelectValue placeholder="เลือกฝ่าย" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {departmentItems.map((d) => (
+                      <SelectItem key={d.value} value={d.value}>
+                        {d.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FieldError errors={field.state.meta.errors} />
               </Field>
             )}
@@ -252,20 +244,26 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="role">
             {(field) => (
               <Field>
-                <FormLabel htmlFor="leadership-role" icon={Crown}>
-                  ตำแหน่ง
-                </FormLabel>
-                <IconSelect<Role>
-                  id="leadership-role"
-                  label="ตำแหน่ง"
-                  icon={<Crown aria-hidden className="text-muted-foreground" />}
+                <FieldLabel htmlFor="leadership-role">ตำแหน่ง</FieldLabel>
+                <Select
                   items={ROLE_ITEMS}
                   disabled={selfOnly}
                   value={field.state.value}
-                  onChange={(role) => {
+                  onValueChange={(role: Role | null) => {
                     if (role) field.handleChange(role);
                   }}
-                />
+                >
+                  <SelectTrigger id="leadership-role" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROLE_ITEMS.map((r) => (
+                      <SelectItem key={r.value} value={r.value}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
             )}
           </form.Field>
@@ -273,9 +271,7 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="name">
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
-                <FormLabel htmlFor="leadership-name" icon={UserRound}>
-                  ชื่อ
-                </FormLabel>
+                <FieldLabel htmlFor="leadership-name">ชื่อ</FieldLabel>
                 <Input
                   id="leadership-name"
                   required
@@ -295,9 +291,7 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
           <form.Field name="nickname">
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
-                <FormLabel htmlFor="leadership-nickname" icon={Smile}>
-                  ชื่อเล่น
-                </FormLabel>
+                <FieldLabel htmlFor="leadership-nickname">ชื่อเล่น</FieldLabel>
                 <Input
                   id="leadership-nickname"
                   maxLength={40}
@@ -333,9 +327,9 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
                   checked={field.state.value}
                   onCheckedChange={(checked) => field.handleChange(checked)}
                 />
-                <FormLabel htmlFor="leadership-replace-contact" icon={ContactRound}>
+                <FieldLabel htmlFor="leadership-replace-contact">
                   เปลี่ยนเบอร์โทรและช่องทางติดต่อ
-                </FormLabel>
+                </FieldLabel>
               </Field>
             )}
           </form.Field>
@@ -352,9 +346,7 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
                 <form.Field name="phone">
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
-                      <FormLabel htmlFor="leadership-phone" icon={Phone}>
-                        เบอร์โทร
-                      </FormLabel>
+                      <FieldLabel htmlFor="leadership-phone">เบอร์โทร</FieldLabel>
                       <Input
                         id="leadership-phone"
                         type="tel"
@@ -376,16 +368,24 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
                         <div key={i} className="flex items-start gap-2">
                           <form.Field name={`socials[${i}].platform`}>
                             {(field) => (
-                              <IconSelect<Platform>
-                                label={`แพลตฟอร์ม ${i + 1}`}
-                                icon={<AtSign aria-hidden className="text-muted-foreground" />}
+                              <Select
                                 items={PLATFORMS}
                                 value={field.state.value}
-                                onChange={(platform) => {
+                                onValueChange={(platform: Platform | null) => {
                                   if (platform) field.handleChange(platform);
                                 }}
-                                className="w-32"
-                              />
+                              >
+                                <SelectTrigger aria-label={`แพลตฟอร์ม ${i + 1}`} className="w-32">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {PLATFORMS.map((p) => (
+                                    <SelectItem key={p.value} value={p.value}>
+                                      {p.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
                             )}
                           </form.Field>
                           <form.Field name={`socials[${i}].value`}>
@@ -448,14 +448,14 @@ export default function LeadershipForm({ mode, api = leadershipApi, onDone, onCa
         <div className="flex gap-2">
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(isSubmitting) => (
-              <LoadingButton type="submit" icon={Save} loading={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting && <Spinner />}
                 บันทึก
-              </LoadingButton>
+              </Button>
             )}
           </form.Subscribe>
           {onCancel && (
             <Button type="button" variant="ghost" onClick={onCancel}>
-              <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
           )}
@@ -486,7 +486,7 @@ function AccountPicker({
   if (value) {
     return (
       <Field>
-        <FormLabel icon={UserRound}>บัญชีผู้ใช้</FormLabel>
+        <FieldLabel>บัญชีผู้ใช้</FieldLabel>
         <div className="flex items-center gap-2">
           <span className="text-sm">{value.name}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => onChange(null)}>
@@ -499,9 +499,7 @@ function AccountPicker({
 
   return (
     <Field>
-      <FormLabel htmlFor="leadership-account" icon={UserRound}>
-        บัญชีผู้ใช้
-      </FormLabel>
+      <FieldLabel htmlFor="leadership-account">บัญชีผู้ใช้</FieldLabel>
       <Combobox
         items={users.data?.items ?? []}
         filter={null}

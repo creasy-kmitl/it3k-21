@@ -1,1 +1,0 @@
-ALTER TABLE `competition_match` ADD `hide_live_score` integer DEFAULT false NOT NULL;

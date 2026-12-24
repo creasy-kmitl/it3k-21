@@ -181,11 +181,9 @@ export function portionOnDay(range: { startAt: number; endAt: number }, day: num
   };
 }
 
-/** When something ends: the time, with its date once that is past the starting day. */
-export function formatEnd(start: number, end: number) {
-  return formatBangkok(end, sameDay(start, end - 1) ? "time" : "dateTime");
-}
-
 export function formatRange(start: number, end: number) {
-  return `${formatBangkok(start, "time")}–${formatEnd(start, end)}`;
+  const endLabel = sameDay(start, end - 1)
+    ? formatBangkok(end, "time")
+    : formatBangkok(end, "dateTime");
+  return `${formatBangkok(start, "time")}–${endLabel}`;
 }

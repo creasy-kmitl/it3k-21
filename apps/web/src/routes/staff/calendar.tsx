@@ -1,5 +1,4 @@
 import { CALENDAR_STATUSES } from "@it3k/db/calendar-rules";
-import { Alert, AlertDescription } from "@it3k/ui/components/alert";
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,8 +42,6 @@ import {
 } from "@/lib/bangkok-time";
 import type { CalendarItem, CalendarQuery } from "@/lib/calendar";
 import { ApiError } from "@/lib/leadership";
-import { describeError } from "@/lib/errors";
-import { toastError } from "@/lib/errors";
 
 const AGENDA_DAYS = 14;
 /** Remembers the last department scope, so the calendar reopens on it. */
@@ -246,17 +243,14 @@ export function CalendarPage({
   const confirm = useMutation({
     mutationFn: (item: CalendarItem) =>
       calendar.update(item.id, { status: "confirmed", version: item.version }),
-    // The menu closes on click, so a toast is what shows the confirm is running.
-    onMutate: () => ({ toastId: toast.loading("กำลังยืนยันรายการ…") }),
     onSuccess: () => toast.success("ยืนยันรายการแล้ว"),
     onError: (error) =>
-      error instanceof ApiError && error.status === 409
-        ? toast.error("มีคนแก้ไขรายการนี้ก่อนคุณ ข้อมูลล่าสุดโหลดให้แล้ว")
-        : toastError(error, "บันทึกไม่สำเร็จ"),
-    onSettled: (_data, _error, _item, context) => {
-      if (context) toast.dismiss(context.toastId);
-      return queryClient.invalidateQueries({ queryKey: ["calendar"] });
-    },
+      toast.error(
+        error instanceof ApiError && error.status === 409
+          ? "มีคนแก้ไขรายการนี้ก่อนคุณ ข้อมูลล่าสุดโหลดให้แล้ว"
+          : `บันทึกไม่สำเร็จ: ${error.message}`,
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["calendar"] }),
   });
   const shortcuts: CalendarShortcuts = {
     open: (item, next) => {
@@ -265,7 +259,6 @@ export function CalendarPage({
       onSearch({ item: item.id });
     },
     confirm: (item) => confirm.mutate(item),
-    confirming: confirm.isPending,
     openDay,
     createAt: canCreate ? (start) => setCreateAt(start) : null,
   };
@@ -309,8 +302,6 @@ export function CalendarPage({
           scope={scope}
           onChange={setScope}
           departments={departments.data ?? []}
-          loading={departments.isPending}
-          loadError={departments.isError}
           myDepartmentId={myDepartmentId}
         />
         <CalendarToolbar
@@ -337,18 +328,19 @@ export function CalendarPage({
       </div>
 
       {items.isError && (
-        <Alert variant="destructive">
-          <CloudAlert aria-hidden />
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            {items.data
-              ? `โหลดข้อมูลล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลเมื่อ ${formatBangkok(items.dataUpdatedAt, "time")} น.`
-              : `โหลดปฏิทินไม่สำเร็จ: ${describeError(items.error).description}`}
-            <Button variant="outline" size="sm" onClick={() => void items.refetch()}>
-              <RefreshCw data-icon="inline-start" />
-              ลองอีกครั้ง
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          <CloudAlert aria-hidden className="size-4 shrink-0" />
+          {items.data
+            ? `โหลดข้อมูลล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลเมื่อ ${formatBangkok(items.dataUpdatedAt, "time")} น.`
+            : `โหลดปฏิทินไม่สำเร็จ: ${items.error.message}`}
+          <Button variant="outline" size="sm" onClick={() => void items.refetch()}>
+            <RefreshCw data-icon="inline-start" />
+            ลองอีกครั้ง
+          </Button>
+        </div>
       )}
       {items.data?.truncated && (
         <p role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">

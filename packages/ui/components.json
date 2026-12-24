@@ -20,8 +20,6 @@
   },
   "menuColor": "default-translucent",
   "menuAccent": "subtle",
-  "registries": {
-    "@mapcn": "https://mapcn.dev/r/{name}.json"
-  },
+  "registries": {},
   "rtl": false
 }

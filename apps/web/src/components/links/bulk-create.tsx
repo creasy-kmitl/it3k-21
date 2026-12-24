@@ -1,14 +1,13 @@
 import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
-import { Field, FieldDescription } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
+import { Spinner } from "@it3k/ui/components/spinner";
 import { Textarea } from "@it3k/ui/components/textarea";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  Check,
   CircleCheck,
-  ClipboardPaste,
   Download,
   FileSpreadsheet,
   ListChecks,
@@ -19,8 +18,6 @@ import {
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { FormLabel } from "@/components/form-dialog";
-
 import { useApis } from "@/lib/api-context";
 import { csvBlob } from "@/lib/csv";
 import { xlsxBlob } from "@/lib/xlsx";
@@ -30,8 +27,6 @@ import { type QrBrowser, qrBrowser } from "@/lib/qr-export";
 
 import { displayUrl } from "./link-parts";
 import { QrZipPanel } from "./qr-zip-panel";
-import { toastError } from "@/lib/errors";
-import { LoadingButton } from "@/components/loading-button";
 
 /** The links as an Excel sheet, short URLs included. */
 export function linksSheet(links: ShortLink[]) {
@@ -133,7 +128,7 @@ export function BulkCreate({
       await queryClient.invalidateQueries({ queryKey: ["links"] });
     },
     onError: (error) => {
-      if (!bulkRowErrors(error)) toastError(error, "สร้างลิงก์ไม่สำเร็จ");
+      if (!bulkRowErrors(error)) toast.error(`สร้างลิงก์ไม่สำเร็จ: ${error.message}`);
     },
   });
 
@@ -179,7 +174,6 @@ export function BulkCreate({
             ดาวน์โหลดรายการ (Excel)
           </Button>
           <Button variant="ghost" onClick={onDone}>
-            <Check data-icon="inline-start" aria-hidden />
             เสร็จแล้ว
           </Button>
         </div>
@@ -211,14 +205,14 @@ export function BulkCreate({
             <ArrowLeft data-icon="inline-start" />
             แก้รายการ
           </Button>
-          <LoadingButton
-            icon={Rows3}
-            loading={create.isPending}
-            disabled={bad.length > 0}
-            onClick={() => create.mutate(rows)}
-          >
+          <Button disabled={bad.length > 0 || create.isPending} onClick={() => create.mutate(rows)}>
+            {create.isPending ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <Rows3 data-icon="inline-start" />
+            )}
             สร้าง {rows.length} ลิงก์
-          </LoadingButton>
+          </Button>
         </div>
       </div>
     );
@@ -260,9 +254,7 @@ export function BulkCreate({
         />
       </div>
       <Field>
-        <FormLabel htmlFor="bulk-text" icon={ClipboardPaste}>
-          หรือวางจาก Google Sheets หรือ Excel
-        </FormLabel>
+        <FieldLabel htmlFor="bulk-text">หรือวางจาก Google Sheets หรือ Excel</FieldLabel>
         <Textarea
           id="bulk-text"
           rows={8}

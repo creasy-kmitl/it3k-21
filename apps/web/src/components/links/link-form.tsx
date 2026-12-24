@@ -1,6 +1,12 @@
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
-import { Field, FieldDescription, FieldError, FieldGroup } from "@it3k/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import {
   InputGroup,
@@ -21,25 +27,10 @@ import {
   TITLE_MAX,
   destinationProblem,
 } from "@it3k/db/short-link-rules";
-import {
-  CalendarClock,
-  Check,
-  CornerUpRight,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Link2,
-  LockKeyhole,
-  LockOpen,
-  Plus,
-  Tag,
-  Type,
-  X,
-} from "lucide-react";
+import { Check, Eye, EyeOff, LockKeyhole, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { DateTimePicker } from "@/components/calendar/date-time-picker";
-import { FormLabel } from "@/components/form-dialog";
 import { HelpHint } from "@/components/help-hint";
 import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/bangkok-time";
 import { LINK_ERROR_MESSAGES, type LinkErrorField, type ShortLink } from "@/lib/links";
@@ -167,9 +158,7 @@ export function LinkForm({
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <FieldGroup>
         <Field data-invalid={!!errors.title}>
-          <FormLabel htmlFor="link-title" icon={Type}>
-            ชื่อลิงก์
-          </FormLabel>
+          <FieldLabel htmlFor="link-title">ชื่อลิงก์</FieldLabel>
           <Input
             id="link-title"
             value={values.title}
@@ -182,9 +171,7 @@ export function LinkForm({
         </Field>
 
         <Field data-invalid={!!errors.destination}>
-          <FormLabel htmlFor="link-destination" icon={Link2}>
-            ปลายทาง
-          </FormLabel>
+          <FieldLabel htmlFor="link-destination">ปลายทาง</FieldLabel>
           <Input
             id="link-destination"
             type="url"
@@ -207,9 +194,7 @@ export function LinkForm({
         {creating && (
           <Field data-invalid={!!errors.slug}>
             <div className="flex items-center gap-1.5">
-              <FormLabel htmlFor="link-slug" icon={Link2}>
-                ชื่อท้ายลิงก์ (ไม่บังคับ)
-              </FormLabel>
+              <FieldLabel htmlFor="link-slug">ชื่อท้ายลิงก์ (ไม่บังคับ)</FieldLabel>
               <HelpHint label="ชื่อท้ายลิงก์">
                 ตั้งแล้วเปลี่ยนไม่ได้ เพราะพิมพ์อยู่ใน QR ถ้าเว้นว่างจะสุ่มชื่อสั้น ๆ ที่อ่านง่ายให้
               </HelpHint>
@@ -243,9 +228,9 @@ export function LinkForm({
                 set({ expiresAt: checked ? Date.now() + 30 * DAY_MS : null })
               }
             />
-            <FormLabel htmlFor="link-expires" icon={CalendarClock} className="font-normal">
+            <FieldLabel htmlFor="link-expires" className="font-normal">
               ปิดลิงก์อัตโนมัติเมื่อถึงวันที่กำหนด
-            </FormLabel>
+            </FieldLabel>
           </Field>
           {values.expiresAt !== null && (
             <>
@@ -264,9 +249,7 @@ export function LinkForm({
 
         <Field data-invalid={!!errors.fallbackUrl}>
           <div className="flex items-center gap-1.5">
-            <FormLabel htmlFor="link-fallback" icon={CornerUpRight}>
-              ปลายทางสำรอง (ไม่บังคับ)
-            </FormLabel>
+            <FieldLabel htmlFor="link-fallback">ปลายทางสำรอง (ไม่บังคับ)</FieldLabel>
             <HelpHint label="ปลายทางสำรอง">
               เมื่อปิดลิงก์หรือลิงก์หมดอายุ คนที่สแกนจะถูกพาไปที่นี่แทนหน้าแจ้งว่าลิงก์ใช้ไม่ได้ ถ้าปลายทางหลักล่ม
               ปิดลิงก์ไว้ก่อนแล้วทุกคนจะไปที่ปลายทางสำรองทันที
@@ -298,7 +281,6 @@ export function LinkForm({
                 size="sm"
                 onClick={() => setPasswordMode("set")}
               >
-                <KeyRound data-icon="inline-start" aria-hidden />
                 เปลี่ยนรหัส
               </Button>
               <Button
@@ -307,11 +289,6 @@ export function LinkForm({
                 size="sm"
                 onClick={() => setPasswordMode(passwordMode === "remove" ? "keep" : "remove")}
               >
-                {passwordMode === "remove" ? (
-                  <LockKeyhole data-icon="inline-start" aria-hidden />
-                ) : (
-                  <LockOpen data-icon="inline-start" aria-hidden />
-                )}
                 {passwordMode === "remove" ? "เก็บรหัสไว้" : "เอารหัสออก"}
               </Button>
             </div>
@@ -322,9 +299,9 @@ export function LinkForm({
                 checked={passwordMode === "set"}
                 onCheckedChange={(checked) => setPasswordMode(checked ? "set" : "keep")}
               />
-              <FormLabel htmlFor="link-locked" icon={LockKeyhole} className="font-normal">
+              <FieldLabel htmlFor="link-locked" className="font-normal">
                 {hadPassword ? "ตั้งรหัสผ่านใหม่" : "ต้องใส่รหัสผ่านก่อนเปิดลิงก์"}
-              </FormLabel>
+              </FieldLabel>
             </Field>
           )}
           {passwordMode === "set" && (
@@ -364,9 +341,7 @@ export function LinkForm({
         </Field>
 
         <Field>
-          <FormLabel htmlFor="link-tags" icon={Tag}>
-            แท็ก (ไม่บังคับ)
-          </FormLabel>
+          <FieldLabel htmlFor="link-tags">แท็ก (ไม่บังคับ)</FieldLabel>
           <TagInput
             id="link-tags"
             value={values.tags}
@@ -380,7 +355,6 @@ export function LinkForm({
       <div className="flex justify-end gap-2">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
-            <X data-icon="inline-start" aria-hidden />
             ยกเลิก
           </Button>
         )}

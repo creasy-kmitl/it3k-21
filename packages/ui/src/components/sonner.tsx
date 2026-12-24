@@ -10,40 +10,35 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
-      // sonner's own CSS is unlayered, so utilities that replace it need `!`.
-      className="toaster group font-sans!"
+      className="toaster group"
       icons={{
         success: (
-          <CircleCheckIcon className="size-5 text-success" />
+          <CircleCheckIcon className="size-4" />
         ),
         info: (
-          <InfoIcon className="size-5 text-muted-foreground" />
+          <InfoIcon className="size-4" />
         ),
         warning: (
-          <TriangleAlertIcon className="size-5 text-warning" />
+          <TriangleAlertIcon className="size-4" />
         ),
         error: (
-          <OctagonXIcon className="size-5 text-destructive" />
+          <OctagonXIcon className="size-4" />
         ),
         loading: (
-          <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
+          <Loader2Icon className="size-4 animate-spin" />
         ),
       }}
       style={
         {
-          "--normal-bg":
-            "color-mix(in oklab, var(--background) 85%, transparent)",
-          "--normal-text": "var(--foreground)",
-          "--normal-border":
-            "color-mix(in oklab, var(--foreground) 10%, transparent)",
-          "--border-radius": "calc(var(--radius) + 8px)",
+          "--normal-bg": "var(--popover)",
+          "--normal-text": "var(--popover-foreground)",
+          "--normal-border": "var(--border)",
+          "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
-          toast: "items-start! gap-3! text-sm! shadow-2xl! backdrop-blur-md",
-          icon: "mx-0! size-5!",
-          description: "text-foreground/80!",
+          toast: "cn-toast",
         },
       }}
       {...props}

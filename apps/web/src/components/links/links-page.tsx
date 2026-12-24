@@ -54,10 +54,6 @@ import { useApis } from "@/lib/api-context";
 import { xlsxBlob } from "@/lib/xlsx";
 import { type ShortLink, linkError } from "@/lib/links";
 import { type QrBrowser, qrBrowser } from "@/lib/qr-export";
-import { ErrorState } from "@/components/error-state";
-import { toastError } from "@/lib/errors";
-import { BusyRegion } from "@/components/busy-region";
-import { isRefreshing } from "@/lib/query-state";
 
 /** Days of visits the spreadsheet export covers: the longest chart range. */
 const REPORT_DAYS = 90;
@@ -158,15 +154,13 @@ export function LinksPage({
       setOpenId(link.id);
     },
     onError: (error) => {
-      if (!linkError(error)) toastError(error, "สร้างลิงก์ไม่สำเร็จ");
+      if (!linkError(error)) toast.error(`สร้างลิงก์ไม่สำเร็จ: ${error.message}`);
     },
   });
 
   const filtered = q !== "" || mine || tag !== null;
   const tags = list.data?.tags ?? [];
   const shown = list.data?.items ?? [];
-  // While a new filter loads, `shown` is still the old one's links, so exports wait.
-  const refreshing = isRefreshing(list);
   // Names files after what is shown, e.g. it3k-links-rov.xlsx for a tag.
   const scope = ["it3k", "links", tag, mine ? "mine" : null].filter(Boolean).join("-");
 
@@ -182,7 +176,7 @@ export function LinksPage({
         `${scope}-visits-${report.from}-${report.to}.xlsx`,
       );
     } catch (error) {
-      toastError(error, "ดาวน์โหลดรายงานไม่สำเร็จ");
+      toast.error(`ดาวน์โหลดรายงานไม่สำเร็จ: ${error instanceof Error ? error.message : error}`);
     } finally {
       setReporting(false);
     }
@@ -216,7 +210,7 @@ export function LinksPage({
           <SegmentedControl label="แสดงลิงก์" segments={SCOPES} value={mine} onChange={setMine} />
           <DropdownMenu>
             <DropdownMenuTrigger
-              disabled={(shown.length === 0 || refreshing) && !reporting}
+              disabled={shown.length === 0 && !reporting}
               render={<Button variant="outline" />}
             >
               {reporting ? (
@@ -287,48 +281,51 @@ export function LinksPage({
         </fieldset>
       )}
 
-      <BusyRegion busy={refreshing}>
-        {list.isPending ? (
-          <div role="status" className="flex flex-col gap-2">
-            <span className="sr-only">กำลังโหลด</span>
-            <Skeleton className="h-20 w-full rounded-2xl" />
-            <Skeleton className="h-20 w-full rounded-2xl" />
-          </div>
-        ) : list.isError ? (
-          <ErrorState error={list.error} onRetry={list.refetch} title="โหลดลิงก์ไม่สำเร็จ" />
-        ) : list.data.items.length === 0 ? (
-          <Empty className="flex-none border border-dashed">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">{filtered ? <SearchX /> : <Link2 />}</EmptyMedia>
-              <EmptyTitle>{filtered ? "ไม่พบลิงก์" : "ยังไม่มีลิงก์สั้น"}</EmptyTitle>
-              <EmptyDescription>
-                {filtered
-                  ? "ลองค้นหาด้วยคำอื่น เอาตัวกรองแท็กออก หรือดูลิงก์ทั้งหมด"
-                  : "สร้างลิงก์แล้วนำไปทำ QR เปลี่ยนปลายทางได้ภายหลังโดยไม่ต้องพิมพ์ใหม่"}
-              </EmptyDescription>
-            </EmptyHeader>
-            {!filtered && list.data.canCreate && (
-              <EmptyContent>
-                <Button onClick={() => setCreating(true)}>
-                  <Plus data-icon="inline-start" />
-                  สร้างลิงก์แรก
-                </Button>
-              </EmptyContent>
-            )}
-          </Empty>
-        ) : (
-          <ul aria-label="ลิงก์สั้น" className="flex flex-col gap-2">
-            {list.data.items.map((link) => (
-              <LinkRow key={link.id} link={link} onOpen={() => setOpenId(link.id)} />
-            ))}
-            {list.data.truncated && (
-              <li className="text-center text-xs text-muted-foreground">
-                แสดง {list.data.items.length} ลิงก์ล่าสุด ค้นหาเพื่อดูลิงก์ที่เหลือ
-              </li>
-            )}
-          </ul>
-        )}
-      </BusyRegion>
+      {list.isPending ? (
+        <div role="status" className="flex flex-col gap-2">
+          <span className="sr-only">กำลังโหลด</span>
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+        </div>
+      ) : list.isError ? (
+        <div role="alert" className="flex flex-col items-start gap-2 text-destructive">
+          <p>โหลดลิงก์ไม่สำเร็จ: {list.error.message}</p>
+          <Button variant="outline" size="sm" onClick={() => void list.refetch()}>
+            ลองอีกครั้ง
+          </Button>
+        </div>
+      ) : list.data.items.length === 0 ? (
+        <Empty className="flex-none border border-dashed">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">{filtered ? <SearchX /> : <Link2 />}</EmptyMedia>
+            <EmptyTitle>{filtered ? "ไม่พบลิงก์" : "ยังไม่มีลิงก์สั้น"}</EmptyTitle>
+            <EmptyDescription>
+              {filtered
+                ? "ลองค้นหาด้วยคำอื่น เอาตัวกรองแท็กออก หรือดูลิงก์ทั้งหมด"
+                : "สร้างลิงก์แล้วนำไปทำ QR เปลี่ยนปลายทางได้ภายหลังโดยไม่ต้องพิมพ์ใหม่"}
+            </EmptyDescription>
+          </EmptyHeader>
+          {!filtered && list.data.canCreate && (
+            <EmptyContent>
+              <Button onClick={() => setCreating(true)}>
+                <Plus data-icon="inline-start" />
+                สร้างลิงก์แรก
+              </Button>
+            </EmptyContent>
+          )}
+        </Empty>
+      ) : (
+        <ul aria-label="ลิงก์สั้น" aria-busy={list.isFetching} className="flex flex-col gap-2">
+          {list.data.items.map((link) => (
+            <LinkRow key={link.id} link={link} onOpen={() => setOpenId(link.id)} />
+          ))}
+          {list.data.truncated && (
+            <li className="text-center text-xs text-muted-foreground">
+              แสดง {list.data.items.length} ลิงก์ล่าสุด ค้นหาเพื่อดูลิงก์ที่เหลือ
+            </li>
+          )}
+        </ul>
+      )}
 
       <SideDrawer
         open={creating}
