@@ -306,8 +306,9 @@ function CategorySwitches({
   return (
     <fieldset
       aria-label="หมวดสถานที่"
-      // One row that scrolls on phones, where height is scarce.
-      className="flex shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] md:flex-wrap"
+      // One row that scrolls on phones, where height is scarce. A fieldset is by
+      // default as wide as its content, which leaves nothing to scroll.
+      className="flex min-w-0 shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] md:flex-wrap"
     >
       {VENUE_CATEGORIES.map((category) => {
         const count = activities.filter(({ place }) => place.category === category).length;
