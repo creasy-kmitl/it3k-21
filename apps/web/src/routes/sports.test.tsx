@@ -232,6 +232,32 @@ describe("/sports", () => {
     );
   });
 
+  test("after a failed attempt, each message goes as soon as its field is right and returns when it is not", async () => {
+    const view = await setup(mine({ studentCardFileId: "f-old-card" }));
+    await openCatalog(view);
+    fireEvent.click(view.getByRole("button", { name: "สมัคร ฟุตบอลชาย" }));
+    const studentId = await view.findByLabelText("รหัสนักศึกษา");
+    const shirt = view.getByLabelText("เบอร์เสื้อ");
+    // Nothing is wrong yet while the form is filled in for the first time.
+    fireEvent.change(studentId, { target: { value: "1" } });
+    expect(view.queryByText(/กรอกรหัสนักศึกษา 4-20 ตัว/)).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "สมัคร" }));
+    expect(await view.findByText(/กรอกรหัสนักศึกษา 4-20 ตัว/)).toBeTruthy();
+    expect(view.getByText("กรอกเบอร์เสื้อ")).toBeTruthy();
+
+    fireEvent.change(studentId, { target: { value: "65070001" } });
+    expect(view.queryByText(/กรอกรหัสนักศึกษา 4-20 ตัว/)).toBeNull();
+    expect(studentId.getAttribute("aria-invalid")).toBe("false");
+    expect(view.getByText("กรอกเบอร์เสื้อ")).toBeTruthy();
+
+    fireEvent.change(shirt, { target: { value: "100" } });
+    expect(view.getByText("เบอร์เสื้อ 0-99")).toBeTruthy();
+    fireEvent.change(shirt, { target: { value: "7" } });
+    expect(view.queryByText("เบอร์เสื้อ 0-99")).toBeNull();
+    expect(shirt.getAttribute("aria-invalid")).toBe("false");
+  });
+
   test("the remembered student id and card are filled in and can be changed", async () => {
     const registered: { studentId?: string; studentCardFileId?: string }[] = [];
     const view = await setup(mine({ studentId: "65070001", studentCardFileId: "f-old-card" }), {

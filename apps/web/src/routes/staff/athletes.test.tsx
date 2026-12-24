@@ -342,7 +342,11 @@ describe("/staff/athletes", () => {
     });
     const details = await openDetails(view);
     fireEvent.click(details.getByRole("button", { name: "แก้ไขข้อมูล" }));
+    fireEvent.change(view.getByLabelText("รหัสนักศึกษา"), { target: { value: "" } });
+    fireEvent.click(view.getByRole("button", { name: "บันทึก" }));
+    expect(await view.findByText(/กรอกรหัสนักศึกษา 4-20 ตัว/)).toBeTruthy();
     fireEvent.change(view.getByLabelText("รหัสนักศึกษา"), { target: { value: "65070002" } });
+    expect(view.queryByText(/กรอกรหัสนักศึกษา 4-20 ตัว/)).toBeNull();
     fireEvent.change(view.getByLabelText("เบอร์เสื้อ"), { target: { value: "11" } });
     await choose(view.getByRole("combobox", { name: "สถาบันของนักกีฬา" }), "สจล.");
     expect(view.getByText("ย้ายทุกการสมัครของบัญชีนี้ไปสถาบันใหม่")).toBeTruthy();

@@ -54,7 +54,6 @@ import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { ParticipantShell } from "@/components/participant-shell";
 import {
-  type FieldIssues,
   IconLabel,
   RegistrationFieldsEditor,
   parseDraft,
@@ -527,25 +526,23 @@ function RegistrationDialog({
     registration?.studentCardFileId ?? remembered.studentCardFileId,
   );
   const [pickingCard, setPickingCard] = useState(false);
-  const [issues, setIssues] = useState<
-    FieldIssues & { studentId?: string; studentCardFileId?: string }
-  >({});
+  // Checked on every render, so a message goes as soon as its field is right;
+  // nothing shows until the first attempt to send.
+  const [attempted, setAttempted] = useState(false);
+  const parsed = parseDraft(division, draft);
+  const id = studentIdInput.safeParse(studentId);
+  const issues = {
+    ...(attempted && !parsed.ok ? parsed.issues : {}),
+    studentId: attempted && !id.success ? id.error.issues[0]?.message : undefined,
+    studentCardFileId: attempted && !cardId ? "แนบรูปบัตรนักศึกษา" : undefined,
+  };
   const needsDiscord = division.requiresGameProfile && !discord.linked;
   const link = useLinkDiscord();
 
   const save = useMutation({
     mutationFn: async () => {
-      const parsed = parseDraft(division, draft);
-      const id = studentIdInput.safeParse(studentId);
-      if (!parsed.ok || !id.success || !cardId) {
-        setIssues({
-          ...(parsed.ok ? {} : parsed.issues),
-          ...(id.success ? {} : { studentId: id.error.issues[0]?.message }),
-          ...(cardId ? {} : { studentCardFileId: "แนบรูปบัตรนักศึกษา" }),
-        });
-        return false;
-      }
-      setIssues({});
+      setAttempted(true);
+      if (!parsed.ok || !id.success || !cardId) return false;
       const card = { studentId: id.data, studentCardFileId: cardId };
       if (registration) {
         await api.update(registration.id, {
@@ -664,7 +661,6 @@ function RegistrationDialog({
                   onClose={() => setPickingCard(false)}
                   onSelect={(file) => {
                     setCardId(file.id);
-                    setIssues((previous) => ({ ...previous, studentCardFileId: undefined }));
                     setPickingCard(false);
                   }}
                 />
