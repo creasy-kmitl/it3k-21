@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export * from "../department-codes";
+export const DEPARTMENT_CODES = ["tech-live", "registration"] as const;
+export type DepartmentCode = (typeof DEPARTMENT_CODES)[number];
 
 // Keys the web app maps to lucide icons and palette classes.
 export const DEPARTMENT_ICONS = [
@@ -97,9 +98,9 @@ export const department = sqliteTable(
       .$defaultFn(() => crypto.randomUUID()),
     name: text("name").notNull().unique(),
     description: text("description"),
-    // Stable identity: names can be renamed by admins, codes cannot drift with
-    // them. Set once, at creation or by a migration; triggers refuse changes.
-    code: text("code"),
+    // Stable identity for departments the app treats specially; names can be
+    // renamed by admins, codes cannot drift with them.
+    code: text("code", { enum: DEPARTMENT_CODES }),
     // Null means "not chosen"; see departmentAppearance for what is shown then.
     icon: text("icon", { enum: DEPARTMENT_ICONS }),
     color: text("color", { enum: DEPARTMENT_COLORS }),

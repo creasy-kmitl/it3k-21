@@ -8,12 +8,11 @@ export const statement = {
 
 export const ac = createAccessControl(statement);
 
-// New sign-ins register as participants or receive staff access from a manager.
+// New sign-ins wait as guests until a user manager makes them staff.
 export const guest = ac.newRole({});
 
-// Registration and athlete eligibility are separate from staff access.
+// Athletes are told apart from guests but, for now, reach no more than they do.
 export const athlete = ac.newRole({});
-export const participant = ac.newRole({});
 
 export const staff = ac.newRole({});
 
@@ -28,7 +27,7 @@ export const admin = ac.newRole({
   department: ["create", "read", "update", "delete", "assign"],
 });
 
-export const roles = { guest, participant, athlete, staff, admin };
+export const roles = { guest, athlete, staff, admin };
 
 export type Role = keyof typeof roles;
 export const ROLES = Object.keys(roles) as Role[];
@@ -47,15 +46,7 @@ export function hasRole(role: string | null | undefined, target: Role) {
   return parseRoles(role).includes(target);
 }
 
-/** The one role to show for a stored (possibly comma-separated) role: the highest it holds. */
-export function primaryRole(role: string | null | undefined): Role {
-  const held = parseRoles(role);
-  return ROLE_RANK.find((r) => held.includes(r)) ?? DEFAULT_ROLE;
-}
-
-const ROLE_RANK: Role[] = ["admin", "staff", "athlete", "participant", "guest"];
-
-/** Staff workspace membership; profile and file access require only sign-in. */
+/** Staff and admins; guests and athletes may not use the signed-in app yet. */
 export function isMember(role: string | null | undefined) {
   return hasRole(role, "admin") || hasRole(role, "staff");
 }

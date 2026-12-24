@@ -1,46 +1,35 @@
 import { Button } from "@it3k/ui/components/button";
-import { Field, FieldDescription } from "@it3k/ui/components/field";
+import { Field, FieldDescription, FieldLabel } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@it3k/ui/components/popover";
+import { Spinner } from "@it3k/ui/components/spinner";
 import { PRESET_NAME_MAX, type PresetDesign } from "@it3k/db/qr-preset-rules";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, Palette, PencilLine, Save, Sparkles, Tag, Trash2 } from "lucide-react";
+import { BookmarkPlus, Palette, PencilLine, Save, Sparkles, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
-import { FormLabel } from "@/components/form-dialog";
-
-import { LoadingButton } from "@/components/loading-button";
 import { FormSection, type Option, OptionSelect } from "@/components/qr-design-form";
 import { useApis } from "@/lib/api-context";
 import { type QrPreset, samePresetDesign } from "@/lib/qr-presets";
-import { toastError } from "@/lib/errors";
 
 const CUSTOM = "__custom__";
 
 /** Asks for a name, then saves. */
-function SaveAsNew({
-  onSave,
-  saving,
-}: {
-  onSave: (name: string, onSaved: () => void) => void;
-  saving: boolean;
-}) {
+function SaveAsNew({ onSave, saving }: { onSave: (name: string) => void; saving: boolean }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
-    // Stays open on failure, so the name can be tried again.
-    onSave(name.trim(), () => {
-      setOpen(false);
-      setName("");
-    });
+    onSave(name.trim());
+    setOpen(false);
+    setName("");
   }
 
   return (
-    <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="outline" size="sm" />}>
         <BookmarkPlus data-icon="inline-start" />
         บันทึกเป็น preset
@@ -48,9 +37,7 @@ function SaveAsNew({
       <PopoverContent align="start" className="w-72 p-3">
         <form onSubmit={submit} className="flex flex-col gap-3">
           <Field>
-            <FormLabel htmlFor="qr-preset-name" icon={Tag}>
-              ชื่อ preset
-            </FormLabel>
+            <FieldLabel htmlFor="qr-preset-name">ชื่อ preset</FieldLabel>
             <Input
               id="qr-preset-name"
               value={name}
@@ -61,15 +48,10 @@ function SaveAsNew({
             />
             <FieldDescription>ทุกคนในทีมเลือกใช้ได้ รวมถึงโลโก้ที่ใส่อยู่</FieldDescription>
           </Field>
-          <LoadingButton
-            type="submit"
-            size="sm"
-            icon={Save}
-            loading={saving}
-            disabled={!name.trim()}
-          >
+          <Button type="submit" size="sm" disabled={!name.trim() || saving}>
+            {saving ? <Spinner data-icon="inline-start" /> : <Save data-icon="inline-start" />}
             บันทึก
-          </LoadingButton>
+          </Button>
         </form>
       </PopoverContent>
     </Popover>
@@ -101,7 +83,7 @@ export function QrPresetBar({
   const base = presets.find((preset) => preset.id === baseId) ?? null;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["qr-presets"] });
-  const failed = (error: Error) => toastError(error, "บันทึก preset ไม่สำเร็จ");
+  const failed = (error: Error) => toast.error(`บันทึก preset ไม่สำเร็จ: ${error.message}`);
 
   const create = useMutation({
     mutationFn: (name: string) => qrPresets.create({ name, design: current }),
@@ -128,7 +110,7 @@ export function QrPresetBar({
       toast.success(`ลบ “${preset.name}” แล้ว`);
       await refresh();
     },
-    onError: (error) => toastError(error, "ลบ preset ไม่สำเร็จ"),
+    onError: (error) => toast.error(`ลบ preset ไม่สำเร็จ: ${error.message}`),
   });
 
   const options: Option<string>[] = [
@@ -145,7 +127,6 @@ export function QrPresetBar({
         <OptionSelect
           id="qr-preset"
           label="ใช้ดีไซน์ที่ทีมบันทึกไว้"
-          icon={Sparkles}
           hint="เลือกแล้วรูปทรง สี โลโก้ และขนาดไฟล์จะเปลี่ยนตาม preset ทันที ปรับต่อได้ตามสบาย"
           options={options}
           value={matching?.id ?? CUSTOM}
@@ -159,43 +140,40 @@ export function QrPresetBar({
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          {list.isPending
-            ? "กำลังโหลด preset…"
-            : list.isError
-              ? "โหลด preset ไม่สำเร็จ"
-              : "ยังไม่มี preset บันทึกดีไซน์นี้ไว้ให้ทั้งทีมใช้ซ้ำได้"}
+          {list.isPending ? "กำลังโหลด preset…" : "ยังไม่มี preset บันทึกดีไซน์นี้ไว้ให้ทั้งทีมใช้ซ้ำได้"}
         </p>
       )}
       {canCreate && (
         <div className="flex flex-wrap gap-2">
-          <SaveAsNew
-            onSave={(name, onSaved) => create.mutate(name, { onSuccess: onSaved })}
-            saving={create.isPending}
-          />
+          <SaveAsNew onSave={(name) => create.mutate(name)} saving={create.isPending} />
           {base?.canEdit && !samePresetDesign(base.design, current) && (
-            <LoadingButton
+            <Button
               variant="outline"
               size="sm"
-              icon={Save}
-              loading={update.isPending}
+              disabled={update.isPending}
               onClick={() => update.mutate(base)}
             >
+              {update.isPending ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Save data-icon="inline-start" />
+              )}
               บันทึกทับ “{base.name}”
-            </LoadingButton>
+            </Button>
           )}
           {matching?.canEdit && (
-            <LoadingButton
+            <Button
               variant={confirmingDelete ? "destructive" : "ghost"}
               size="sm"
-              icon={Trash2}
-              loading={remove.isPending}
+              disabled={remove.isPending}
               onClick={() =>
                 confirmingDelete ? remove.mutate(matching) : setConfirmingDelete(true)
               }
               onBlur={() => setConfirmingDelete(false)}
             >
+              <Trash2 data-icon="inline-start" />
               {confirmingDelete ? `กดอีกครั้งเพื่อลบ “${matching.name}”` : "ลบ preset"}
-            </LoadingButton>
+            </Button>
           )}
         </div>
       )}

@@ -1,24 +1,30 @@
 import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
+import { cn } from "@it3k/ui/lib/utils";
 import { CircleCheck, CirclePause, Copy, Hourglass, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import type { LinkState } from "@/lib/links";
 import { copyText } from "@/lib/qr-export";
 
-const STATES: Record<
-  LinkState,
-  { label: string; icon: LucideIcon; variant: "success" | "secondary" | "warning" }
-> = {
-  active: { label: "ใช้งานอยู่", icon: CircleCheck, variant: "success" },
-  disabled: { label: "ปิดอยู่", icon: CirclePause, variant: "secondary" },
-  expired: { label: "หมดอายุ", icon: Hourglass, variant: "warning" },
+const STATES: Record<LinkState, { label: string; icon: LucideIcon; className: string }> = {
+  active: {
+    label: "ใช้งานอยู่",
+    icon: CircleCheck,
+    className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  },
+  disabled: { label: "ปิดอยู่", icon: CirclePause, className: "bg-muted text-muted-foreground" },
+  expired: {
+    label: "หมดอายุ",
+    icon: Hourglass,
+    className: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  },
 };
 
 export function LinkStateBadge({ state }: { state: LinkState }) {
-  const { label, icon: Icon, variant } = STATES[state];
+  const { label, icon: Icon, className } = STATES[state];
   return (
-    <Badge variant={variant}>
+    <Badge variant="secondary" className={cn("shrink-0", className)}>
       <Icon aria-hidden data-icon="inline-start" />
       {label}
     </Badge>

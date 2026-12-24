@@ -1,34 +1,25 @@
 @import "@it3k/ui/globals.css";
-/* The CI's display faces, used by the home page. Only the Latin files exist; Thai falls back to Plex. */
+/* The CI's display face, used by the coming soon page. Only the Latin file exists; Thai falls back to Plex. */
 @import "@fontsource-variable/alumni-sans/wght.css";
-@import "@fontsource/cinzel/latin-900.css";
 
-/* The "Villain" CI: blood red, forest green, ink and bone. */
+/* The "Villain" CI: blood red, ink and bone. */
 @theme {
   --color-ci-red: #7c0504;
   --color-ci-scarlet: #c00000;
-  --color-ci-green: #315635;
   --color-ci-ink: #0b0b0b;
   --color-ci-bone: #ececec;
   --font-display: "Alumni Sans Variable", "IBM Plex Sans Thai", sans-serif;
-  --font-engraved: "Cinzel", serif;
 }
 
-/* Red text (`text-primary`) in the red that reads on ink; fills keep `--primary`. */
-@theme inline {
-  --text-color-primary: var(--sidebar-primary);
-}
-
-/* The browser's own parts (scrollbars, date pickers) follow the dark pages. */
-html {
+/* The page is dark on a light site: carry the ink past its edges (overscroll, scrollbar). */
+html:has([data-coming-soon]) {
   color-scheme: dark;
-}
 
-/*
- * The posters' lettering, on parts staff pages share (`ci:font-display`). The
- * root puts `ci` on <html> for every page but staff tools (lib/site-theme.ts).
- */
-@custom-variant ci (&:is(.ci *));
+  &,
+  & body {
+    background-color: var(--color-ci-ink);
+  }
+}
 
 /* Thai display text falls back to Plex at 700; never fake a heavier weight. */
 @utility font-display {
@@ -74,44 +65,8 @@ html {
   scrollbar-gutter: stable;
 }
 
-/* Big landscape screens, such as a check-in kiosk on a desk monitor or TV. */
-@custom-variant wide (@media (width >= 64rem) and (orientation: landscape));
-/* Declared after `wide` so it wins over it; `2xl:` would lose to `wide:`. */
-@custom-variant wide-xl (@media (width >= 96rem) and (orientation: landscape));
-
 @theme {
   --animate-navigation-progress: navigation-progress 1.2s ease-in-out infinite;
-  /* A light crossing a live match's panel, like a broadcast's. */
-  --animate-sweep: sweep 4s ease-in-out infinite;
-  /* A reel that slides by half its width, so a list drawn twice loops without a seam. */
-  --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
-
-  /* A kiosk result's bar, running down until it clears itself. */
-  --animate-countdown: countdown var(--countdown, 3s) linear forwards;
-
-  @keyframes countdown {
-    to {
-      transform: scaleX(0);
-    }
-  }
-
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-50%);
-    }
-  }
-
-  @keyframes sweep {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(450%);
-    }
-  }
 
   @keyframes navigation-progress {
     from {
@@ -121,108 +76,4 @@ html {
       transform: translateX(300%);
     }
   }
-}
-
-/*
- * Rich text: the staff email and event editors (drawn close to how an email
- * renders) and event pages that show the result. `.rich-text-lg` reads
- * better as page body text.
- */
-@layer components {
-  .tiptap-email,
-  .rich-text {
-    @apply text-sm leading-relaxed text-foreground;
-
-    & > * + * {
-      @apply mt-3;
-    }
-    & h2 {
-      @apply text-xl font-semibold;
-    }
-    & h3 {
-      @apply text-base font-semibold;
-    }
-    & ul {
-      @apply list-disc pl-6;
-    }
-    & ol {
-      @apply list-decimal pl-6;
-    }
-    & li > p {
-      @apply my-1;
-    }
-    & blockquote {
-      @apply border-l-4 border-primary pl-3 text-muted-foreground;
-    }
-    & a {
-      @apply text-primary underline underline-offset-2;
-    }
-    & hr {
-      @apply my-4 border-border;
-    }
-    & img {
-      @apply h-auto max-w-full rounded-lg;
-    }
-    & > :first-child {
-      @apply mt-0;
-    }
-    & img.ProseMirror-selectednode {
-      @apply ring-2 ring-ring;
-    }
-    & p.is-editor-empty:first-child::before {
-      @apply pointer-events-none float-left h-0 text-muted-foreground;
-      content: attr(data-placeholder);
-    }
-  }
-  /* Markdown (MarkdownView) adds what rich text has no blocks for. */
-  .markdown {
-    & h1 {
-      @apply text-2xl font-semibold tracking-tight;
-    }
-    & h2 {
-      @apply mt-6 border-b pb-1;
-    }
-    & h4 {
-      @apply text-sm font-semibold;
-    }
-    & li + li,
-    & li > ul,
-    & li > ol {
-      @apply mt-1;
-    }
-    & code {
-      @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
-    }
-    & pre {
-      @apply overflow-x-auto rounded-lg bg-muted p-3;
-      & code {
-        @apply bg-transparent p-0;
-      }
-    }
-    & table {
-      @apply w-full border-collapse text-left;
-    }
-    & th,
-    & td {
-      @apply border px-2 py-1 align-top;
-    }
-    & th {
-      @apply bg-muted font-semibold;
-    }
-  }
-  .rich-text-lg {
-    @apply text-base leading-7;
-
-    & h2 {
-      @apply mt-6 text-2xl;
-    }
-    & h3 {
-      @apply mt-5 text-lg;
-    }
-  }
-}
-
-/* A page whose nav already carries the stage badge needs no floating one (components/stage-badge.tsx). */
-html:has([data-stage-badge="nav"]) [data-stage-badge="floating"] {
-  display: none;
 }

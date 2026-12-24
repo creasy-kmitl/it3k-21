@@ -15,7 +15,6 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
-import { LoadingButton } from "@/components/loading-button";
 import type { LeadershipApi, LeadershipDepartment, LeadershipSummary } from "@/lib/leadership";
 
 import LeadershipContactButton from "@/components/leadership-contact";
@@ -24,7 +23,6 @@ import LeadershipForm, { type FormMode } from "@/components/leadership-form";
 import type { FilterControl } from "@/hooks/use-filters";
 import { useApis } from "@/lib/api-context";
 import { type ListFilters, listSearchSchema, replacesHistory } from "@/lib/list-search";
-import { toastError } from "@/lib/errors";
 
 export const Route = createFileRoute("/staff/head")({
   validateSearch: (search) => listSearchSchema.parse(search),
@@ -59,9 +57,7 @@ export function HeadPage({ filters }: { filters?: FilterControl<ListFilters> }) 
   const renderActions = useCallback(
     (seat: LeadershipSummary, department?: LeadershipDepartment) => (
       <>
-        {seat.canReveal && (
-          <LeadershipContactButton seat={seat} department={department} api={api} />
-        )}
+        <LeadershipContactButton seat={seat} department={department} api={api} />
         {seat.canEdit && (
           <Button
             variant="ghost"
@@ -126,7 +122,7 @@ function DeleteSeatButton({ seat, api }: { seat: LeadershipSummary; api: Leaders
       toast.success("ลบแล้ว");
       await queryClient.invalidateQueries({ queryKey: ["leadership", "list"] });
     },
-    onError: (error) => toastError(error, "ลบไม่สำเร็จ"),
+    onError: (error) => toast.error(`ลบไม่สำเร็จ: ${error.message}`),
   });
 
   return (
@@ -148,14 +144,9 @@ function DeleteSeatButton({ seat, api }: { seat: LeadershipSummary; api: Leaders
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-          <LoadingButton
-            variant="destructive"
-            icon={Trash2}
-            loading={remove.isPending}
-            onClick={() => remove.mutate()}
-          >
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
             ลบ
-          </LoadingButton>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

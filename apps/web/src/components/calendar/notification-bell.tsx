@@ -1,7 +1,7 @@
 import { Button } from "@it3k/ui/components/button";
 import { Spinner } from "@it3k/ui/components/spinner";
 import { cn } from "@it3k/ui/lib/utils";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Bell, CheckCheck, History, Inbox } from "lucide-react";
 import { useState } from "react";
@@ -11,13 +11,8 @@ import { dateKey, formatBangkok } from "@/lib/bangkok-time";
 import type { CalendarInbox, CalendarNotification } from "@/lib/calendar";
 import { NOTIFICATION_ICONS } from "@/lib/calendar-icons";
 import { describeNotification } from "@/lib/calendar-labels";
-import type { StaffNotices } from "@/lib/staff-notices";
 
 import { SideDrawer } from "./side-drawer";
-import { ErrorState } from "@/components/error-state";
-import { StaffNoticeList } from "@/components/staff-notices";
-import { LoadingButton } from "@/components/loading-button";
-import { toastError } from "@/lib/errors";
 
 function NoticeIcon({ kind }: { kind: CalendarNotification["kind"] }) {
   const Icon = NOTIFICATION_ICONS[kind];
@@ -29,7 +24,6 @@ export function NotificationList({
   inbox,
   onOpen,
   onReadAll,
-  readingAll = false,
   hasMore = false,
   loadingMore = false,
   onLoadMore,
@@ -37,8 +31,6 @@ export function NotificationList({
   inbox: Pick<CalendarInbox, "items" | "unread">;
   onOpen: (target: { itemId: string; startAt?: number; notificationId?: string }) => void;
   onReadAll: () => void;
-  /** Marking every notice read is still running. */
-  readingAll?: boolean;
   /** Whether older notices are left to load. */
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -53,15 +45,10 @@ export function NotificationList({
             การแจ้งเตือน
           </h3>
           {inbox.unread > 0 && (
-            <LoadingButton
-              variant="ghost"
-              size="sm"
-              icon={CheckCheck}
-              loading={readingAll}
-              onClick={onReadAll}
-            >
+            <Button variant="ghost" size="sm" onClick={onReadAll}>
+              <CheckCheck data-icon="inline-start" />
               อ่านทั้งหมด
-            </LoadingButton>
+            </Button>
           )}
         </div>
         {inbox.items.length === 0 ? (
@@ -127,11 +114,9 @@ export function NotificationList({
   );
 }
 
-const NOTICES_KEY = ["staff-notices"];
-
 /** Header bell with the unread count; opens the inbox in a sheet. */
 export function NotificationBell() {
-  const { calendar, staffNotices } = useApis();
+  const { calendar } = useApis();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -145,28 +130,10 @@ export function NotificationBell() {
   });
   const markRead = useMutation({
     mutationFn: (ids: string[] | "all") => calendar.markRead(ids),
-    onError: (error, ids) => {
-      if (ids === "all") toastError(error, "อ่านทั้งหมดไม่สำเร็จ");
-    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["calendar", "notifications"] }),
   });
   // The unread count covers every notice, not just the pages loaded.
-  const unread = inbox.data?.pages[0]?.unread ?? 0;
-  const notices = useQuery({
-    queryKey: NOTICES_KEY,
-    queryFn: () => staffNotices.list(),
-    refetchInterval: 60_000,
-  });
-  const markSeen = useMutation({ mutationFn: (asOf: number) => staffNotices.markSeen(asOf) });
-  const count = unread + (notices.data?.unread ?? 0);
-
-  const openInbox = () => {
-    setOpen(true);
-    if (!notices.data?.unread) return;
-    markSeen.mutate(notices.data.asOf);
-    // Clears the badge but leaves the new rows marked while they are being read.
-    queryClient.setQueryData<StaffNotices>(NOTICES_KEY, { ...notices.data, unread: 0 });
-  };
+  const count = inbox.data?.pages[0]?.unread ?? 0;
 
   return (
     <>
@@ -175,7 +142,7 @@ export function NotificationBell() {
         size="icon-sm"
         className="relative ml-auto"
         aria-label={count > 0 ? `การแจ้งเตือน ${count} รายการใหม่` : "การแจ้งเตือน"}
-        onClick={openInbox}
+        onClick={() => setOpen(true)}
       >
         <Bell />
         {count > 0 && (
@@ -191,30 +158,17 @@ export function NotificationBell() {
         open={open}
         onOpenChange={setOpen}
         title="การแจ้งเตือน"
-        description="งานที่รอคุณ และรายการในปฏิทินที่คุณรับผิดชอบ"
+        description="รายการในปฏิทินที่คุณรับผิดชอบ"
         width="28rem"
       >
-        <div className="flex flex-col gap-6">
-          {notices.data ? (
-            <StaffNoticeList notices={notices.data} onOpen={() => setOpen(false)} />
-          ) : (
-            notices.isError && (
-              <ErrorState
-                error={notices.error}
-                onRetry={notices.refetch}
-                title="โหลดงานที่รออยู่ไม่สำเร็จ"
-                size="sm"
-              />
-            )
-          )}
+        <div>
           {inbox.data ? (
             <NotificationList
-              inbox={{ items: inbox.data.pages.flatMap((page) => page.items), unread }}
+              inbox={{ items: inbox.data.pages.flatMap((page) => page.items), unread: count }}
               hasMore={inbox.hasNextPage}
               loadingMore={inbox.isFetchingNextPage}
               onLoadMore={() => void inbox.fetchNextPage()}
               onReadAll={() => markRead.mutate("all")}
-              readingAll={markRead.isPending && markRead.variables === "all"}
               onOpen={({ itemId, startAt, notificationId }) => {
                 if (notificationId) markRead.mutate([notificationId]);
                 setOpen(false);
@@ -228,12 +182,9 @@ export function NotificationBell() {
               }}
             />
           ) : inbox.isError ? (
-            <ErrorState
-              error={inbox.error}
-              onRetry={inbox.refetch}
-              title="โหลดการแจ้งเตือนไม่สำเร็จ"
-              size="sm"
-            />
+            <p role="alert" className="text-sm text-destructive">
+              โหลดการแจ้งเตือนไม่สำเร็จ
+            </p>
           ) : (
             <p className="text-sm text-muted-foreground">กำลังโหลด</p>
           )}

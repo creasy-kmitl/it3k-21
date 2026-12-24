@@ -1,3 +1,5 @@
+import { Button } from "@it3k/ui/components/button";
+import { Spinner } from "@it3k/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { FileArchive, FileCode, FileImage, Palette, PencilLine, ShieldCheck } from "lucide-react";
 import { useState } from "react";
@@ -10,7 +12,6 @@ import { type QrBrowser, qrBrowser } from "@/lib/qr-export";
 import { fromPresetDesign } from "@/lib/qr-presets";
 import { loadQrSettings } from "@/lib/qr-settings";
 import { UnreadableDesignError, type ZipFormat, type ZipLink, buildQrZip } from "@/lib/qr-zip";
-import { LoadingButton } from "@/components/loading-button";
 
 const STUDIO = "__studio__";
 const PLAIN = "__plain__";
@@ -107,14 +108,7 @@ export function QrZipPanel({
         <OptionSelect
           id="zip-design"
           label="ดีไซน์"
-          icon={Palette}
-          hint={
-            presets.isPending
-              ? "กำลังโหลด preset ของทีม…"
-              : presets.isError
-                ? "โหลด preset ของทีมไม่สำเร็จ ใช้ดีไซน์ล่าสุดหรือขาวดำได้"
-                : "ใช้ preset ของทีม หรือดีไซน์ที่ปรับไว้ล่าสุดในหน้า QR Code บนเครื่องนี้"
-          }
+          hint="ใช้ preset ของทีม หรือดีไซน์ที่ปรับไว้ล่าสุดในหน้า QR Code บนเครื่องนี้"
           options={sources}
           value={source}
           onChange={setSource}
@@ -122,7 +116,6 @@ export function QrZipPanel({
         <OptionSelect
           id="zip-format"
           label="ชนิดไฟล์"
-          icon={FileImage}
           options={FORMATS}
           value={format}
           onChange={setFormat}
@@ -137,16 +130,12 @@ export function QrZipPanel({
           {problem}
         </p>
       )}
-      <LoadingButton
-        icon={FileArchive}
-        loading={progress !== null}
-        disabled={links.length === 0}
-        onClick={() => void download()}
-      >
+      <Button disabled={progress !== null || links.length === 0} onClick={() => void download()}>
+        {progress ? <Spinner data-icon="inline-start" /> : <FileArchive data-icon="inline-start" />}
         {progress
           ? `กำลังสร้าง ${progress.done}/${progress.total}`
           : `ดาวน์โหลด QR ${links.length} อัน (.zip)`}
-      </LoadingButton>
+      </Button>
     </div>
   );
 }

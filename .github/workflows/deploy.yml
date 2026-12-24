@@ -7,14 +7,7 @@ on:
     types: [opened, reopened, synchronize, closed]
 
 concurrency:
-  # One group per stage. Not `github.ref`: a merged PR's `closed` run gets the
-  # base branch as its ref, so it shared a group with the push to that branch.
-  # GitHub keeps only one pending run per group, so merging PRs back to back
-  # cancelled cleanup jobs (leaking previews) and staging deploys.
-  group: >-
-    deploy-${{ github.event_name == 'pull_request'
-      && format('pr-{0}', github.event.number)
-      || github.ref_name }}
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -95,9 +88,6 @@ jobs:
           OAUTH_PROXY_SECRET: ${{ secrets.OAUTH_PROXY_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_SECRET_ID: ${{ secrets.GOOGLE_SECRET_ID }}
-          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
-          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
-          DISCORD_INVITE_URL: ${{ vars.DISCORD_INVITE_URL }}
           PULL_REQUEST: ${{ github.event.number }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -153,6 +143,3 @@ jobs:
           OAUTH_PROXY_SECRET: ${{ secrets.OAUTH_PROXY_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_SECRET_ID: ${{ secrets.GOOGLE_SECRET_ID }}
-          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
-          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
-          DISCORD_INVITE_URL: ${{ vars.DISCORD_INVITE_URL }}

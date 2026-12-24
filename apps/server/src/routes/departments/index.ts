@@ -1,9 +1,8 @@
+import { can } from "@it3k/auth/permissions";
 import {
-  DEPARTMENT_CODE_MAX_LENGTH,
-  DEPARTMENT_CODE_PATTERN,
+  DEPARTMENT_CODES,
   DEPARTMENT_COLORS,
   DEPARTMENT_ICONS,
-  RESERVED_DEPARTMENT_CODES,
   department,
   departmentAppearance,
   leadership,
@@ -15,16 +14,12 @@ import { z } from "zod";
 
 import {
   type CurrentUserEnv,
-  type CurrentUser,
   type RouteDeps,
-  abortUnless,
   constraintError,
-  constraintMessage,
   requireJsonPosts,
   requireUser,
 } from "../../middleware/current-user";
-import { limitJsonBody } from "../../middleware/json-body-limit";
-import { canManageDepartments, departmentManagerIsAsRead } from "../../policies/departments";
+import { validate } from "../../middleware/validation";
 
 const departmentInput = z.object({
   name: z.string().trim().min(1).max(100),
@@ -33,48 +28,22 @@ const departmentInput = z.object({
   color: z.enum(DEPARTMENT_COLORS).optional(),
 });
 
-// Set once, here; PATCH cannot change it (departmentInput has no code).
-// Reserved codes grant rights, so only a migration may hand one out.
-const createInput = departmentInput.extend({
-  // A blank code means none.
-  code: z.preprocess(
-    (value) => (typeof value === "string" && value.trim() === "" ? null : value),
-    z
-      .string()
-      .trim()
-      .max(DEPARTMENT_CODE_MAX_LENGTH)
-      .regex(DEPARTMENT_CODE_PATTERN, "ใช้ได้เฉพาะตัวพิมพ์เล็ก ตัวเลข และขีดกลางทีละตัว")
-      .refine(
-        (code) => !(RESERVED_DEPARTMENT_CODES as readonly string[]).includes(code),
-        "รหัสนี้สงวนไว้ใช้ในระบบ",
-      )
-      .nullish(),
-  ),
-});
+const codeInput = z.strictObject({ code: z.enum(DEPARTMENT_CODES).nullable() });
 
-const HAS_CODE = "ฝ่ายที่มีรหัสแล้วลบไม่ได้";
-const HOLDS_SEAT = "บัญชีนี้ดำรงตำแหน่งหัวหน้าหรือรองหัวหน้าฝ่าย ถอดออกจากตำแหน่งก่อน";
+const HOLDS_SEAT = "This account holds a head/vicehead seat; detach it from the seat first";
 
 function isUniqueViolation(error: unknown) {
   return constraintError(error) === "unique";
 }
 
-// Recheck canManageDepartments before any mutation, including self-assignment.
-function stillAuthorized(actor: CurrentUser) {
-  return departmentManagerIsAsRead(actor);
-}
-
-const STALE = "สิทธิ์หรือข้อมูลเปลี่ยนไปแล้ว กรุณาโหลดใหม่แล้วลองอีกครั้ง";
-
 export const createDepartmentRoutes = (deps: RouteDeps) =>
   new Hono<CurrentUserEnv>()
     .use(requireJsonPosts)
     .use(requireUser(deps))
-    .use(limitJsonBody)
 
     .get("/", async (c) => {
-      if (!canManageDepartments(c.var.user)) {
-        return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      if (!can(c.var.user.role, { department: ["read"] })) {
+        return c.json({ message: "Forbidden" }, 403);
       }
       const db = c.var.db;
       const rows = await db
@@ -97,8 +66,8 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
     })
 
     .get("/:id", async (c) => {
-      if (!canManageDepartments(c.var.user)) {
-        return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      if (!can(c.var.user.role, { department: ["read"] })) {
+        return c.json({ message: "Forbidden" }, 403);
       }
       const db = c.var.db;
       const row = await db.query.department.findFirst({
@@ -111,91 +80,67 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
         },
       });
       if (!row) {
-        return c.json({ message: "ไม่พบฝ่ายนี้" }, 404);
+        return c.json({ message: "Department not found" }, 404);
       }
       return c.json(departmentAppearance(row));
     })
 
     .post("/", async (c) => {
-      if (!canManageDepartments(c.var.user)) {
-        return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      if (!can(c.var.user.role, { department: ["create"] })) {
+        return c.json({ message: "Forbidden" }, 403);
       }
-      const parsed = createInput.safeParse(await c.req.json().catch(() => null));
+      const parsed = departmentInput.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) {
-        return c.json({ message: "ข้อมูลไม่ถูกต้อง", issues: parsed.error.issues }, 400);
+        return c.json({ message: "Invalid input", issues: parsed.error.issues }, 400);
       }
       const db = c.var.db;
       try {
-        const [, rows] = await db.batch([
-          abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
-          db
-            .insert(department)
-            .values({ ...parsed.data, code: parsed.data.code ?? null })
-            .returning(),
-        ]);
-        const [row] = rows;
+        const [row] = await db.insert(department).values(parsed.data).returning();
         if (!row) throw new Error("Department insert returned no row");
         return c.json(departmentAppearance(row), 201);
       } catch (error) {
-        if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
         if (isUniqueViolation(error)) {
-          return constraintMessage(error)?.includes("department.code")
-            ? c.json({ message: "มีฝ่ายอื่นใช้รหัสนี้แล้ว" }, 409)
-            : c.json({ message: "มีฝ่ายชื่อนี้แล้ว" }, 409);
+          return c.json({ message: "Department name already exists" }, 409);
         }
         throw error;
       }
     })
 
     .patch("/:id", async (c) => {
-      if (!canManageDepartments(c.var.user)) {
-        return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      if (!can(c.var.user.role, { department: ["update"] })) {
+        return c.json({ message: "Forbidden" }, 403);
       }
       const id = c.req.param("id");
       const parsed = departmentInput.partial().safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) {
-        return c.json({ message: "ข้อมูลไม่ถูกต้อง", issues: parsed.error.issues }, 400);
+        return c.json({ message: "Invalid input", issues: parsed.error.issues }, 400);
       }
       const db = c.var.db;
       try {
-        const [, rows] = await db.batch([
-          abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
-          db
-            .update(department)
-            .set({ ...parsed.data, updatedAt: new Date() })
-            .where(eq(department.id, id))
-            .returning(),
-        ]);
-        const [row] = rows;
+        const [row] = await db
+          .update(department)
+          .set({ ...parsed.data, updatedAt: new Date() })
+          .where(eq(department.id, id))
+          .returning();
         if (!row) {
-          return c.json({ message: "ไม่พบฝ่ายนี้" }, 404);
+          return c.json({ message: "Department not found" }, 404);
         }
         return c.json(departmentAppearance(row));
       } catch (error) {
-        if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
         if (isUniqueViolation(error)) {
-          return c.json({ message: "มีฝ่ายชื่อนี้แล้ว" }, 409);
+          return c.json({ message: "Department name already exists" }, 409);
         }
         throw error;
       }
     })
 
     .delete("/:id", async (c) => {
-      if (!canManageDepartments(c.var.user)) {
-        return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      if (!can(c.var.user.role, { department: ["delete"] })) {
+        return c.json({ message: "Forbidden" }, 403);
       }
       const id = c.req.param("id");
       const db = c.var.db;
-      const hasLeaders = "ถอดหัวหน้าและรองหัวหน้าฝ่ายออกก่อนลบฝ่ายนี้";
-      // Codes are permanent ids, and some carry rights; the
-      // lock_department_codes trigger refuses the delete too.
-      const [target] = await db
-        .select({ code: department.code })
-        .from(department)
-        .where(eq(department.id, id));
-      if (target && target.code !== null) {
-        return c.json({ message: HAS_CODE }, 409);
-      }
+      const hasLeaders = "Remove this department's head and vicehead before deleting it";
       const [seat] = await db
         .select({ id: leadership.id })
         .from(leadership)
@@ -205,19 +150,14 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
         return c.json({ message: hasLeaders }, 409);
       }
       try {
-        const [, , deleted] = await db.batch([
-          abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
+        const [, deleted] = await db.batch([
           db.update(user).set({ departmentId: null }).where(eq(user.departmentId, id)),
           db.delete(department).where(eq(department.id, id)).returning({ id: department.id }),
         ]);
         if (deleted.length === 0) {
-          return c.json({ message: "ไม่พบฝ่ายนี้" }, 404);
+          return c.json({ message: "Department not found" }, 404);
         }
       } catch (error) {
-        if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
-        if (constraintError(error) === "protected") {
-          return c.json({ message: HAS_CODE }, 409);
-        }
         // A seat created between the check and the batch; the FK rolls it back.
         if (constraintError(error) === "foreign-key") {
           return c.json({ message: hasLeaders }, 409);
@@ -227,14 +167,37 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
       return c.body(null, 204);
     })
 
+    .patch("/:id/code", validate("json", codeInput), async (c) => {
+      if (!can(c.var.user.role, { department: ["update"] })) {
+        return c.json({ message: "Forbidden" }, 403);
+      }
+      const { code } = c.req.valid("json");
+      try {
+        const [row] = await c.var.db
+          .update(department)
+          .set({ code, updatedAt: new Date() })
+          .where(eq(department.id, c.req.param("id")))
+          .returning({ id: department.id, code: department.code });
+        if (!row) {
+          return c.json({ message: "Department not found" }, 404);
+        }
+        return c.json(row, 200);
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          return c.json({ message: "Another department already has this code" }, 409);
+        }
+        throw error;
+      }
+    })
+
     .put("/:id/members/:userId", async (c) => {
-      if (!canManageDepartments(c.var.user)) {
-        return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      if (!can(c.var.user.role, { department: ["assign"] })) {
+        return c.json({ message: "Forbidden" }, 403);
       }
       const db = c.var.db;
       const target = await db.query.department.findFirst({ where: { id: c.req.param("id") } });
       if (!target) {
-        return c.json({ message: "ไม่พบฝ่ายนี้" }, 404);
+        return c.json({ message: "Department not found" }, 404);
       }
       const userId = c.req.param("userId");
       // A seat's account must stay in the seat's department. Checked in the
@@ -243,32 +206,23 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
         .select({ id: leadership.id })
         .from(leadership)
         .where(and(eq(leadership.userId, userId), ne(leadership.departmentId, target.id)));
-      try {
-        const [, rows] = await db.batch([
-          abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
-          db
-            .update(user)
-            .set({ departmentId: target.id })
-            .where(and(eq(user.id, userId), notExists(seatElsewhere)))
-            .returning({ id: user.id, departmentId: user.departmentId }),
-        ]);
-        const [row] = rows;
-        if (!row) {
-          const [found] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId));
-          return found
-            ? c.json({ message: HOLDS_SEAT }, 409)
-            : c.json({ message: "ไม่พบผู้ใช้นี้" }, 404);
-        }
-        return c.json(row);
-      } catch (error) {
-        if (constraintError(error)) return c.json({ message: STALE }, 409);
-        throw error;
+      const [row] = await db
+        .update(user)
+        .set({ departmentId: target.id })
+        .where(and(eq(user.id, userId), notExists(seatElsewhere)))
+        .returning({ id: user.id, departmentId: user.departmentId });
+      if (!row) {
+        const [found] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId));
+        return found
+          ? c.json({ message: HOLDS_SEAT }, 409)
+          : c.json({ message: "User not found" }, 404);
       }
+      return c.json(row);
     })
 
     .delete("/:id/members/:userId", async (c) => {
-      if (!canManageDepartments(c.var.user)) {
-        return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      if (!can(c.var.user.role, { department: ["assign"] })) {
+        return c.json({ message: "Forbidden" }, 403);
       }
       const db = c.var.db;
       const userId = c.req.param("userId");
@@ -277,25 +231,16 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
         .select({ id: leadership.id })
         .from(leadership)
         .where(eq(leadership.userId, userId));
-      try {
-        const [, rows] = await db.batch([
-          abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
-          db
-            .update(user)
-            .set({ departmentId: null })
-            .where(and(member, notExists(seat)))
-            .returning({ id: user.id }),
-        ]);
-        const [row] = rows;
-        if (!row) {
-          const [found] = await db.select({ id: user.id }).from(user).where(member);
-          return found
-            ? c.json({ message: HOLDS_SEAT }, 409)
-            : c.json({ message: "ไม่พบสมาชิกนี้" }, 404);
-        }
-        return c.body(null, 204);
-      } catch (error) {
-        if (constraintError(error)) return c.json({ message: STALE }, 409);
-        throw error;
+      const [row] = await db
+        .update(user)
+        .set({ departmentId: null })
+        .where(and(member, notExists(seat)))
+        .returning({ id: user.id });
+      if (!row) {
+        const [found] = await db.select({ id: user.id }).from(user).where(member);
+        return found
+          ? c.json({ message: HOLDS_SEAT }, 409)
+          : c.json({ message: "Member not found" }, 404);
       }
+      return c.body(null, 204);
     });

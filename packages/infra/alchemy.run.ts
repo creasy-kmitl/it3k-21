@@ -9,14 +9,13 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
 import { LEGACY_ZONE, OWNER, REPOSITORY, ZONE } from "./repo.ts";
-import { disabledAxiomProviders, preserveAxiomResources } from "./stacks/disabled-axiom.ts";
 
 /**
  * Public hostnames, derived from the stage so every environment gets its own
  * pair and no two stages fight over the same record.
  *
- *   prod    -> it3kings.com       / api.it3kings.com       / docs.it3kings.com
- *   pr-42   -> pr-42.it3kings.com / api-pr-42.it3kings.com / docs-pr-42.it3kings.com
+ *   prod    -> it3kings.com       / api.it3kings.com
+ *   pr-42   -> pr-42.it3kings.com / api-pr-42.it3kings.com
  *
  * Read synchronously from `ALCHEMY_STAGE` because `domain` is a plain prop,
  * not an Input. CI sets that variable instead of passing `--stage`.
@@ -35,7 +34,7 @@ const hostnames = (() => {
   const stage = process.env.ALCHEMY_STAGE;
   if (!stage) return undefined;
   if (stage === "prod") {
-    return { web: ZONE, api: `api.${ZONE}`, docs: `docs.${ZONE}` };
+    return { web: ZONE, api: `api.${ZONE}` };
   }
   const slug = stage
     .toLowerCase()
@@ -44,7 +43,6 @@ const hostnames = (() => {
   return {
     web: `${slug}.${ZONE}`,
     api: `api-${slug}.${ZONE}`,
-    docs: `docs-${slug}.${ZONE}`,
   };
 })();
 
@@ -61,16 +59,14 @@ const redirects = (() => {
       return {
         web: [`it3k.${LEGACY_ZONE}`, `www.${ZONE}`],
         api: [`it3k-api.${LEGACY_ZONE}`],
-        docs: [`it3k-docs.${LEGACY_ZONE}`],
       };
     case "staging":
       return {
         web: [`it3k-staging.${LEGACY_ZONE}`],
         api: [`it3k-api-staging.${LEGACY_ZONE}`],
-        docs: [`it3k-docs-staging.${LEGACY_ZONE}`],
       };
     default:
-      return { web: [], api: [], docs: [] };
+      return { web: [], api: [] };
   }
 })();
 
@@ -96,61 +92,9 @@ const AUTH_RELAY_URL = `https://api-staging.${ZONE}`;
 const isPreviewStage = process.env.ALCHEMY_STAGE?.startsWith("pr-") ?? false;
 const isAuthRelay = process.env.ALCHEMY_STAGE === "staging";
 
-/**
- * Without a hint D1 lives near whoever creates it, and CI's runners are in the
- * US: staging's first database sat in Virginia, 280 ms away per query. So the
- * stages CI creates are told to live in Asia.
- *
- * prod is left out on purpose. Its database is in Singapore already, and
- * alchemy replaces a database whose hint changes, even from none to where it is.
- *
- * staging names the copy made by `stacks/copy-d1.ts`, which must exist before
- * this deploys: alchemy uses the database that has the name, and creates an
- * empty one if none does.
- */
-const ciStage = hostnames && process.env.ALCHEMY_STAGE;
-const databaseHome =
-  ciStage && ciStage !== "prod"
-    ? {
-        primaryLocationHint: "apac" as const,
-        ...(ciStage === "staging" && { name: "it3k-database-staging-apac" }),
-      }
-    : {};
-
 export const db = Cloudflare.D1.Database("database", {
   migrations: "../../packages/db/src/migrations",
-  ...databaseHome,
-  // Keeps staging's old database when the copy takes its place.
-}).pipe(Alchemy.RemovalPolicy.retain(ciStage === "staging"));
-
-export const uploads = Cloudflare.R2.Bucket("uploads", {
-  // PR previews are disposable; persistent stages never empty a bucket on destroy.
-  forceDestroy: isPreviewStage,
 });
-
-/**
- * Every stage sends from the same address. `mail.it3kings.com` is onboarded to
- * Email Sending once for the whole account (`wrangler email sending enable
- * mail.it3kings.com`), not per stage, so no stage can tear it down on destroy.
- * Kept in sync with `EMAIL_FROM` in apps/server/src/email/mailer.ts.
- */
-export const EMAIL_FROM = "noreply@mail.it3kings.com";
-
-/**
- * Under `alchemy dev` the binding is simulated: `send()` writes each message
- * to `.alchemy/local/email` as a `.eml` and delivers nothing.
- */
-export const email = Cloudflare.Email.SendEmail("EMAIL", {
-  allowedSenderAddresses: [EMAIL_FROM],
-});
-
-/**
- * Routes put emails here and return; the server's `queue()` handler renders
- * and sends them. A slow or failing send never holds up or fails the write
- * that caused it, and a broadcast to a few thousand people is split into
- * small batches instead of one request's worth of subrequests.
- */
-export const emailQueue = Cloudflare.Queues.Queue("email-queue");
 
 // Local logs stay in the terminal unless Axiom is explicitly enabled.
 // Deployments always provision Axiom, regardless of the dev setting.
@@ -160,12 +104,8 @@ export const axiomEnabled = Effect.gen(function* () {
 }).pipe(Effect.orDie);
 
 export const axiomProviders = Layer.unwrap(
-  axiomEnabled.pipe(
-    Effect.map((enabled) => (enabled ? Axiom.providers() : disabledAxiomProviders)),
-  ),
+  axiomEnabled.pipe(Effect.map((enabled) => (enabled ? Axiom.providers() : Layer.empty))),
 );
-
-const stackState = Cloudflare.state();
 
 /**
  * Axiom's Personal plan caps the whole org at three datasets, so a dataset
@@ -183,7 +123,6 @@ const stackState = Cloudflare.state();
 export const observability = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
   if (!(yield* axiomEnabled)) {
-    yield* preserveAxiomResources.pipe(Effect.provide(stackState));
     return {
       runtimeEnv: {
         // Keep bindings as strings even when the remote drain is disabled.
@@ -257,13 +196,6 @@ export const server = Cloudflare.Worker("server", {
   },
   env: {
     DB: db,
-    UPLOADS: uploads,
-    // Resizes uploaded pictures (apps/server/src/routes/files/variants.ts).
-    // `alchemy dev` runs it locally through Sharp.
-    IMAGES: Cloudflare.Images.Images("IMAGES"),
-    EMAIL: email,
-    EMAIL_QUEUE: emailQueue,
-    LIVE_HUB: Cloudflare.DurableObject("LiveScoreHub"),
     // The web worker is created after this one, so its URL can't be referenced
     // here without a cycle — deriving both from the stage breaks it. Without a
     // stage there is no public hostname yet, so point at the local dev port.
@@ -272,13 +204,6 @@ export const server = Cloudflare.Worker("server", {
     BETTER_AUTH_URL: Cloudflare.Worker.URL,
     GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID"),
     GOOGLE_SECRET_ID: Config.Redacted("GOOGLE_SECRET_ID"),
-    // Optional on every stage: empty values turn Discord linking off.
-    DISCORD_CLIENT_ID: Config.String("DISCORD_CLIENT_ID").pipe(Config.withDefault("")),
-    DISCORD_CLIENT_SECRET: Config.Redacted("DISCORD_CLIENT_SECRET").pipe(
-      Config.withDefault(Redacted.make("")),
-    ),
-    // Public and optional: the esports Discord invite the web offers after linking.
-    DISCORD_INVITE_URL: Config.String("DISCORD_INVITE_URL").pipe(Config.withDefault("")),
     // Equal to BETTER_AUTH_URL unless this is a preview, and the plugin
     // skips proxying entirely when the two match.
     AUTH_PROXY_URL: isPreviewStage ? AUTH_RELAY_URL : Cloudflare.Worker.URL,
@@ -300,7 +225,6 @@ export const server = Cloudflare.Worker("server", {
   dev: {
     port: 3000,
   },
-  crons: ["0 * * * *"],
   // `?? null` matters: alchemy reads `domain: undefined` as "don't manage
   // custom domains" and leaves whatever is attached in place, while `null`
   // explicitly detaches. Without it a stage that once held a hostname keeps
@@ -320,22 +244,11 @@ export default Alchemy.Stack(
   "it3k",
   {
     providers: Layer.mergeAll(Cloudflare.providers(), axiomProviders, GitHub.providers()),
-    state: stackState,
+    state: Cloudflare.state(),
   },
   Effect.gen(function* () {
     const observabilityResources = yield* observability;
     const serverWorker = yield* server;
-    const queue = yield* emailQueue;
-    yield* Cloudflare.Queues.Consumer("email-consumer", {
-      queueId: queue.queueId,
-      scriptName: serverWorker.workerName,
-      settings: {
-        batchSize: 10,
-        maxRetries: 5,
-        maxWaitTimeMs: 2000,
-        retryDelay: 30,
-      },
-    });
     const webWorker = yield* Cloudflare.Website.Vite("web", {
       rootDir: "../../apps/web",
       compatibility: {
@@ -348,11 +261,6 @@ export default Alchemy.Stack(
         // so the stage reaches it the same way the API URL does: only
         // `VITE_`-prefixed keys are inlined into `import.meta.env`.
         VITE_DEPLOY_ENV: observabilityBindings.DEPLOY_ENV,
-        // The staff sidebar links to the guide. `docsWorker.url` can't be used
-        // here because the docs worker already takes this worker's URL, so the
-        // two would depend on each other. The hostname is known up front in CI;
-        // elsewhere the web app falls back to the local docs dev server.
-        ...(hostnames ? { VITE_DOCS_URL: `https://${hostnames.docs}` } : {}),
         // Short links live on the web host (`/l/<slug>`) but are answered by
         // the API, which holds the database. A service binding hands the
         // request straight over, with no second trip through the internet.
@@ -362,27 +270,6 @@ export default Alchemy.Stack(
         port: 3001,
       },
       domain: hostnames ? { name: hostnames.web, redirects: redirects.web } : null,
-      // See `workersDev` on the server worker.
-      workersDev: !hostnames,
-    });
-
-    // The user guide (Fumadocs). It holds no data and calls no API; it only
-    // links back to the web worker of the same stage.
-    const docsWorker = yield* Cloudflare.Website.Vite("docs", {
-      rootDir: "../../apps/docs",
-      compatibility: {
-        flags: ["nodejs_compat"],
-      },
-      env: {
-        VITE_WEB_URL: webWorker.url.as<string>(),
-        // Only prod's guide may be indexed; see src/lib/deploy-stage.ts.
-        VITE_DEPLOY_ENV: observabilityBindings.DEPLOY_ENV,
-      },
-      dev: {
-        // 3002 is where a second `alchemy dev` lands; 3003 is the email preview.
-        port: 3004,
-      },
-      domain: hostnames ? { name: hostnames.docs, redirects: redirects.docs } : null,
       // See `workersDev` on the server worker.
       workersDev: !hostnames,
     });
@@ -398,7 +285,6 @@ export default Alchemy.Stack(
 
 **Web:** ${webWorker.url}
 **API:** ${serverWorker.url}
-**Docs:** ${docsWorker.url}
 
 Stage \`${process.env.ALCHEMY_STAGE}\` — built from commit ${process.env.GITHUB_SHA?.slice(0, 7)}.
 
@@ -410,7 +296,6 @@ _This comment updates automatically with each push, and the stage is destroyed w
     return {
       web: webWorker.url,
       server: serverWorker.url,
-      docs: docsWorker.url,
       axiomDataset: observabilityResources.runtimeEnv.AXIOM_DATASET,
     };
   }),

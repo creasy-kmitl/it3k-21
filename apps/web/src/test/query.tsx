@@ -1,6 +1,6 @@
 // Test-only: renders UI with a fresh, non-retrying QueryClient, plus a fake
 // leadership API whose methods fail loudly unless a test provides them.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { RouteComponent } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -10,16 +10,7 @@ import type { CalendarApi, CalendarItem } from "@/lib/calendar";
 import type { LeadershipApi, LeadershipPage, LeadershipSummary } from "@/lib/leadership";
 import type { LinksApi, ShortLink } from "@/lib/links";
 import type { QrPresetsApi } from "@/lib/qr-presets";
-import type { SportsApi } from "@/lib/sports";
-import type { SportRulesApi } from "@/lib/sport-rules";
-import type { RegistrationsApi } from "@/lib/registrations";
-import type { AthletesApi } from "@/lib/athletes";
-import type { EventsApi } from "@/lib/events";
-import type { VenuesApi } from "@/lib/venues";
-import type { EmailsApi } from "@/lib/emails";
-import type { TicketsApi } from "@/lib/tickets";
 import type { UsersApi } from "@/lib/users";
-import type { InvitationsApi } from "@/lib/invitations";
 
 /** Narrows a value a test expects to exist, failing loudly when it does not. */
 export function defined<T>(value: T | null | undefined, what = "value"): T {
@@ -36,10 +27,6 @@ export function renderWithQuery(ui: ReactNode) {
 
 /** Opens a select from its trigger and picks the option with this label. */
 export async function choose(trigger: HTMLElement, option: string) {
-  // A select fed by a request stays disabled (aria-busy) until its choices load.
-  await waitFor(() => {
-    if (trigger.getAttribute("aria-busy") === "true") throw new Error("choices still loading");
-  });
   fireEvent.click(trigger);
   const item = await screen.findByRole("option", { name: option });
   // Base UI ignores mouse clicks that did not start on the item.
@@ -51,181 +38,24 @@ function unexpected(name: string) {
   return () => Promise.reject(new Error(`Unexpected call to ${name}`));
 }
 
-/**
- * A fake of any API client: methods a test passes in answer, every other one
- * fails loudly. Clients that grow new methods need no change here.
- */
-export function loudFake<T extends object>(name: string, overrides: Partial<T> = {}): T {
-  return new Proxy(overrides as T, {
-    get(target, prop, receiver) {
-      if (typeof prop === "symbol" || prop === "then") return Reflect.get(target, prop, receiver);
-      if (prop in target) return Reflect.get(target, prop, receiver);
-      return unexpected(`${name}.${prop}`);
-    },
-  });
-}
-
 export function fakeUsersApi(overrides: Partial<UsersApi> = {}): UsersApi {
   return {
     me: unexpected("me"),
     list: unexpected("list"),
     assign: unexpected("assign"),
     setAdmin: unexpected("setAdmin"),
-    setStorage: unexpected("setStorage"),
-    setInstitution: unexpected("setInstitution"),
     ...overrides,
   };
 }
 
 /** Every API client as a fake; each fails loudly unless a test provides it. */
-export function fakeApis(
-  apis: Partial<Omit<Apis, "files">> & { files?: Partial<Apis["files"]> } = {},
-): Apis {
+export function fakeApis(apis: Partial<Apis> = {}): Apis {
   return {
     leadership: apis.leadership ?? fakeApi(),
     users: apis.users ?? fakeUsersApi(),
     calendar: apis.calendar ?? fakeCalendarApi(),
     links: apis.links ?? fakeLinksApi(),
     qrPresets: apis.qrPresets ?? fakeQrPresetsApi(),
-    profile: apis.profile ?? {
-      discord: unexpected("profile.discord"),
-      me: unexpected("profile.me"),
-      saveDraft: unexpected("profile.saveDraft"),
-      submit: unexpected("profile.submit"),
-    },
-    files: {
-      list: unexpected("files.list"),
-      remove: unexpected("files.remove"),
-      upload: unexpected("files.upload"),
-      setAccess: unexpected("files.setAccess"),
-      ...apis.files,
-    },
-    sports: apis.sports ?? fakeSportsApi(),
-    sportRules: apis.sportRules ?? fakeSportRulesApi(),
-    registrations: apis.registrations ?? fakeRegistrationsApi(),
-    athletes: apis.athletes ?? fakeAthletesApi(),
-    venues: apis.venues ?? fakeVenuesApi(),
-    events: apis.events ?? fakeEventsApi(),
-    tickets: apis.tickets ?? fakeTicketsApi(),
-    emails: apis.emails ?? fakeEmailsApi(),
-    invitations: apis.invitations ?? fakeInvitationsApi(),
-    competitionDivisions: apis.competitionDivisions ?? loudFake("competitionDivisions"),
-    competitionTeams: apis.competitionTeams ?? loudFake("competitionTeams"),
-    competitionMatches: apis.competitionMatches ?? loudFake("competitionMatches"),
-    competitionScores: apis.competitionScores ?? loudFake("competitionScores"),
-    competitionCheckins: apis.competitionCheckins ?? loudFake("competitionCheckins"),
-    publicCompetition: apis.publicCompetition ?? loudFake("publicCompetition"),
-    publicVenues: apis.publicVenues ?? loudFake("publicVenues"),
-    botTokens: apis.botTokens ?? loudFake("botTokens"),
-    staffNotices: apis.staffNotices ?? loudFake("staffNotices"),
-  };
-}
-
-export function fakeInvitationsApi(overrides: Partial<InvitationsApi> = {}): InvitationsApi {
-  return {
-    list: unexpected("invitations.list"),
-    create: unexpected("invitations.create"),
-    resend: unexpected("invitations.resend"),
-    revoke: unexpected("invitations.revoke"),
-    ...overrides,
-  };
-}
-
-export function fakeEmailsApi(overrides: Partial<EmailsApi> = {}): EmailsApi {
-  return {
-    audiences: unexpected("emails.audiences"),
-    recipients: unexpected("emails.recipients"),
-    preview: unexpected("emails.preview"),
-    send: unexpected("emails.send"),
-    history: unexpected("emails.history"),
-    ...overrides,
-  };
-}
-
-export function fakeTicketsApi(overrides: Partial<TicketsApi> = {}): TicketsApi {
-  return {
-    mine: unexpected("tickets.mine"),
-    openEvents: unexpected("tickets.openEvents"),
-    event: unexpected("tickets.event"),
-    ticketsFor: unexpected("tickets.ticketsFor"),
-    claim: unexpected("tickets.claim"),
-    cancel: unexpected("tickets.cancel"),
-    ...overrides,
-  };
-}
-
-export function fakeRegistrationsApi(overrides: Partial<RegistrationsApi> = {}): RegistrationsApi {
-  return {
-    me: unexpected("registrations.me"),
-    checkinCode: unexpected("registrations.checkinCode"),
-    register: unexpected("registrations.register"),
-    update: unexpected("registrations.update"),
-    withdraw: unexpected("registrations.withdraw"),
-    linkDiscord: unexpected("registrations.linkDiscord"),
-    unlinkDiscord: unexpected("registrations.unlinkDiscord"),
-    ...overrides,
-  };
-}
-
-export function fakeAthletesApi(overrides: Partial<AthletesApi> = {}): AthletesApi {
-  return {
-    list: unexpected("athletes.list"),
-    names: unexpected("athletes.names"),
-    exportAll: unexpected("athletes.exportAll"),
-    review: unexpected("athletes.review"),
-    edit: unexpected("athletes.edit"),
-    ...overrides,
-  };
-}
-
-export function fakeVenuesApi(overrides: Partial<VenuesApi> = {}): VenuesApi {
-  return {
-    list: unexpected("venues.list"),
-    create: unexpected("venues.create"),
-    update: unexpected("venues.update"),
-    remove: unexpected("venues.remove"),
-    createCategory: unexpected("venues.createCategory"),
-    updateCategory: unexpected("venues.updateCategory"),
-    removeCategory: unexpected("venues.removeCategory"),
-    orderCategories: unexpected("venues.orderCategories"),
-    ...overrides,
-  };
-}
-
-export function fakeEventsApi(overrides: Partial<EventsApi> = {}): EventsApi {
-  return {
-    list: unexpected("events.list"),
-    get: unexpected("events.get"),
-    create: unexpected("events.create"),
-    update: unexpected("events.update"),
-    remove: unexpected("events.remove"),
-    participants: unexpected("events.participants"),
-    checkIn: unexpected("events.checkIn"),
-    undoCheckIn: unexpected("events.undoCheckIn"),
-    ...overrides,
-  };
-}
-
-export function fakeSportsApi(overrides: Partial<SportsApi> = {}): SportsApi {
-  return {
-    list: unexpected("sports.list"),
-    create: unexpected("sports.create"),
-    update: unexpected("sports.update"),
-    remove: unexpected("sports.remove"),
-    createDivision: unexpected("sports.createDivision"),
-    updateDivision: unexpected("sports.updateDivision"),
-    removeDivision: unexpected("sports.removeDivision"),
-    ...overrides,
-  };
-}
-
-export function fakeSportRulesApi(overrides: Partial<SportRulesApi> = {}): SportRulesApi {
-  return {
-    sport: unexpected("sportRules.sport"),
-    division: unexpected("sportRules.division"),
-    saveSport: unexpected("sportRules.saveSport"),
-    saveDivision: unexpected("sportRules.saveDivision"),
-    ...overrides,
   };
 }
 
@@ -272,7 +102,6 @@ export function summary(overrides: Partial<LeadershipSummary> = {}): LeadershipS
     displayName: "Arthit",
     canEdit: false,
     canDelete: false,
-    canReveal: true,
     ...overrides,
   };
 }

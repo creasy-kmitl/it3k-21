@@ -1,3 +1,4 @@
+import { can } from "@it3k/auth/permissions";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -7,7 +8,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@it3k/ui/components/alert-dialog";
-import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
 import {
   Card,
@@ -17,58 +17,45 @@ import {
   CardHeader,
   CardTitle,
 } from "@it3k/ui/components/card";
-import { Field } from "@it3k/ui/components/field";
 import { Input } from "@it3k/ui/components/input";
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import {
-  Building2,
-  Hash,
-  Palette,
-  Pencil,
-  Plus,
-  Save,
-  Sparkles,
-  TextAlignStart,
-  Trash2,
-  Users,
-  X,
-} from "lucide-react";
-import { useId, useState } from "react";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@it3k/ui/components/select";
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { Building2, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import {
   DEPARTMENT_COLORS,
   DEPARTMENT_COLOR_KEYS,
+  DEPARTMENT_ICONS,
   DEPARTMENT_ICON_KEYS,
   DepartmentIcon,
   type DepartmentColorKey,
   type DepartmentIconKey,
 } from "@/components/department-icon";
-import { FormLabel } from "@/components/form-dialog";
-import { IconSelect, type IconSelectItem } from "@/components/icon-select";
-import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
 import { type Department, type DepartmentInput, departmentsApi } from "@/lib/departments";
-import { DEPARTMENT_CODE_MAX_LENGTH, DEPARTMENT_CODE_PATTERN } from "@it3k/db/department-codes";
-import { ApiError, isSignedOut } from "@/lib/leadership";
-import { toastError } from "@/lib/errors";
-import { meQuery } from "@/lib/users";
+import { isSignedOut } from "@/lib/leadership";
 
 export const Route = createFileRoute("/staff/departments")({
   component: RouteComponent,
+  beforeLoad: ({ context }) => {
+    if (!can(context.session.data?.user.role, { department: ["read"] })) {
+      throw redirect({ to: "/staff/dashboard" });
+    }
+  },
   // Not a query, so the router's 401 handling does not see it: sign in and come back.
-  // The API decides who runs this page (admins and ทะเบียน KMITL leaders); everyone else goes
-  // home, without asking for a list they would be refused. A 403 can still come if rights change.
-  loader: async ({ location, context }) => {
+  loader: async ({ location }) => {
     try {
-      const me = await context.queryClient.ensureQueryData(meQuery());
-      if (!me.canManageDepartments) throw redirect({ to: "/staff/dashboard" });
       return await departmentsApi.list();
     } catch (error) {
       if (isSignedOut(error)) throw redirect({ to: "/login", search: { to: location.href } });
-      if (error instanceof ApiError && error.status === 403) {
-        throw redirect({ to: "/staff/dashboard" });
-      }
       throw error;
     }
   },
@@ -76,11 +63,13 @@ export const Route = createFileRoute("/staff/departments")({
 
 function RouteComponent() {
   const departments = Route.useLoaderData();
+  const { session } = Route.useRouteContext();
   const router = useRouter();
-  // Everyone the API lets read departments may also create, edit and delete them.
-  const canCreate = true;
-  const canDelete = true;
-  const canEdit = true;
+  const user = session.data?.user;
+
+  const canCreate = can(user?.role, { department: ["create"] });
+  const canDelete = can(user?.role, { department: ["delete"] });
+  const canEdit = can(user?.role, { department: ["update"] });
 
   async function run(action: () => Promise<unknown>, success: string) {
     try {
@@ -93,7 +82,7 @@ function RouteComponent() {
         void router.navigate({ to: "/login", search: { to: router.state.location.href } });
         return false;
       }
-      toastError(error, "บันทึกไม่สำเร็จ");
+      toast.error(error instanceof Error ? error.message : "เกิดข้อผิดพลาด กรุณาลองอีกครั้ง");
       return false;
     }
   }
@@ -117,7 +106,9 @@ function RouteComponent() {
             department={d}
             canEdit={canEdit}
             canDelete={canDelete}
-            onUpdate={(input) => run(() => departmentsApi.update(d.id, input), "บันทึกแล้ว")}
+            onUpdate={(input) =>
+              run(() => departmentsApi.update(d.id, input), "บันทึกแล้ว")
+            }
             onDelete={() => run(() => departmentsApi.remove(d.id), "ลบแล้ว")}
           />
         ))}
@@ -126,7 +117,7 @@ function RouteComponent() {
   );
 }
 
-export function DepartmentItem({
+function DepartmentItem({
   department,
   canEdit,
   canDelete,
@@ -140,8 +131,6 @@ export function DepartmentItem({
   onDelete: () => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
-  // Codes are permanent ids; the server refuses to delete a coded department.
-  const deletable = canDelete && department.code === null;
 
   if (editing) {
     return (
@@ -167,18 +156,13 @@ export function DepartmentItem({
           <CardTitle className="flex items-center gap-2">
             <DepartmentIcon department={department} />
             {department.name}
-            {department.code !== null && (
-              <Badge variant="secondary" title="รหัสฝ่าย: เปลี่ยนไม่ได้ และฝ่ายที่มีรหัสลบไม่ได้">
-                <code className="font-mono">{department.code}</code>
-              </Badge>
-            )}
           </CardTitle>
           <CardDescription className="flex items-center gap-1">
             <Users className="size-3.5" />
             {department.memberCount}
             {department.description && <span className="ml-2">· {department.description}</span>}
           </CardDescription>
-          {(canEdit || deletable) && (
+          {(canEdit || canDelete) && (
             <CardAction className="flex gap-1">
               {canEdit && (
                 <Button
@@ -190,7 +174,7 @@ export function DepartmentItem({
                   <Pencil />
                 </Button>
               )}
-              {deletable && <DeleteDepartmentButton department={department} onDelete={onDelete} />}
+              {canDelete && <DeleteDepartmentButton department={department} onDelete={onDelete} />}
             </CardAction>
           )}
         </CardHeader>
@@ -222,14 +206,15 @@ function DeleteDepartmentButton({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>ลบ {department.name}?</AlertDialogTitle>
-          <AlertDialogDescription>สมาชิกของฝ่ายนี้จะไม่มีฝ่าย บัญชีผู้ใช้จะไม่ถูกลบ</AlertDialogDescription>
+          <AlertDialogDescription>
+            สมาชิกของฝ่ายนี้จะไม่มีฝ่าย บัญชีผู้ใช้จะไม่ถูกลบ
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
-          <LoadingButton
+          <Button
             variant="destructive"
-            icon={Trash2}
-            loading={pending}
+            disabled={pending}
             onClick={async () => {
               setPending(true);
               const ok = await onDelete();
@@ -238,7 +223,7 @@ function DeleteDepartmentButton({
             }}
           >
             ลบ
-          </LoadingButton>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -256,10 +241,7 @@ function DepartmentForm({
   onSubmit: (input: DepartmentInput) => Promise<boolean>;
   onCancel?: () => void;
 }) {
-  const formId = useId();
   const [name, setName] = useState(initial?.name ?? "");
-  // Codes are chosen once, on create; an existing code cannot change.
-  const [code, setCode] = useState("");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [icon, setIcon] = useState<DepartmentIconKey>(initial?.icon ?? "folder");
   const [color, setColor] = useState<DepartmentColorKey>(initial?.color ?? "slate");
@@ -269,96 +251,45 @@ function DepartmentForm({
     <Card size="sm">
       <CardContent>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-2 sm:flex-row"
           onSubmit={async (e) => {
             e.preventDefault();
             setPending(true);
-            const input = { name, description: description || null, icon, color };
-            const ok = await onSubmit(initial ? input : { ...input, code: code.trim() || null });
+            const ok = await onSubmit({ name, description: description || null, icon, color });
             setPending(false);
             if (ok && !initial) {
               setName("");
-              setCode("");
               setDescription("");
               setIcon("folder");
               setColor("slate");
             }
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field>
-              <FormLabel htmlFor={`${formId}-icon`} icon={Sparkles}>
-                ไอคอน
-              </FormLabel>
-              <IconPicker id={`${formId}-icon`} icon={icon} color={color} onChange={setIcon} />
-            </Field>
-            <Field>
-              <FormLabel htmlFor={`${formId}-color`} icon={Palette}>
-                สี
-              </FormLabel>
-              <ColorPicker id={`${formId}-color`} color={color} onChange={setColor} />
-            </Field>
-            <Field className={!initial ? undefined : "sm:col-span-2"}>
-              <FormLabel htmlFor={`${formId}-name`} icon={Building2}>
-                ชื่อฝ่าย
-              </FormLabel>
-              <Input
-                id={`${formId}-name`}
-                placeholder="ชื่อฝ่าย"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                maxLength={100}
-              />
-            </Field>
-            {!initial && (
-              <Field>
-                <FormLabel htmlFor={`${formId}-code`} icon={Hash}>
-                  รหัสฝ่าย
-                </FormLabel>
-                <Input
-                  id={`${formId}-code`}
-                  aria-label="รหัสฝ่าย"
-                  placeholder="รหัส (เช่น art)"
-                  title="ตัวพิมพ์เล็ก a-z, 0-9 และ - ตั้งแล้วเปลี่ยนไม่ได้ และฝ่ายที่มีรหัสลบไม่ได้"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toLowerCase())}
-                  pattern={DEPARTMENT_CODE_PATTERN.source}
-                  maxLength={DEPARTMENT_CODE_MAX_LENGTH}
-                  className="font-mono"
-                />
-              </Field>
+          <IconPicker icon={icon} color={color} onChange={setIcon} />
+          <ColorPicker color={color} onChange={setColor} />
+          <Input
+            placeholder="ชื่อฝ่าย"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={100}
+          />
+          <Input
+            placeholder="คำอธิบาย"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={500}
+          />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={pending || !name.trim()}>
+              {!initial && <Plus />}
+              {submitLabel}
+            </Button>
+            {onCancel && (
+              <Button type="button" variant="ghost" onClick={onCancel}>
+                ยกเลิก
+              </Button>
             )}
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <Field className="flex-1">
-              <FormLabel htmlFor={`${formId}-description`} icon={TextAlignStart}>
-                คำอธิบาย
-              </FormLabel>
-              <Input
-                id={`${formId}-description`}
-                placeholder="คำอธิบาย"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                maxLength={500}
-              />
-            </Field>
-            <div className="flex gap-2">
-              <LoadingButton
-                type="submit"
-                icon={initial ? Save : Plus}
-                loading={pending}
-                disabled={!name.trim()}
-              >
-                {submitLabel}
-              </LoadingButton>
-              {onCancel && (
-                <Button type="button" variant="ghost" onClick={onCancel}>
-                  <X data-icon="inline-start" aria-hidden />
-                  ยกเลิก
-                </Button>
-              )}
-            </div>
           </div>
         </form>
       </CardContent>
@@ -367,64 +298,77 @@ function DepartmentForm({
 }
 
 function IconPicker({
-  id,
   icon,
   color,
   onChange,
 }: {
-  id: string;
   icon: DepartmentIconKey;
   color: DepartmentColorKey;
   onChange: (icon: DepartmentIconKey) => void;
 }) {
-  const items: IconSelectItem<DepartmentIconKey>[] = DEPARTMENT_ICON_KEYS.map((key) => ({
-    value: key,
-    label: key,
-    icon: <DepartmentIcon department={{ icon: key, color }} />,
-  }));
   return (
-    <IconSelect<DepartmentIconKey>
-      id={id}
-      label="ไอคอน"
-      icon={<Sparkles aria-hidden className="text-muted-foreground" />}
-      searchable
-      searchPlaceholder="ค้นหาไอคอน"
-      items={items}
+    <Select
       value={icon}
-      onChange={(value) => {
+      onValueChange={(value: DepartmentIconKey | null) => {
         if (value) onChange(value);
       }}
-    />
+    >
+      <SelectTrigger aria-label="ไอคอน" className="shrink-0">
+        <SelectValue>
+          {(value: DepartmentIconKey) => <DepartmentIcon department={{ icon: value, color }} />}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent
+        align="start"
+        alignItemWithTrigger={false}
+        className="w-auto min-w-0"
+        listClassName="grid grid-cols-6 gap-1"
+      >
+        {DEPARTMENT_ICON_KEYS.map((key) => {
+          const Icon = DEPARTMENT_ICONS[key];
+          return (
+            // Square cells: the selection shows as a tint, not the check mark.
+            <SelectItem
+              key={key}
+              value={key}
+              aria-label={key}
+              className="size-9 justify-center p-0 data-selected:bg-foreground/10 *:first:justify-center *:[span]:last:hidden!"
+            >
+              <Icon />
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
   );
 }
 
 function ColorPicker({
-  id,
   color,
   onChange,
 }: {
-  id: string;
   color: DepartmentColorKey;
   onChange: (color: DepartmentColorKey) => void;
 }) {
-  const items: IconSelectItem<DepartmentColorKey>[] = DEPARTMENT_COLOR_KEYS.map((key) => ({
-    value: key,
-    label: key,
-    icon: <Swatch color={key} />,
-  }));
   return (
-    <IconSelect<DepartmentColorKey>
-      id={id}
-      label="สี"
-      icon={<Palette aria-hidden className="text-muted-foreground" />}
-      searchable
-      searchPlaceholder="ค้นหาสี"
-      items={items}
+    <Select
       value={color}
-      onChange={(value) => {
+      onValueChange={(value: DepartmentColorKey | null) => {
         if (value) onChange(value);
       }}
-    />
+    >
+      <SelectTrigger aria-label="สี" className="shrink-0">
+        <SelectValue>{(value: DepartmentColorKey) => <Swatch color={value} />}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {DEPARTMENT_COLOR_KEYS.map((key) => (
+          <SelectItem key={key} value={key}>
+            <Swatch color={key} />
+            <span className="capitalize">{key}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
