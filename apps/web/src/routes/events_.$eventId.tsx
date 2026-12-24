@@ -25,6 +25,7 @@ import { RichTextView } from "@/components/rich-text-view";
 import { ShareButton } from "@/components/share-button";
 import { EventPoster, EventTags, STUB_TONES, type StubTone } from "@/components/site/event-ticket";
 import { IconFact } from "@/components/site/icon-fact";
+import { MapLink } from "@/components/site/place-link";
 import { Perforation, TicketMasthead, TicketTimes } from "@/components/site/ticket-parts";
 import { BlockTitle } from "@/components/site/scoreboard";
 import { ciButton } from "@/components/site/site-header";
@@ -191,7 +192,9 @@ function EventCard({ item }: { item: EventDetail }) {
         {item.venue && (
           <dl>
             <IconFact icon={MapPin} label="สถานที่">
-              {item.venue.externalUrl ? (
+              {item.venue.onMap ? (
+                <MapLink venueId={item.venue.id}>{item.venue.name}</MapLink>
+              ) : item.venue.externalUrl ? (
                 <a
                   href={item.venue.externalUrl}
                   target="_blank"

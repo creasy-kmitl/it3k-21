@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useLocation, useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { z } from "zod";
 
@@ -22,17 +22,33 @@ export const Route = createFileRoute("/map")({
 function MapPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const { history } = useRouter();
+  const openedFrom = useLocation({ select: (location) => location.state.mapOpenedFrom });
   const onSearchChange = useCallback(
     (next: CampusSearch) =>
-      // Opening a place adds history, so a phone's Back closes it again.
-      void navigate({ search: next, replace: !next.place || !!search.place, resetScroll: false }),
+      void navigate({
+        search: next,
+        // Opening a place adds history, so a phone's Back closes it again.
+        replace: !next.place || !!search.place,
+        // Keeps `mapOpenedFrom` while the reader looks around the map.
+        state: true,
+        resetScroll: false,
+      }),
     [navigate, search.place],
   );
+  // The server cannot see history state, so a reload shows the button only once hydrated.
+  const hydrated = useHydrated();
+  // Goes back rather than opening the page anew, which keeps its scroll and
+  // leaves no loop between the two in the history.
+  const onLeave =
+    !hydrated || openedFrom === undefined
+      ? undefined
+      : () => history.go(openedFrom - history.location.state.__TSR_index);
   return (
     <div className="flex h-svh w-full flex-col">
       <SiteHeader />
       <main className="flex min-h-0 flex-1 flex-col">
-        <CampusPlaces search={search} onSearchChange={onSearchChange} />
+        <CampusPlaces search={search} onSearchChange={onSearchChange} onLeave={onLeave} />
       </main>
     </div>
   );

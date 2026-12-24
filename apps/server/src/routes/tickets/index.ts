@@ -158,7 +158,13 @@ async function loadEventCards(
   const rows = await db
     .select({
       event,
-      venue: { id: venue.id, name: venue.name, externalUrl: venue.externalUrl },
+      venue: {
+        id: venue.id,
+        name: venue.name,
+        externalUrl: venue.externalUrl,
+        latitude: venue.latitude,
+        longitude: venue.longitude,
+      },
       ticketCount: eventCountOf(sql`${event.id}`),
       claimed: sql<number>`${holds}`,
       listed:
@@ -232,7 +238,12 @@ async function loadEventCards(
         endAt: row.event.endAt.toISOString(),
         thumbnailUrl: row.event.thumbnailUrl,
         sports: sports.get(row.event.id) ?? [],
-        venue: row.venue,
+        venue: row.venue && {
+          id: row.venue.id,
+          name: row.venue.name,
+          externalUrl: row.venue.externalUrl,
+          onMap: isOnMap(row.venue),
+        },
         open: row.event.ticketsOpen && row.event.endAt.getTime() > now.getTime(),
         capacity: row.event.ticketCapacity,
         remaining:
@@ -245,6 +256,10 @@ async function loadEventCards(
     ];
   });
 }
+
+/** Whether /api/public/venues lists it, so the web can link to its pin. */
+const isOnMap = (place: { latitude: number | null; longitude: number | null }) =>
+  place.latitude !== null && place.longitude !== null;
 
 /** One ticket as its holder sees it. */
 async function loadTickets(db: Database, userId: string, where?: SQL) {
@@ -264,7 +279,12 @@ async function loadTickets(db: Database, userId: string, where?: SQL) {
         endAt: event.endAt,
         thumbnailUrl: event.thumbnailUrl,
       },
-      venue: { id: venue.id, name: venue.name },
+      venue: {
+        id: venue.id,
+        name: venue.name,
+        latitude: venue.latitude,
+        longitude: venue.longitude,
+      },
     })
     .from(eventTicket)
     .innerJoin(event, eq(event.id, eventTicket.eventId))
@@ -297,7 +317,11 @@ async function loadTickets(db: Database, userId: string, where?: SQL) {
       endAt: row.event.endAt.toISOString(),
       sports: sports.get(row.event.id) ?? [],
     },
-    venue: row.venue,
+    venue: row.venue && {
+      id: row.venue.id,
+      name: row.venue.name,
+      onMap: isOnMap(row.venue),
+    },
   }));
 }
 
