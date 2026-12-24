@@ -10,6 +10,7 @@ import { optional } from "@/lib/list-search";
 const searchSchema = z.object({
   q: optional(z.string().max(100)),
   place: optional(z.string().max(100)),
+  item: optional(z.string().max(100)),
 });
 
 // Public, read signed out.
@@ -31,13 +32,13 @@ function MapPage() {
     (next: CampusSearch) =>
       void navigate({
         search: next,
-        // Opening a place adds history, so a phone's Back closes it again.
-        replace: !next.place || !!search.place,
+        // Opening a place, or a preview in it, adds history, so a phone's Back closes it again.
+        replace: !(next.place && !search.place) && !(next.item && !search.item),
         // Keeps `mapOpenedFrom` while the reader looks around the map.
         state: true,
         resetScroll: false,
       }),
-    [navigate, search.place],
+    [navigate, search.place, search.item],
   );
   // The server cannot see history state, so a reload shows the button only once hydrated.
   const hydrated = useHydrated();

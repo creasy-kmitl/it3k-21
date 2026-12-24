@@ -19,6 +19,11 @@ export type PlaceActivity = {
   matches: PublicMatch[];
 };
 
+/** One event or match at a place. */
+export type CampusItem =
+  | { kind: "event"; event: OpenEvent }
+  | { kind: "match"; match: PublicMatch };
+
 export type EventHit = { place: CampusPlace; event: OpenEvent };
 export type MatchHit = { place: CampusPlace; match: PublicMatch };
 export type CampusHits = { places: PlaceActivity[]; events: EventHit[]; matches: MatchHit[] };
@@ -34,6 +39,14 @@ export const isUnderWay = (event: Pick<OpenEvent, "startAt" | "endAt">, now: num
 export function onNowLabel({ events, matches }: PlaceActivity, now: number) {
   if (matches.some((match) => match.status === "live")) return "กำลังแข่ง";
   return events.some((event) => isUnderWay(event, now)) ? "กำลังจัด" : null;
+}
+
+/** The event or match with this id at a place; null when it is not, or not yet, there. */
+export function itemAt({ events, matches }: PlaceActivity, id: string): CampusItem | null {
+  const event = events.find((event) => event.id === id);
+  if (event) return { kind: "event", event };
+  const match = matches.find((match) => match.id === id);
+  return match ? { kind: "match", match } : null;
 }
 
 const turn = (match: PublicMatch) => (match.status === "live" ? 0 : isOver(match) ? 2 : 1);
