@@ -96,9 +96,32 @@ const AUTH_RELAY_URL = `https://api-staging.${ZONE}`;
 const isPreviewStage = process.env.ALCHEMY_STAGE?.startsWith("pr-") ?? false;
 const isAuthRelay = process.env.ALCHEMY_STAGE === "staging";
 
+/**
+ * Without a hint D1 lives near whoever creates it, and CI's runners are in the
+ * US: staging's first database sat in Virginia, 280 ms away per query. So the
+ * stages CI creates are told to live in Asia.
+ *
+ * prod is left out on purpose. Its database is in Singapore already, and
+ * alchemy replaces a database whose hint changes, even from none to where it is.
+ *
+ * staging names the copy made by `stacks/copy-d1.ts`, which must exist before
+ * this deploys: alchemy uses the database that has the name, and creates an
+ * empty one if none does.
+ */
+const ciStage = hostnames && process.env.ALCHEMY_STAGE;
+const databaseHome =
+  ciStage && ciStage !== "prod"
+    ? {
+        primaryLocationHint: "apac" as const,
+        ...(ciStage === "staging" && { name: "it3k-database-staging-apac" }),
+      }
+    : {};
+
 export const db = Cloudflare.D1.Database("database", {
   migrations: "../../packages/db/src/migrations",
-});
+  ...databaseHome,
+  // Keeps staging's old database when the copy takes its place.
+}).pipe(Alchemy.RemovalPolicy.retain(ciStage === "staging"));
 
 export const uploads = Cloudflare.R2.Bucket("uploads", {
   // PR previews are disposable; persistent stages never empty a bucket on destroy.
