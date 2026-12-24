@@ -1,4 +1,5 @@
 import { Button } from "@it3k/ui/components/button";
+import { cn } from "@it3k/ui/lib/utils";
 import { CheckIcon, ShieldCheckIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
@@ -24,10 +25,11 @@ function subscribe(onChange: () => void) {
 const policyLink = "font-medium text-ci-bone underline underline-offset-4 hover:text-ci-scarlet";
 
 /**
- * The cookie and policy badge on the CI pages: a small card in the corner that
- * stays until the visitor acknowledges the current `NOTICE_VERSION`.
+ * The cookie and policy badge on the CI pages, which stays until the visitor
+ * acknowledges the current `NOTICE_VERSION`: a small card in the corner, or
+ * with `inline` a bar in the page's own flow.
  */
-export function PolicyNotice() {
+export function PolicyNotice({ inline = false }: { inline?: boolean }) {
   // The server snapshot says "dismissed", so SSR draws nothing and nothing flashes.
   const dismissed = useSyncExternalStore(subscribe, readDismissed, () => true);
   // Hides it even where storage refuses writes (Safari private mode).
@@ -46,11 +48,19 @@ export function PolicyNotice() {
   return (
     <section
       aria-label="ประกาศคุกกี้และนโยบาย"
-      className="fixed inset-x-4 bottom-4 z-40 flex items-start gap-3 rounded-2xl border border-ci-bone/10 bg-ci-ink/85 p-4 text-sm text-ci-bone/80 shadow-2xl backdrop-blur-md motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 sm:right-auto sm:max-w-sm"
+      className={cn(
+        "flex gap-3 border-ci-bone/10 text-sm text-ci-bone/80",
+        inline
+          ? "shrink-0 items-center border-b bg-ci-ink px-4 py-3"
+          : "fixed inset-x-4 bottom-4 z-40 items-start rounded-2xl border bg-ci-ink/85 p-4 shadow-2xl backdrop-blur-md motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 sm:right-auto sm:max-w-sm",
+      )}
     >
-      <ShieldCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-ci-scarlet" />
-      <div className="flex min-w-0 flex-col gap-3">
-        <p className="leading-relaxed">
+      <ShieldCheckIcon
+        aria-hidden
+        className={cn("size-5 shrink-0 text-ci-scarlet", inline ? "max-sm:hidden" : "mt-0.5")}
+      />
+      <div className={cn("flex min-w-0 gap-3", inline ? "flex-1 items-center" : "flex-col")}>
+        <p className={inline ? "flex-1" : "leading-relaxed"}>
           เว็บไซต์นี้ใช้เฉพาะคุกกี้และพื้นที่เก็บข้อมูลในเบราว์เซอร์ที่จำเป็นต่อการทำงาน อ่าน
           <a
             href={docsPage("/scope-summary")}
@@ -74,7 +84,7 @@ export function PolicyNotice() {
         <Button
           size="sm"
           onClick={acknowledge}
-          className="self-start bg-ci-red px-4 text-ci-bone hover:bg-ci-scarlet"
+          className="shrink-0 self-start bg-ci-red px-4 text-ci-bone hover:bg-ci-scarlet"
         >
           <CheckIcon data-icon="inline-start" aria-hidden />
           รับทราบ

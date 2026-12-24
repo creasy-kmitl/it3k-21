@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { z } from "zod";
 
 import { CampusPlaces, type CampusSearch } from "@/components/site/campus-places";
+import { PolicyNotice } from "@/components/site/policy-notice";
 import { SiteHeader } from "@/components/site/site-header";
 import { optional } from "@/lib/list-search";
 
@@ -15,6 +16,8 @@ const searchSchema = z.object({
 export const Route = createFileRoute("/map")({
   validateSearch: searchSchema,
   head: () => ({ meta: [{ title: "แผนที่ · IT3Kings" }] }),
+  // The panel and its search can fill the screen, so a floating notice would cover them.
+  staticData: { notices: "inline" },
   component: MapPage,
 });
 
@@ -47,6 +50,7 @@ function MapPage() {
   return (
     <div className="flex h-svh w-full flex-col">
       <SiteHeader />
+      <PolicyNotice inline />
       <main className="flex min-h-0 flex-1 flex-col">
         <CampusPlaces search={search} onSearchChange={onSearchChange} onLeave={onLeave} />
       </main>
