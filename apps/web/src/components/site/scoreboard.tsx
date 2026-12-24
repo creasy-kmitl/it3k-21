@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { institutionOf } from "../public/match-format";
 import { Crest, LiveMatch, TicketMatch } from "./arena-match";
 import { CiCaption } from "./brand";
+import { usePageAccess } from "@/lib/open-pages";
 import type { LiveBoard, Medals } from "@/lib/public-competition";
 import { useLiveBoard, useMedals } from "@/lib/public-competition-queries";
 
@@ -173,18 +174,24 @@ function MedalBoard({ rows }: { rows: Medals["rows"] }) {
   );
 }
 
+const NO_MATCHES: Pick<LiveBoard, "live" | "upcoming" | "recent"> = {
+  live: [],
+  upcoming: [],
+  recent: [],
+};
+
 /**
  * The competition as it stands: matches on now, the next ones, the latest
  * results and the medal race. Shows nothing until something is scheduled,
- * so the page reads well before the event too.
+ * so the page reads well before the event too, and nothing from a closed page.
  */
 export function Scoreboard() {
   const board = useLiveBoard();
   const medals = useMedals();
-  const live = board.data?.live ?? [];
-  const upcoming = board.data?.upcoming ?? [];
-  const recent = board.data?.recent ?? [];
-  const medalRows = medals.data?.rows ?? [];
+  const { canView } = usePageAccess();
+  const showMatches = canView("/matches");
+  const { live, upcoming, recent } = (showMatches && board.data) || NO_MATCHES;
+  const medalRows = (canView("/standings") && medals.data?.rows) || [];
   const medalsWon = medalRows.some((row) => row.gold + row.silver + row.bronze > 0);
 
   if (live.length + upcoming.length + recent.length === 0 && !medalsWon) return null;
@@ -212,7 +219,7 @@ export function Scoreboard() {
           >
             {live.length > 0 ? `กำลังแข่ง ${live.length} แมตช์` : "ผลและโปรแกรมล่าสุด"}
           </h2>
-          <More to="/matches">โปรแกรมและผลทั้งหมด</More>
+          {showMatches && <More to="/matches">โปรแกรมและผลทั้งหมด</More>}
         </header>
 
         <div className="flex flex-col gap-14" aria-live="polite">

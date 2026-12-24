@@ -34,6 +34,7 @@ async function openMenu(role: string, viewedRole?: string) {
         sportAccess: { permissions: [] },
         canSendEmail: false,
         canManageBotTokens: false,
+        canManagePublicPages: false,
         viewingAs: false,
       }) as never,
   });

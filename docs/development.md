@@ -121,6 +121,7 @@ browser ─▶ web worker (TanStack Start)
 | `/api/tickets`       | Event tickets                                                                                   |
 | `/api/emails`        | Staff emails to chosen audiences                                                                |
 | `/api/public/events` | Signed-out event data for link previews                                                         |
+| `/api/public-pages`  | Admins opening and closing the public pages; `/api/public/pages` tells everyone which are open  |
 
 Every router follows the same conventions:
 

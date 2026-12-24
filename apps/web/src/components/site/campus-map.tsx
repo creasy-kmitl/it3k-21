@@ -12,6 +12,7 @@ import {
 import { Suspense, lazy } from "react";
 
 import { CAMPUS_CENTER } from "@/lib/campus";
+import { usePageAccess } from "@/lib/open-pages";
 import { directionsUrl } from "@/lib/venues";
 
 import { ciButton } from "./site-header";
@@ -47,6 +48,7 @@ const ROUTES: { icon: LucideIcon; title: string; detail: string }[] = [
  * button for directions. Where things are inside the campus is on `/map`.
  */
 export function CampusMap() {
+  const { canView } = usePageAccess();
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-14">
       <div className="relative h-80 overflow-hidden rounded-3xl border border-ci-bone/10 bg-ci-ink shadow-[0_0_80px_-30px] shadow-ci-scarlet sm:h-[26rem] lg:h-auto lg:min-h-[30rem]">
@@ -105,10 +107,12 @@ export function CampusMap() {
             <NavigationIcon data-icon="inline-start" aria-hidden />
             นำทางด้วย Google Maps
           </a>
-          <Link to="/map" className={ciButton.quiet}>
-            <MapPinnedIcon data-icon="inline-start" aria-hidden />
-            ดูสถานที่แต่ละกิจกรรม
-          </Link>
+          {canView("/map") && (
+            <Link to="/map" className={ciButton.quiet}>
+              <MapPinnedIcon data-icon="inline-start" aria-hidden />
+              ดูสถานที่แต่ละกิจกรรม
+            </Link>
+          )}
         </div>
       </div>
     </div>

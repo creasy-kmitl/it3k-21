@@ -12,3 +12,4 @@ export * from "./email";
 export * from "./invitation";
 export * from "./bot-token";
 export * from "./staff-notice";
+export * from "./public-page";

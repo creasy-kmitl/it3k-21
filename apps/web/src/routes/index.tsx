@@ -7,7 +7,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { CalendarDaysIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
-import { CiCaption } from "@/components/site/brand";
+import { CiCaption, EditionTitle, StageBackdrop, rise } from "@/components/site/brand";
 import { CampusMap } from "@/components/site/campus-map";
 import { Scoreboard } from "@/components/site/scoreboard";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -15,6 +15,7 @@ import { SiteHeader, ciButton } from "@/components/site/site-header";
 import { SportMark } from "@/components/sport-art";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok, fromDateKey } from "@/lib/bangkok-time";
+import { usePageAccess } from "@/lib/open-pages";
 import { type FilterOptions, PUBLIC_COMPETITION_KEY } from "@/lib/public-competition";
 import { type SiteLink, accountActions, useViewedSession } from "@/lib/site-nav";
 
@@ -39,12 +40,10 @@ function HomePage() {
   );
 }
 
-const rise =
-  "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-700";
-
 /** What the account does next, plus a way to the matches for anyone not already sent there. */
 function Actions({ extra, className }: { extra?: SiteLink; className?: string }) {
   const session = useViewedSession();
+  const { canView } = usePageAccess();
   if (session.isPending) {
     return (
       <div role="status" className={cn("flex flex-wrap justify-center gap-3", className)}>
@@ -55,7 +54,8 @@ function Actions({ extra, className }: { extra?: SiteLink; className?: string })
   }
   const user = session.data?.user;
   const actions = accountActions(user?.role, !!user);
-  const links = extra && !actions.some((a) => a.to === extra.to) ? [...actions, extra] : actions;
+  const all = extra && !actions.some((a) => a.to === extra.to) ? [...actions, extra] : actions;
+  const links = all.filter((link) => canView(link.to));
   return (
     <div className={cn("flex flex-wrap justify-center gap-3", className)}>
       {links.map(({ to, label, icon: Icon }, index) => (
@@ -71,16 +71,7 @@ function Actions({ extra, className }: { extra?: SiteLink; className?: string })
 function Hero() {
   return (
     <section className="ci-grain relative isolate flex min-h-[calc(100svh-4rem)] flex-col items-center overflow-hidden px-4 pt-10 pb-20 text-center sm:pt-12">
-      <img
-        src="/brand/stage.webp"
-        alt=""
-        fetchPriority="high"
-        className="absolute inset-0 -z-20 size-full object-cover object-bottom"
-      />
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 bg-gradient-to-b from-ci-ink via-ci-ink/40 to-ci-ink"
-      />
+      <StageBackdrop />
 
       <div className={cn("flex flex-col items-center gap-2", rise)}>
         <p className="text-silver font-display text-xl font-semibold tracking-[0.5em] sm:text-3xl">
@@ -91,25 +82,7 @@ function Hero() {
         </p>
       </div>
 
-      {/* The posters' stage: the title in blood, a figure standing in front of it. */}
-      <div className="relative mt-6 pb-[0.7em] font-display text-[clamp(6.5rem,24vw,13rem)] leading-[0.8] font-black">
-        <div
-          aria-hidden
-          className="absolute top-[0.55em] left-1/2 size-[1.1em] -translate-x-1/2 rounded-full bg-ci-scarlet/30 blur-3xl"
-        />
-        <h1 className={cn("relative flex items-end justify-center gap-[0.06em]", rise)}>
-          <span className="text-blood">IT3K</span>
-          <span className="flex flex-col items-start pb-[0.04em] text-left">
-            <span className="text-blood text-[0.2em] leading-[1.3] font-bold">ครั้งที่</span>
-            <span className="text-blood text-[0.62em] leading-[0.85]">21</span>
-          </span>
-        </h1>
-        <img
-          src="/brand/figure-standing.svg"
-          alt=""
-          className="pointer-events-none absolute top-[0.28em] left-1/2 h-[1.3em] max-w-none -translate-x-1/2 select-none"
-        />
-      </div>
+      <EditionTitle className="mt-6 text-[clamp(6.5rem,24vw,13rem)]" />
 
       <div className={cn("relative mt-2 flex max-w-2xl flex-col items-center gap-6", rise)}>
         <CiCaption>The Kings Return</CiCaption>
