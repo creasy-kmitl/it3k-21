@@ -323,6 +323,7 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
               {lineups && side.teamId !== null && (
                 <LineupEditor
                   matchId={match.id}
+                  divisionId={match.divisionId}
                   participantId={side.id}
                   teamId={side.teamId}
                   starters={match.division?.lineupStarters ?? null}

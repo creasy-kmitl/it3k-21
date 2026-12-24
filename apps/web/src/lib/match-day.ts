@@ -33,3 +33,22 @@ export function nextMatchToday(items: readonly MatchListItem[], matchId: string,
   const match = sameVenue.find((item) => item.court === here?.court) ?? sameVenue[0] ?? waiting[0];
   return match ? { match, sameVenue: sameVenue.includes(match) } : null;
 }
+
+/** Starts closer than this on one court are worth a second look; matches store no length. */
+const CLASH_MS = 30 * 60_000;
+
+/** Other matches on the same court of `items`' venue that start at about `startAt`. */
+export function clashingMatches<
+  T extends { id: string; court: string | null; startAt: number | null; status: string },
+>(items: readonly T[], match: { id?: string; court: string; startAt: number }) {
+  const court = (name: string | null) => (name ?? "").trim().toLowerCase();
+  return items.filter(
+    (item) =>
+      item.id !== match.id &&
+      item.status !== "cancelled" &&
+      item.status !== "postponed" &&
+      item.startAt !== null &&
+      Math.abs(item.startAt - match.startAt) < CLASH_MS &&
+      court(item.court) === court(match.court),
+  );
+}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { competitionChange, sportDivision } from "@it3k/db/schema/index";
+import { competitionChange, sportDivision, sportRegistration } from "@it3k/db/schema/index";
 import { eq } from "drizzle-orm";
 
 import { createTestContext, defined, readJson } from "../../testing";
@@ -68,6 +68,30 @@ describe("reading", () => {
     expect(tugOfWar).toMatchObject({ allowWalkin: true });
     expect(football.scoringConfig.engine).toBe("points");
     expect(body.canManage).toBe(false);
+  });
+
+  test("counts a division's approved and waiting athletes, not the refused ones", async () => {
+    const football = await divisionId("football");
+    const statuses = ["approved", "approved", "review", "rejected"] as const;
+    for (const [index, status] of statuses.entries()) {
+      const userId = `player-${index}`;
+      await t.seedUser(userId, { role: "athlete" });
+      await t.db.insert(sportRegistration).values({
+        userId,
+        divisionId: football,
+        institution: "kmutt",
+        status,
+        shirtNumber: index + 1,
+      });
+    }
+    const { body } = await send("sports-staff", "GET", "/");
+    const items = body.items as { code: string; approvedCount: number; waitingCount: number }[];
+    const counts = (code: string) => {
+      const { approvedCount, waitingCount } = defined(items.find((item) => item.code === code));
+      return [approvedCount, waitingCount];
+    };
+    expect(counts("football")).toEqual([2, 1]);
+    expect(counts("folk-tug-of-war")).toEqual([0, 0]);
   });
 
   test("athletes and other institutions' registration staff are refused", async () => {

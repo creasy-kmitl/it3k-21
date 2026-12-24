@@ -34,6 +34,7 @@ import {
   Swords,
   TextAlignStart,
   Trash2,
+  TriangleAlert,
   Trophy,
   Type,
   Users,
@@ -51,9 +52,10 @@ import {
 } from "@/components/form-dialog";
 import { InstitutionLogo } from "@/components/institution-logo";
 import { useApis } from "@/lib/api-context";
-import { fromDatetimeLocal, toDatetimeLocal } from "@/lib/bangkok-time";
+import { formatBangkok, fromDatetimeLocal, toDatetimeLocal } from "@/lib/bangkok-time";
 import type { MatchDetail } from "@/lib/competition-matches";
 import { toastError } from "@/lib/errors";
+import { clashingMatches } from "@/lib/match-day";
 import { type Venue, pickableVenues } from "@/lib/venues";
 
 import { type DivisionChoice, divisionSelectItems } from "./division-items";
@@ -96,9 +98,10 @@ function sideSourceValue(side: SideDraft): string | null {
   if (side.groupSource) return groupSourceKey(side.groupSource);
   return null;
 }
-function parseAnySourceKey(
-  key: string | null,
-): { source: SideSourceDraft | null; groupSource: GroupSourceInput | null } {
+function parseAnySourceKey(key: string | null): {
+  source: SideSourceDraft | null;
+  groupSource: GroupSourceInput | null;
+} {
   if (!key) return { source: null, groupSource: null };
   if (key.startsWith("group:")) {
     const [, groupId, rankText] = key.split(":");
@@ -215,8 +218,20 @@ export function MatchForm({
   const shownMatchNo = matchNo ?? (initial ? "" : (setup.data?.nextMatchNo.toString() ?? ""));
   const shownFriendly = friendly ?? setup.data?.friendlyByDefault ?? false;
 
+  // Sub-matches share their parent's court and time, so only whole matches can clash.
+  const atVenue = useQuery({
+    queryKey: ["competition-matches", "list", { venueId }],
+    queryFn: () => api.list({ venueId: venueId ?? undefined }),
+    enabled: venueId !== null && !isSubMatch,
+  });
+  const startMs = startAt === "" ? null : fromDatetimeLocal(startAt);
+  const clashes =
+    venueId !== null && startMs !== null && !isSubMatch
+      ? clashingMatches(atVenue.data?.items ?? [], { id: initial?.id, court, startAt: startMs })
+      : [];
+
   const save = useMutation({
-    mutationFn: async (input: MatchInput) => {
+    mutationFn: async ({ input }: { input: MatchInput; again: boolean }) => {
       if (initial)
         return (await api.update(initial.id, { ...input, version: initial.version })).match;
       const feeds = preset?.feeds;
@@ -225,10 +240,19 @@ export function MatchForm({
         : input;
       return (await api.create(body)).match;
     },
-    onSuccess: (match) => {
-      toast.success(initial ? "บันทึกแล้ว" : "สร้างแมตช์แล้ว");
-      void queryClient.invalidateQueries({ queryKey: ["competition-matches"] });
-      onSaved(match);
+    onSuccess: async (match, { again }) => {
+      const reloaded = queryClient.invalidateQueries({ queryKey: ["competition-matches"] });
+      if (!again) {
+        toast.success(initial ? "บันทึกแล้ว" : "สร้างแมตช์แล้ว");
+        onSaved(match);
+        return;
+      }
+      toast.success(`สร้าง ${matchName(match)} แล้ว กรอกแมตช์ถัดไปได้เลย`);
+      // The next number comes from the reloaded setup. Division, round, day and place stay.
+      await reloaded;
+      setMatchNo(null);
+      setNotes("");
+      setSides((current) => current.map(() => EMPTY_SIDE));
     },
     onError: (error) => toastError(error, "บันทึกไม่สำเร็จ"),
   });
@@ -236,7 +260,7 @@ export function MatchForm({
   const setSide = (index: number, patch: Partial<SideDraft>) =>
     setSides((current) => current.map((side, i) => (i === index ? { ...side, ...patch } : side)));
 
-  const submit = () => {
+  const submit = (again = false) => {
     if (!divisionId) {
       setIssues({ divisionId: "เลือกประเภท" });
       return;
@@ -273,7 +297,7 @@ export function MatchForm({
       return;
     }
     setIssues({});
-    save.mutate(parsed.data);
+    save.mutate({ input: parsed.data, again });
   };
 
   const teamItems: MatchSelectItem<string>[] = [
@@ -339,7 +363,12 @@ export function MatchForm({
       // Saving before the setup arrives would drop the default match number and friendly flag.
       submitDisabled={lookupsLoading || setupLoading}
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={() => submit()}
+      secondary={
+        initial || preset || parentMatch
+          ? undefined
+          : { label: "บันทึกแล้วสร้างอีก", icon: Plus, onClick: () => submit(true) }
+      }
     >
       <Field data-invalid={!!issues.divisionId}>
         <FormLabel htmlFor="match-division" icon={Shapes}>
@@ -539,6 +568,27 @@ export function MatchForm({
           error={issues.court}
         />
       </div>
+
+      {clashes.length > 0 && (
+        <div
+          role="status"
+          className="flex gap-2 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
+        >
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-medium">สนามนี้มีแมตช์อื่นในเวลาใกล้กัน</p>
+            <ul className="flex flex-col gap-0.5 text-muted-foreground">
+              {clashes.map((match) => (
+                <li key={match.id}>
+                  {match.startAt !== null && formatBangkok(match.startAt, "time")} น. ·{" "}
+                  {matchName(match)} {match.divisionName} ·{" "}
+                  {match.participants.map((side) => side.name).join(" พบ ")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       <Field orientation="horizontal">
         <Checkbox

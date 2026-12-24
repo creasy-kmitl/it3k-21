@@ -162,7 +162,8 @@ export function TeamsOverview() {
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="truncate text-sm font-medium">{division.name}</span>
                           <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                            {count.teams} ทีม
+                            {count.teams} ทีม · นักกีฬา {division.approvedCount} คน
+                            {division.waitingCount > 0 && ` · รอตรวจ ${division.waitingCount}`}
                             <TeamIssueBadge count={count.withIssues} />
                           </span>
                         </span>
