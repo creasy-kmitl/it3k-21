@@ -4,6 +4,7 @@ import { type LineupRole, LINEUP_ROLE_LABELS } from "@it3k/db/competition-rules"
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { ClipboardList, Lock, Save } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,6 +18,7 @@ import { toastError } from "@/lib/errors";
 
 export type LineupEditorProps = {
   matchId: string;
+  divisionId: string;
   participantId: string;
   teamId: string;
   // The division's limits; null means the match needs no lineup.
@@ -64,6 +66,7 @@ export function LineupEditor(props: LineupEditorProps) {
 
 function LineupForm({
   matchId,
+  divisionId,
   participantId,
   starters: maxStarters,
   maxSubs,
@@ -130,6 +133,19 @@ function LineupForm({
       {members.length === 0 ? (
         <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">
           ทีมนี้ยังไม่มีนักกีฬา
+          {editable && page.team && (
+            <>
+              {" "}
+              <Link
+                to="/staff/teams/$divisionId"
+                params={{ divisionId }}
+                search={{ institution: page.team.institution, team: page.team.id }}
+                className="font-medium text-primary underline underline-offset-4"
+              >
+                จัดนักกีฬาเข้าทีม
+              </Link>
+            </>
+          )}
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-2xl border">

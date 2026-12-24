@@ -17,7 +17,15 @@ import { TeamsOverview } from "./teams";
 afterEach(cleanup);
 
 const division = (id: string, name: string, sportId: string, sportName: string) =>
-  ({ id, name, sportId, sportName, sportIcon: "football" }) as CompetitionDivision;
+  ({
+    id,
+    name,
+    sportId,
+    sportName,
+    sportIcon: "football",
+    approvedCount: 14,
+    waitingCount: id === "d-football" ? 3 : 0,
+  }) as CompetitionDivision;
 
 const team = (divisionId: string, issues: number) =>
   ({
@@ -86,6 +94,8 @@ describe("/staff/teams", () => {
     const football = view.getByRole("link", { name: /ฟุตบอลชาย/ });
     expect(within(football).getByText(/2 ทีม/)).toBeTruthy();
     expect(within(football).getByText("1 เรื่อง")).toBeTruthy();
+    expect(football.textContent).toContain("นักกีฬา 14 คน · รอตรวจ 3");
+    expect(within(badminton).queryByText(/รอตรวจ/)).toBeNull();
     expect(view.getByRole("link", { name: /แบดมินตัน คู่ชาย/ }).textContent).toContain("0 ทีม");
     // Base UI gives the icon link a button role.
     const settings = view.getByRole("button", { name: "ตั้งค่าการแข่งขัน ฟุตบอลชาย" });

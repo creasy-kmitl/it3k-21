@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 import { ApiProvider } from "@/lib/api-context";
+import { renderAtRoot } from "@/test/router";
 import type { CompetitionTeamsApi, LineupPage } from "@/lib/competition-teams";
 import { fakeApis, loudFake, renderWithQuery } from "@/test/query";
 
@@ -38,6 +40,7 @@ function lineupPage(overrides: Partial<LineupPage> = {}): LineupPage {
 
 const props: LineupEditorProps = {
   matchId: "m-1",
+  divisionId: "d-1",
   participantId: "p-1",
   teamId: "t-1",
   starters: 2,
@@ -79,6 +82,34 @@ describe("LineupEditor", () => {
       { starters: ["a", "b"], subs: ["c"] },
     ] as never);
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  });
+
+  test("a team without athletes links to where they are added, for those who may", async () => {
+    const team = { id: "t-1", institution: "kmutt", label: "มจธ.", members: [] };
+    const empty = lineupPage({ team, starters: [] } as unknown as Partial<LineupPage>);
+    const show = (canEdit: boolean) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const apis = fakeApis({
+        competitionTeams: loudFake<CompetitionTeamsApi>("competitionTeams", {
+          lineup: async () => empty,
+        }),
+      });
+      return renderAtRoot(() => (
+        <QueryClientProvider client={client}>
+          <ApiProvider value={apis}>
+            <LineupEditor {...props} canEdit={canEdit} />
+          </ApiProvider>
+        </QueryClientProvider>
+      ));
+    };
+    const view = await show(true);
+    const link = await view.findByRole("link", { name: "จัดนักกีฬาเข้าทีม" });
+    expect(link.getAttribute("href")).toBe("/staff/teams/d-1?institution=kmutt&team=t-1");
+    cleanup();
+
+    const reader = await show(false);
+    await reader.findByText("ทีมนี้ยังไม่มีนักกีฬา");
+    expect(reader.queryByRole("link")).toBeNull();
   });
 
   test("shows a finished match's lineup read-only", async () => {

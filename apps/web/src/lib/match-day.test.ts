@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { DEC_1_0900, DEC_2_1300, listItem } from "@/components/competition/match-test-fixtures";
 
-import { matchesToday, nextMatchToday } from "./match-day";
+import { clashingMatches, matchesToday, nextMatchToday } from "./match-day";
 
 const HOUR = 3_600_000;
 const at = (id: string, hours: number, overrides: Parameters<typeof listItem>[0] = {}) =>
@@ -60,5 +60,31 @@ describe("nextMatchToday", () => {
       at("next", 1, { venueId: null }),
     ];
     expect(nextMatchToday(items, "here", DEC_1_0900)).toMatchObject({ sameVenue: false });
+  });
+});
+
+describe("clashingMatches", () => {
+  const ids = (matches: { id: string }[]) => matches.map((match) => match.id);
+  const items = [
+    at("same", 0, { court: "A" }),
+    at("near", 0.25, { court: " a " }),
+    at("later", 0.5, { court: "A" }),
+    at("other-court", 0, { court: "B" }),
+    at("off", 0, { court: "A", status: "cancelled" }),
+    at("no-time", 0, { court: "A", startAt: null }),
+    at("no-court", 0),
+  ];
+
+  test("finds matches on the same court within half an hour", () => {
+    expect(ids(clashingMatches(items, { court: "A", startAt: DEC_1_0900 }))).toEqual([
+      "same",
+      "near",
+    ]);
+  });
+
+  test("no court matches only no court, and a match never clashes with itself", () => {
+    const start = { court: "", startAt: DEC_1_0900 };
+    expect(ids(clashingMatches(items, start))).toEqual(["no-court"]);
+    expect(clashingMatches(items, { ...start, id: "no-court" })).toEqual([]);
   });
 });

@@ -8,14 +8,16 @@ import type { CompetitionMatchesApi } from "@/lib/competition-matches";
 import { choose, fakeApis, loudFake } from "@/test/query";
 
 import { MatchForm } from "./match-form";
-import { detail, setup } from "./match-test-fixtures";
+import { DEC_1_0900, detail, listItem, setup } from "./match-test-fixtures";
 
 afterEach(cleanup);
 
 function renderForm(
   loadSetup: () => Promise<ReturnType<typeof setup>> = async () => setup(),
   initial: ReturnType<typeof detail> | null = null,
+  atVenue: ReturnType<typeof listItem>[] = [],
 ) {
+  const onSaved = mock(() => {});
   const create = mock(async (input: MatchInput) => ({
     match: detail({ id: "m-final", divisionId: input.divisionId }),
   }));
@@ -29,6 +31,7 @@ function renderForm(
   const apis = fakeApis({
     competitionMatches: loudFake<CompetitionMatchesApi>("competitionMatches", {
       setup: loadSetup,
+      list: (async () => ({ items: atVenue })) as unknown as CompetitionMatchesApi["list"],
       create: create as unknown as CompetitionMatchesApi["create"],
       update: update as unknown as CompetitionMatchesApi["update"],
     }),
@@ -51,12 +54,12 @@ function renderForm(
           initial={initial}
           divisionId="d-football"
           onClose={() => {}}
-          onSaved={() => {}}
+          onSaved={onSaved}
         />
       </ApiProvider>
     </QueryClientProvider>,
   );
-  return { create, update };
+  return { create, update, onSaved };
 }
 
 describe("MatchForm knockout sides", () => {
@@ -172,5 +175,48 @@ describe("MatchForm hideLiveScore option", () => {
     fireEvent.click(editSave);
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0]?.[1].hideLiveScore).toBe(false);
+  });
+});
+
+describe("MatchForm for several matches", () => {
+  test("saving and creating another keeps the round, clears the sides and stays open", async () => {
+    let next = 4;
+    const { create, onSaved } = renderForm(async () => setup({ nextMatchNo: next }));
+    const number = () => (screen.getByLabelText("หมายเลขแมตช์") as HTMLInputElement).value;
+    await waitFor(() => expect(number()).toBe("4"));
+    fireEvent.change(screen.getByLabelText("รอบ"), { target: { value: "รอบก่อนชิง" } });
+    fireEvent.change(screen.getByLabelText("หมายเหตุ"), { target: { value: "ย้ายสนาม" } });
+    for (const side of [1, 2]) {
+      fireEvent.change(screen.getByRole("textbox", { name: `ชื่อชั่วคราวฝั่ง ${side}` }), {
+        target: { value: `ทีม ${side}` },
+      });
+    }
+    next = 5;
+    fireEvent.click(screen.getByRole("button", { name: "บันทึกแล้วสร้างอีก" }));
+    await waitFor(() => expect(number()).toBe("5"));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("รอบ") as HTMLInputElement).value).toBe("รอบก่อนชิง");
+    expect((screen.getByLabelText("หมายเหตุ") as HTMLTextAreaElement).value).toBe("");
+    const first = screen.getByRole("textbox", { name: "ชื่อชั่วคราวฝั่ง 1" });
+    expect((first as HTMLInputElement).value).toBe("");
+  });
+
+  test("editing offers no second match", async () => {
+    renderForm(async () => setup(), detail());
+    await screen.findByRole("button", { name: "บันทึก" });
+    expect(screen.queryByRole("button", { name: "บันทึกแล้วสร้างอีก" })).toBeNull();
+  });
+
+  test("warns about another match on the same court at about the same time, not itself", async () => {
+    const initial = detail({ venueId: "v-1", court: "A", startAt: DEC_1_0900 });
+    const near = { venueId: "v-1", court: "A", startAt: DEC_1_0900 + 15 * 60_000 };
+    renderForm(async () => setup(), initial, [
+      listItem({ id: initial.id, venueId: "v-1", court: "A", startAt: DEC_1_0900 }),
+      listItem({ id: "m-near", matchNo: 9, ...near }),
+    ]);
+    expect(await screen.findByText("สนามนี้มีแมตช์อื่นในเวลาใกล้กัน")).toBeTruthy();
+    expect(screen.getByText(/09:15 น\. · M9/)).toBeTruthy();
+    expect(screen.getAllByText(/ น\. · M/)).toHaveLength(1);
   });
 });

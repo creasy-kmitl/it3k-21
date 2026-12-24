@@ -4,7 +4,13 @@
 // overwrite each other.
 import { divisionCompetitionInput } from "@it3k/db/competition-rules";
 import { presetFor } from "@it3k/db/scoring/presets";
-import { competitionMatch, competitionTeam, sport, sportDivision } from "@it3k/db/schema/index";
+import {
+  competitionMatch,
+  competitionTeam,
+  sport,
+  sportDivision,
+  sportRegistration,
+} from "@it3k/db/schema/index";
 import type { Database } from "@it3k/db";
 import { type SQL, and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -31,6 +37,8 @@ const idParam = z.strictObject({ id: z.string().min(1) });
 
 const teamCounts = sql<number>`(select count(*) from ${competitionTeam} where ${competitionTeam.divisionId} = ${sportDivision.id})`;
 const matchCounts = sql<number>`(select count(*) from ${competitionMatch} where ${competitionMatch.divisionId} = ${sportDivision.id} and ${competitionMatch.parentMatchId} is null)`;
+const registrationCounts = (status: "approved" | "review") =>
+  sql<number>`(select count(*) from ${sportRegistration} where ${sportRegistration.divisionId} = ${sportDivision.id} and ${sportRegistration.status} = ${status})`;
 
 const settingsColumns = {
   id: sportDivision.id,
@@ -61,6 +69,8 @@ const settingsColumns = {
   version: sportDivision.competitionVersion,
   teamCount: teamCounts,
   matchCount: matchCounts,
+  approvedCount: registrationCounts("approved"),
+  waitingCount: registrationCounts("review"),
 };
 
 type SettingsRow = { code: string; format: (typeof sportDivision.$inferSelect)["format"] } & Record<

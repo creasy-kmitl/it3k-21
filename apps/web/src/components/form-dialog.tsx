@@ -118,6 +118,7 @@ export function FormDialog({
   submitLabel = "บันทึก",
   submitIcon = Save,
   submitDisabled = false,
+  secondary,
   children,
 }: {
   title: string;
@@ -128,11 +129,14 @@ export function FormDialog({
   submitIcon?: LucideIcon;
   /** Holds the submit back, e.g. until data the form needs has loaded. */
   submitDisabled?: boolean;
+  /** Another way to submit, beside the main button. */
+  secondary?: { label: string; icon: LucideIcon; onClick: () => void };
   pending: boolean;
   onClose: () => void;
   onSubmit: () => void;
   children: ReactNode;
 }) {
+  const SecondaryIcon = secondary?.icon;
   return (
     // Stays open while saving, so the outcome is not lost behind a closed dialog.
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
@@ -158,6 +162,17 @@ export function FormDialog({
               <X data-icon="inline-start" aria-hidden />
               ยกเลิก
             </Button>
+            {secondary && SecondaryIcon && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submitDisabled || pending}
+                onClick={secondary.onClick}
+              >
+                <SecondaryIcon data-icon="inline-start" aria-hidden />
+                {secondary.label}
+              </Button>
+            )}
             <LoadingButton
               type="submit"
               icon={submitIcon}
