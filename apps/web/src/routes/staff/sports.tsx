@@ -176,6 +176,7 @@ function SportCard({
         icon={sport.icon}
         seed={sport.id}
         label={sport.name}
+        sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
       />
       <div className="flex items-start gap-2 p-4 pb-2">
         <div className="min-w-0 flex-1">

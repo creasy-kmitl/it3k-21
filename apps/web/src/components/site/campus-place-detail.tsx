@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon, NavigationIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import { ProgressiveImage } from "@/components/progressive-image";
 import { ShareButton } from "@/components/share-button";
 import { type PlaceActivity, isOver } from "@/lib/campus-activity";
 import { type Position, distanceLabel, metresBetween } from "@/lib/distance";
@@ -87,11 +88,12 @@ export function CampusPlaceDetail({
         className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4"
       >
         {place.thumbnailUrl && !brokenPicture && (
-          <img
+          <ProgressiveImage
             src={place.thumbnailUrl}
             alt={`ภาพ${place.name}`}
+            sizes="(min-width: 768px) 400px, 100vw"
             onError={() => setBrokenPicture(true)}
-            className="aspect-video w-full shrink-0 rounded-2xl border border-ci-bone/10 object-cover"
+            className="aspect-video w-full shrink-0 rounded-2xl border border-ci-bone/10"
           />
         )}
         <div className="flex shrink-0 flex-wrap items-center gap-2">

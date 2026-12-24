@@ -51,7 +51,15 @@ type PosterEvent = {
 };
 
 /** The event's picture, always 16:9 and never covered, since it may carry its own lettering. */
-export function EventPoster({ event, className }: { event: PosterEvent; className?: string }) {
+export function EventPoster({
+  event,
+  sizes,
+  className,
+}: {
+  event: PosterEvent;
+  sizes: string;
+  className?: string;
+}) {
   return (
     <div className={cn("overflow-hidden", className)}>
       <SportThumbnail
@@ -59,6 +67,7 @@ export function EventPoster({ event, className }: { event: PosterEvent; classNam
         icon={event.sports[0]?.icon ?? "general"}
         seed={event.id}
         label={event.name}
+        sizes={sizes}
         className="transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
       />
     </div>
@@ -94,6 +103,7 @@ export function EventTicket({
       <div className={cn("flex min-w-0 flex-1 flex-col", picture === "beside" && "md:flex-row")}>
         <EventPoster
           event={event}
+          sizes={picture === "beside" ? "(min-width: 768px) 320px, 100vw" : "100vw"}
           className={cn(
             "shrink-0",
             picture === "beside" && "md:my-5 md:ml-5 md:w-44 md:self-center md:rounded-2xl lg:w-80",

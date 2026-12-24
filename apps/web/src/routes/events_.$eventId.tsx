@@ -144,7 +144,11 @@ export function EventView({ eventId }: { eventId: string }) {
       {/* Phones read the ticket before the details; wide screens keep it beside them, in view. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:gap-x-12">
         <header className="flex min-w-0 flex-col gap-4">
-          <EventPoster event={item} className="rounded-3xl border border-ci-bone/10" />
+          <EventPoster
+            event={item}
+            sizes="(min-width: 1024px) 60vw, 100vw"
+            className="rounded-3xl border border-ci-bone/10"
+          />
           <EventTags type={item.type} sports={item.sports} />
           <h1 className="font-display text-4xl leading-tight font-bold text-balance sm:text-5xl">
             {item.name}

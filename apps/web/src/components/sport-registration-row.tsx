@@ -35,6 +35,7 @@ export function RegistrationRow({
         icon={registration.sport.icon}
         seed={registration.sport.id}
         label={registration.sport.name}
+        sizes="80px"
         className="w-16 shrink-0 rounded-lg"
       />
       <div className="flex min-w-0 flex-1 flex-col">

@@ -33,6 +33,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { imageAt } from "@/lib/files";
 import { FormLabel } from "@/components/form-dialog";
 
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
@@ -249,7 +250,7 @@ export function UsersPage({
             {accounts.data.items.map((account) => (
               <li key={account.id} className="flex items-center gap-3 px-4 py-3">
                 <Avatar>
-                  <AvatarImage src={account.image ?? undefined} alt="" />
+                  <AvatarImage src={imageAt(account.image, 160)} alt="" />
                   <AvatarFallback>{initials(account.name)}</AvatarFallback>
                 </Avatar>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">

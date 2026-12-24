@@ -263,6 +263,7 @@ export function SportsRegistrationPage({ userId }: { userId: string }) {
                       icon={sport.icon}
                       seed={sport.id}
                       label={sport.name}
+                      sizes="80px"
                       className="w-20 shrink-0 rounded-lg"
                     />
                     <div className="flex min-w-0 flex-col">

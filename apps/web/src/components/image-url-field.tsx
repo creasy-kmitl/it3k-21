@@ -6,6 +6,7 @@ import { cn } from "@it3k/ui/lib/utils";
 import { ImageIcon, ImagePlus, type LucideIcon, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { ProgressiveImage } from "@/components/progressive-image";
 import { FileLibrary } from "@/components/file-library";
 import { FormLabel } from "@/components/form-dialog";
 import { useApis } from "@/lib/api-context";
@@ -60,10 +61,11 @@ export function ImageUrlField({
       </FormLabel>
       <div className="relative aspect-video overflow-hidden rounded-xl border bg-muted">
         {showImage ? (
-          <img
+          <ProgressiveImage
             src={url}
             alt={`ตัวอย่าง${label}`}
-            className="size-full object-cover"
+            sizes="(min-width: 640px) 512px, 100vw"
+            className="size-full"
             onError={() => setFailed(url)}
           />
         ) : (

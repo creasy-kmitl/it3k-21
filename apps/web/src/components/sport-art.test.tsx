@@ -28,7 +28,13 @@ describe("sport art", () => {
 
   test("falls back to the illustration when the thumbnail fails to load", () => {
     const view = render(
-      <SportThumbnail src="https://cdn.test/x.jpg" icon="esports" seed="x" label="ROV" />,
+      <SportThumbnail
+        src="https://cdn.test/x.jpg"
+        icon="esports"
+        seed="x"
+        label="ROV"
+        sizes="80px"
+      />,
     );
     fireEvent.error(view.getByRole("img", { name: "ROV" }));
     expect(view.getByRole("img", { name: "ROV" }).tagName.toLowerCase()).toBe("svg");

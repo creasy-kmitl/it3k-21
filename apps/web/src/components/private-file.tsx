@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { ROLE_BADGES } from "@/components/role-badge";
 import { useApis } from "@/lib/api-context";
 import { toastError } from "@/lib/errors";
-import { type FileAccessSettings, fileContentUrl } from "@/lib/files";
+import { type FileAccessSettings, fileContentUrl, imageSrcSet } from "@/lib/files";
 import { LoadingButton } from "@/components/loading-button";
 
 /** The roles an owner may let open a private file, in the order they are offered. */
@@ -33,7 +33,7 @@ export function PrivateImage({
   ...props
 }: { fileId: string; alt: string } & Omit<
   ComponentProps<"img">,
-  "src" | "alt" | "onLoad" | "onError"
+  "src" | "srcSet" | "sizes" | "alt" | "onLoad" | "onError"
 >) {
   const [state, setState] = useState<{ fileId: string; status: "loading" | "loaded" | "failed" }>({
     fileId,
@@ -64,6 +64,8 @@ export function PrivateImage({
       <img
         {...props}
         key={fileId}
+        sizes="(min-width: 640px) 512px, 100vw"
+        srcSet={imageSrcSet(fileContentUrl(fileId))}
         src={fileContentUrl(fileId)}
         alt={alt}
         className={className}

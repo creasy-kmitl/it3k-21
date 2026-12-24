@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { imageAt } from "@/lib/files";
 import {
   ConfirmDelete,
   FormDialog,
@@ -85,7 +86,7 @@ export function TeamOfficials({
           {officials.map((official) => (
             <li key={official.id} className="flex items-center gap-3 px-3 py-2.5">
               <Avatar className="size-10">
-                {official.photoUrl && <AvatarImage src={official.photoUrl} alt="" />}
+                {official.photoUrl && <AvatarImage src={imageAt(official.photoUrl, 160)} alt="" />}
                 <AvatarFallback>
                   <UserRound className="size-4" aria-hidden />
                 </AvatarFallback>

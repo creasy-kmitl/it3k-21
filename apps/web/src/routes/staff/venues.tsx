@@ -29,6 +29,7 @@ import {
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { ProgressiveImage } from "@/components/progressive-image";
 import { ErrorState } from "@/components/error-state";
 import {
   ChoiceField,
@@ -504,10 +505,11 @@ function VenueCard({
         <ArrowLeft /> สถานที่ทั้งหมด
       </Button>
       {venue.thumbnailUrl && (
-        <img
+        <ProgressiveImage
           src={venue.thumbnailUrl}
           alt={`ภาพ${venue.name}`}
-          className="aspect-video w-full rounded-xl border object-cover"
+          sizes="(min-width: 768px) 400px, 100vw"
+          className="aspect-video w-full rounded-xl border"
         />
       )}
       <div className="flex flex-col gap-1">

@@ -35,6 +35,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
+import { ProgressiveImage } from "@/components/progressive-image";
 import { MatchCheckinPanel } from "@/components/competition/checkin/match-checkin-panel";
 import { LineupEditor } from "@/components/competition/lineup-editor";
 import { matchHeading, matchPlace } from "@/components/competition/match-card";
@@ -437,10 +438,11 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
             {match.images.map((image) => (
               <li key={image.id} className="flex flex-col gap-1.5">
                 <div className="relative aspect-video overflow-hidden rounded-xl border bg-muted">
-                  <img
+                  <ProgressiveImage
                     src={image.url}
                     alt={image.caption ?? ""}
-                    className="size-full object-cover"
+                    sizes="(min-width: 640px) 33vw, 50vw"
+                    className="size-full"
                   />
                   {image.isCover && (
                     <span className="absolute top-1.5 left-1.5 rounded-full bg-background/90 px-2 py-0.5 text-xs font-medium">

@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@it3k/ui/components/avatar"
 import { ClipboardListIcon, type LucideIcon, ShirtIcon, UsersRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { imageAt } from "@/lib/files";
 import { Crest } from "@/components/site/arena-match";
 import type { MatchPageSide } from "@/lib/public-competition";
 
@@ -82,7 +83,9 @@ export function TeamRoster({ side }: { side: MatchPageSide }) {
             {side.officials.map((official, index) => (
               <li key={`${official.name}-${index}`} className="flex items-center gap-3">
                 <Avatar>
-                  {official.photoUrl && <AvatarImage src={official.photoUrl} alt="" />}
+                  {official.photoUrl && (
+                    <AvatarImage src={imageAt(official.photoUrl, 160)} alt="" />
+                  )}
                   <AvatarFallback>{official.name.slice(0, 1)}</AvatarFallback>
                 </Avatar>
                 <div className="flex min-w-0 flex-col">
