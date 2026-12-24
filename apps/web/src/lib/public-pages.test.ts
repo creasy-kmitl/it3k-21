@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { openPages } from "@it3k/db/public-pages";
 
 import { MORNING, matchPage as matchAnswer } from "@/components/public/test-fixtures";
 import { campusPlace } from "@/test/campus";
@@ -10,6 +11,7 @@ import {
   cardVersion,
   eventPage,
   eventsPage,
+  ifOpen,
   matchPage,
   pageOg,
   placePage,
@@ -42,6 +44,21 @@ async function dataOf(page: PublicPage) {
     }),
   );
 }
+
+describe("ifOpen", () => {
+  const page = eventPage(opening, "event");
+  const event = { kind: "event", ref: "opening" } as const;
+
+  test("previews what is on an open page, and nothing of a closed one", () => {
+    expect(ifOpen(event, page, openPages(["events"]))).toBe(page);
+    expect(ifOpen(event, page, openPages(["map"]))).toBe("missing");
+    expect(ifOpen({ ...event, kind: "ticket" }, page, openPages(["map"]))).toBe("missing");
+  });
+
+  test("tells nothing while it is not known whether the page is open", () => {
+    expect(ifOpen(event, page, null)).toBeNull();
+  });
+});
 
 describe("eventPage", () => {
   test("leads with when and where, then the description, at the slug's address", () => {

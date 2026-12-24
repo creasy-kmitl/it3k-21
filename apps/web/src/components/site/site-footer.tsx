@@ -5,14 +5,24 @@ import type { ReactNode } from "react";
 
 import { Wordmark } from "./brand";
 import { docsPage } from "@/lib/docs";
-import { PUBLIC_LINKS } from "@/lib/site-nav";
+import { usePublicLinks } from "@/lib/open-pages";
 
 /** The three institutions once each: both KMUTNB campuses share a logo. */
 const HOSTS = INSTITUTIONS.filter((entry) => entry.id !== "kmutnb-prachinburi");
 
-const SOCIALS = [
-  { href: "https://www.facebook.com/it3kofficial", label: "IT3K", icon: SiFacebook },
-  { href: "https://www.instagram.com/it3k.official", label: "it3k.official", icon: SiInstagram },
+export const SOCIALS = [
+  {
+    href: "https://www.facebook.com/it3kofficial",
+    network: "Facebook",
+    label: "IT3K",
+    icon: SiFacebook,
+  },
+  {
+    href: "https://www.instagram.com/it3k.official",
+    network: "Instagram",
+    label: "it3k.official",
+    icon: SiInstagram,
+  },
 ];
 
 const footLink = "text-sm text-ci-bone/60 transition-colors hover:text-ci-bone";
@@ -39,6 +49,7 @@ function External({ href, children }: { href: string; children: ReactNode }) {
 }
 
 export function SiteFooter() {
+  const publicLinks = usePublicLinks();
   return (
     <footer className="relative overflow-hidden border-t border-ci-bone/10 bg-ci-ink text-ci-bone">
       <div
@@ -68,15 +79,17 @@ export function SiteFooter() {
         </div>
 
         <div className="grid grid-cols-2 gap-10 sm:grid-cols-3">
-          <Column title="ARENA">
-            {PUBLIC_LINKS.map((link) => (
-              <li key={link.to}>
-                <Link to={link.to} className={footLink}>
-                  {link.label}
-                </Link>
-              </li>
-            ))}
-          </Column>
+          {publicLinks.length > 0 && (
+            <Column title="ARENA">
+              {publicLinks.map((link) => (
+                <li key={link.to}>
+                  <Link to={link.to} className={footLink}>
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </Column>
+          )}
           <Column title="HELP">
             <External href={docsPage()}>คู่มือการใช้งาน</External>
             <External href={docsPage("/faq")}>คำถามที่พบบ่อย</External>

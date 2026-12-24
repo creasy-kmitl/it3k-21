@@ -117,6 +117,7 @@ export function fakeApis(
     publicCompetition: apis.publicCompetition ?? loudFake("publicCompetition"),
     publicVenues: apis.publicVenues ?? loudFake("publicVenues"),
     botTokens: apis.botTokens ?? loudFake("botTokens"),
+    pageSwitches: apis.pageSwitches ?? loudFake("pageSwitches"),
     staffNotices: apis.staffNotices ?? loudFake("staffNotices"),
   };
 }

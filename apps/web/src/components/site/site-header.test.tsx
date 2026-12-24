@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { openPages } from "@it3k/db/public-pages";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import type { UserMenuClient } from "../user-menu";
 import { ApiProvider } from "@/lib/api-context";
+import { OPEN_PAGES_KEY } from "@/lib/open-pages";
 import { fakeApis } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
 
@@ -19,12 +21,18 @@ const somchai = (role: string) => ({
 });
 
 /** Renders the bar as `role` sees it; `null` is someone signed out. */
-async function renderAs(role: string | null, path = "/", onSignOut = () => {}) {
+async function renderAs(
+  role: string | null,
+  path = "/",
+  onSignOut = () => {},
+  open?: ReturnType<typeof openPages>,
+) {
   const user = role === null ? null : somchai(role);
   const query = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   query.setQueryData(["session", "viewed"], user ? { user } : null);
+  if (open) query.setQueryData(OPEN_PAGES_KEY, open);
   const menuClient: UserMenuClient = {
     useSession: () => ({ isPending: false, data: user ? { user } : null }),
     signOut: (async () => {
@@ -59,6 +67,26 @@ describe("SiteHeader", () => {
     ] as const)
       expect(nav.getByRole("link", { name }).getAttribute("href")).toBe(href);
     expect(nav.getByRole("link", { name: "คู่มือ" })).toBeTruthy();
+  });
+
+  test("closed pages are left out for visitors, and marked for staff", async () => {
+    const mapOnly = openPages(["map"]);
+    const links = () =>
+      within(screen.getByRole("navigation", { name: "เมนูหลัก" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    await renderAs("participant", "/", undefined, mapOnly);
+    expect(links()).toEqual(["แผนที่", "คู่มือ"]);
+    cleanup();
+    await renderAs("staff", "/", undefined, mapOnly);
+    expect(links()).toEqual([
+      "แมตช์(ยังไม่เปิด)",
+      "สายการแข่ง(ยังไม่เปิด)",
+      "ตารางคะแนน(ยังไม่เปิด)",
+      "กิจกรรม(ยังไม่เปิด)",
+      "แผนที่",
+      "คู่มือ",
+    ]);
   });
 
   test("someone signed out is offered sign-in and no profile", async () => {

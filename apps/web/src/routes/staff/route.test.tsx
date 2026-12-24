@@ -30,6 +30,7 @@ describe("staffPage", () => {
       canManageDepartments: true,
       canSendEmail: true,
       canManageBotTokens: true,
+      canManagePublicPages: true,
       sportAccess: {
         permissions: ["athletes.read", "competition.read"],
         scope: { kind: "all" },

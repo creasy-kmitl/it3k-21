@@ -27,6 +27,7 @@ export type NavMainItem = {
     | "/staff/qr-code"
     | "/staff/links"
     | "/staff/email"
+    | "/staff/pages"
     | "/staff/bot-tokens";
   icon: React.ReactNode;
 };

@@ -4,7 +4,11 @@ import type { SportPermission } from "@/lib/users";
 
 import { staffNavGroups } from "./app-sidebar";
 
-type Rights = { canManageUsers?: boolean; canManageBotTokens?: boolean };
+type Rights = {
+  canManageUsers?: boolean;
+  canManageBotTokens?: boolean;
+  canManagePublicPages?: boolean;
+};
 
 function groupsFor(permissions: SportPermission[], rights: Rights = {}) {
   return staffNavGroups({
@@ -12,6 +16,7 @@ function groupsFor(permissions: SportPermission[], rights: Rights = {}) {
     canManageDepartments: false,
     canSendEmail: false,
     canManageBotTokens: rights.canManageBotTokens ?? false,
+    canManagePublicPages: rights.canManagePublicPages ?? false,
     sportAccess: { permissions } as never,
   });
 }
@@ -90,5 +95,10 @@ describe("staff menu", () => {
   test("only those who may manage bot tokens see the page", () => {
     expect(menu("เครื่องมือ", [])).not.toContain("/staff/bot-tokens");
     expect(menu("เครื่องมือ", [], { canManageBotTokens: true })).toContain("/staff/bot-tokens");
+  });
+
+  test("only those who may open and close public pages see the switches", () => {
+    expect(menu("เครื่องมือ", [])).not.toContain("/staff/pages");
+    expect(menu("เครื่องมือ", [], { canManagePublicPages: true })).toContain("/staff/pages");
   });
 });

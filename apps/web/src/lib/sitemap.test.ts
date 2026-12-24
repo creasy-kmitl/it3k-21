@@ -1,19 +1,35 @@
 import { expect, test } from "bun:test";
+import { PUBLIC_PAGE_IDS, openPages } from "@it3k/db/public-pages";
 
 import { sitemapEntries, sitemapXml } from "./sitemap";
 
 const updatedAt = "2026-12-24T00:00:00.000Z";
 
+const pages = {
+  events: [
+    { id: "e-1", slug: "opening", updatedAt },
+    { id: "e-2", slug: null, updatedAt },
+  ],
+  matches: [{ id: "m-1", updatedAt }],
+  brackets: [{ divisionId: "d 1", updatedAt }],
+  places: [{ id: "v-1", updatedAt }],
+};
+
+test("leaves out closed pages and everything under them, but never the home page", () => {
+  const paths = (open: Parameters<typeof openPages>[0]) =>
+    sitemapEntries(pages, openPages(open)).map((entry) => entry.path);
+  expect(paths([])).toEqual(["/"]);
+  expect(paths(["map", "brackets"])).toEqual([
+    "/",
+    "/brackets",
+    "/map",
+    "/brackets?divisionId=d%201",
+    "/map?place=v-1",
+  ]);
+});
+
 test("lists the public pages, then each event, match, bracket and place", () => {
-  const paths = sitemapEntries({
-    events: [
-      { id: "e-1", slug: "opening", updatedAt },
-      { id: "e-2", slug: null, updatedAt },
-    ],
-    matches: [{ id: "m-1", updatedAt }],
-    brackets: [{ divisionId: "d 1", updatedAt }],
-    places: [{ id: "v-1", updatedAt }],
-  }).map((entry) => entry.path);
+  const paths = sitemapEntries(pages, openPages(PUBLIC_PAGE_IDS)).map((entry) => entry.path);
   expect(paths).toEqual(
     expect.arrayContaining(["/", "/matches", "/brackets", "/standings", "/events", "/map"]),
   );

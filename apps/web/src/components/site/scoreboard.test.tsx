@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { type PublicPageId, openPages } from "@it3k/db/public-pages";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 
 import { publicMatch } from "../public/test-fixtures";
 import { ApiProvider } from "@/lib/api-context";
+import type { PageSwitchesApi } from "@/lib/page-switches";
 import type { LiveBoard, Medals, PublicCompetitionApi, PublicSide } from "@/lib/public-competition";
 import { defined, fakeApis, loudFake } from "@/test/query";
 import { renderAtRoot } from "@/test/router";
@@ -17,15 +19,23 @@ const noMedals: Medals = {
   divisions: [],
 };
 
-async function renderBoard(board: Omit<LiveBoard, "now">, medals: Medals = noMedals) {
+async function renderBoard(
+  board: Omit<LiveBoard, "now">,
+  medals: Medals = noMedals,
+  open: PublicPageId[] = ["matches", "standings"],
+) {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const publicCompetition = loudFake<PublicCompetitionApi>("publicCompetition", {
     live: async () => ({ now: 0, ...board }),
     medals: async () => medals,
   });
+  query.setQueryData(["session", "viewed"], null);
+  const pageSwitches = loudFake<PageSwitchesApi>("pageSwitches", {
+    open: async () => openPages(open),
+  });
   const view = await renderAtRoot(() => (
     <QueryClientProvider client={query}>
-      <ApiProvider value={fakeApis({ publicCompetition })}>
+      <ApiProvider value={fakeApis({ publicCompetition, pageSwitches })}>
         <Scoreboard />
         <p>after</p>
       </ApiProvider>
@@ -36,6 +46,24 @@ async function renderBoard(board: Omit<LiveBoard, "now">, medals: Medals = noMed
 }
 
 describe("Scoreboard", () => {
+  test("shows only what an open page shows", async () => {
+    const board = {
+      live: [publicMatch({ id: "m-live", status: "live" })],
+      upcoming: [],
+      recent: [],
+    } as const satisfies Omit<LiveBoard, "now">;
+    const medals: Medals = {
+      rows: [
+        { institution: "kmitl", gold: 1, silver: 0, bronze: 0, fourth: 0, points: 0, rank: 1 },
+      ],
+      divisions: [],
+    };
+    await renderBoard({ ...board, live: [...board.live] }, medals, ["standings"]);
+    expect(await screen.findByRole("heading", { name: "ตารางเหรียญ" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("กำลังแข่ง")).toBeNull());
+    expect(screen.queryByRole("link", { name: /โปรแกรมและผล/ })).toBeNull();
+  });
+
   test("leads with the matches on now, then what comes next and the latest results", async () => {
     await renderBoard({
       live: [publicMatch({ id: "m-live", status: "live" })],

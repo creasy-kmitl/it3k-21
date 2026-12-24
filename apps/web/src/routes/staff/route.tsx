@@ -45,6 +45,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/staff/venues": "สถานที่",
   "/staff/email": "ส่งอีเมล",
   "/staff/standings": "อันดับและเหรียญ",
+  "/staff/pages": "หน้าเว็บ",
   "/staff/bot-tokens": "Bot token",
 };
 

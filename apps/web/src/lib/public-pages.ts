@@ -2,6 +2,7 @@
 // title, description, structured data and what its preview picture shows. The
 // document head (lib/og.ts) and the picture (routes/og.$.ts) both come from
 // here, so they always agree. Server only.
+import type { OpenPages, PublicPageId } from "@it3k/db/public-pages";
 import { hc } from "hono/client";
 import type { InferResponseType } from "hono/client";
 
@@ -14,6 +15,7 @@ import { ENV } from "../env.public";
 import { formatBangkok, formatRange, fromDateKey } from "./bangkok-time";
 import { ApiError, toApiError } from "./leadership";
 import { type LoadedOg, type PreviewTarget, previewImagePath } from "./og";
+import { readOpenPages } from "./page-switches";
 import {
   type FilterOptions,
   type MatchPage,
@@ -309,10 +311,38 @@ async function loadPage(target: PreviewTarget): Promise<PublicPage | null> {
   }
 }
 
+/** The switch each page answers to (@it3k/db/public-pages). */
+const SWITCH: Record<PreviewTarget["kind"], PublicPageId> = {
+  matches: "matches",
+  match: "matches",
+  brackets: "brackets",
+  bracket: "brackets",
+  standings: "standings",
+  events: "events",
+  event: "events",
+  ticket: "events",
+  map: "map",
+  place: "map",
+};
+
+type Answer = PublicPage | "missing" | null;
+
+/**
+ * A closed page is missing, so neither its link preview nor a search engine
+ * tells what is on it; null while it is not known whether it is open.
+ */
+export function ifOpen(target: PreviewTarget, page: Answer, open: OpenPages | null): Answer {
+  if (!open) return null;
+  return open[SWITCH[target.kind]] ? page : "missing";
+}
+
 /** The page, "missing" when there is none, or null when the API gave no answer. */
-export async function readPublicPage(
-  target: PreviewTarget,
-): Promise<PublicPage | "missing" | null> {
+export async function readPublicPage(target: PreviewTarget): Promise<Answer> {
+  const [page, open] = await Promise.all([answerFor(target), readOpenPages()]);
+  return ifOpen(target, page, open);
+}
+
+async function answerFor(target: PreviewTarget): Promise<Answer> {
   try {
     return (await loadPage(target)) ?? "missing";
   } catch (error) {

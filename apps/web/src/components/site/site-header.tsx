@@ -10,7 +10,7 @@ import {
 import { Skeleton } from "@it3k/ui/components/skeleton";
 import { cn } from "@it3k/ui/lib/utils";
 import { Link, useLocation } from "@tanstack/react-router";
-import { BookOpenIcon, ExternalLinkIcon, LogOutIcon, MenuIcon } from "lucide-react";
+import { BookOpenIcon, ExternalLinkIcon, EyeOffIcon, LogOutIcon, MenuIcon } from "lucide-react";
 import { useState } from "react";
 
 import { AccountAvatar, AccountMenuLabel, useSignOut } from "../account-menu";
@@ -18,6 +18,7 @@ import { StageBadge } from "../stage-badge";
 import UserMenu, { type UserMenuClient, useAccountStanding } from "../user-menu";
 import { Wordmark } from "./brand";
 import { docsPage } from "@/lib/docs";
+import { usePublicLinks } from "@/lib/open-pages";
 import {
   PUBLIC_LINKS,
   type SiteLink,
@@ -41,6 +42,16 @@ export const ciButton = {
 const navLink =
   "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-ci-bone/70 transition-colors hover:text-ci-bone data-[status=active]:text-ci-bone data-[status=active]:bg-ci-bone/10";
 
+/** Beside a closed page's link, which only staff get. */
+function ClosedMark({ className }: { className?: string }) {
+  return (
+    <span title="ยังไม่เปิดให้คนทั่วไป" className={cn("text-ci-bone/40", className)}>
+      <EyeOffIcon className="size-3.5" aria-hidden />
+      <span className="sr-only">(ยังไม่เปิด)</span>
+    </span>
+  );
+}
+
 /**
  * The home page's bar: the public pages for everyone, then what the account
  * does next (by role) and its profile menu. On phones all of it folds into
@@ -49,6 +60,7 @@ const navLink =
 export function SiteHeader({ menuClient }: { menuClient?: UserMenuClient }) {
   const session = useViewedSession();
   const user = session.data?.user;
+  const publicLinks = usePublicLinks();
   const from = useLocation({ select: (location) => location.href });
   // A next step that is already one of the bar's links would only repeat it.
   const actions = session.isPending
@@ -69,9 +81,14 @@ export function SiteHeader({ menuClient }: { menuClient?: UserMenuClient }) {
         <StageBadge placement="nav" />
 
         <nav aria-label="เมนูหลัก" className="hidden items-center gap-1 lg:flex">
-          {PUBLIC_LINKS.map((link) => (
-            <Link key={link.to} to={link.to} className={navLink}>
+          {publicLinks.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className={cn(navLink, "inline-flex items-center gap-1.5")}
+            >
               {link.label}
+              {link.closed && <ClosedMark />}
             </Link>
           ))}
           <a href={docsPage()} target="_blank" rel="noopener noreferrer" className={navLink}>
@@ -125,6 +142,7 @@ function MobileMenu({
   client?: UserMenuClient;
 }) {
   const [open, setOpen] = useState(false);
+  const publicLinks = usePublicLinks();
   const close = () => setOpen(false);
   const signOut = useSignOut(client);
   const { badges } = useAccountStanding(user?.role ?? null, !!user);
@@ -203,10 +221,11 @@ function MobileMenu({
             <p className="px-3 pb-2 font-display text-xs font-semibold tracking-[0.3em] text-ci-bone/40">
               THE ARENA
             </p>
-            {PUBLIC_LINKS.map((link) => (
+            {publicLinks.map((link) => (
               <Link key={link.to} to={link.to} onClick={close} className={sheetLink}>
                 <link.icon className="size-5 text-ci-scarlet" aria-hidden />
                 {link.label}
+                {link.closed && <ClosedMark className="ml-auto" />}
               </Link>
             ))}
             <a href={docsPage()} target="_blank" rel="noopener noreferrer" className={sheetLink}>

@@ -22,6 +22,7 @@ function me(canManageBotTokens: boolean): Me {
     sportAccess: { permissions: [], scope: { kind: "none" } },
     canSendEmail: false,
     canManageBotTokens,
+    canManagePublicPages: false,
     viewingAs: false,
   };
 }

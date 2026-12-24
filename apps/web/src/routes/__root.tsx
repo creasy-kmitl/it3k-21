@@ -7,6 +7,7 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { ConnectionStatus } from "../components/connection-status";
 import { NavigationProgress } from "../components/navigation-progress";
 import NotFound from "../components/not-found";
+import { PageGate } from "../components/site/page-gate";
 import { PolicyNotice } from "../components/site/policy-notice";
 import { StageBadge } from "../components/stage-badge";
 import { ViewModeBanner } from "../components/view-mode-banner";
@@ -14,6 +15,7 @@ import { getOrigin } from "../functions/get-origin";
 import { robotsMeta } from "../lib/deploy-stage";
 import { useFloatingNotices } from "../lib/floating-notices";
 import { type LoadedOg, isLoadedPage, loadPageOg, pageKey } from "../lib/og";
+import { loadOpenPages } from "../lib/open-pages";
 import { useCiTheme } from "../lib/site-theme";
 import { siteData } from "../lib/structured-data";
 
@@ -109,11 +111,16 @@ export function siteHead({
 export const Route = createRootRouteWithContext<RouterAppContext>()({
   loader: async ({ location }) => {
     const origin = getOrigin();
+    const [openPages, og] = await Promise.all([
+      loadOpenPages(),
+      loadPageOg(origin, location.pathname, location.search),
+    ]);
     return {
       origin,
       path: location.pathname,
       key: pageKey(location.pathname, location.search),
-      og: await loadPageOg(origin, location.pathname, location.search),
+      openPages,
+      og,
     };
   },
   head: ({ loaderData, matches }) => {
@@ -170,7 +177,9 @@ function RootDocument() {
         {/* min-h, not h: pages taller than the screen must grow the layout, not overflow it. */}
         <div className="flex min-h-svh text-foreground bg-background">
           {/*<Header />*/}
-          <Outlet />
+          <PageGate>
+            <Outlet />
+          </PageGate>
         </div>
         <Toaster theme="dark" />
         {floating && <ConnectionStatus />}

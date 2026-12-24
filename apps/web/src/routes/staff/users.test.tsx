@@ -92,6 +92,7 @@ function setup(
       sportAccess: { permissions: [], scope: { kind: "none" } },
       canSendEmail: false,
       canManageBotTokens: false,
+      canManagePublicPages: false,
       viewingAs: false,
     }),
     list: async () => ({ items, page: 1, hasMore: false, canGrantAdmin, assignableKinds }),

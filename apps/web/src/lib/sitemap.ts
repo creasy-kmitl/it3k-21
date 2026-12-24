@@ -1,4 +1,5 @@
 // The site's `/sitemap.xml`: every page a search engine may list.
+import { type OpenPages, publicPageAt } from "@it3k/db/public-pages";
 import type { InferResponseType, hc } from "hono/client";
 
 import type { PublicSitemapRoutes } from "../../../server/src/routes/public-sitemap";
@@ -14,9 +15,9 @@ export type SitemapPages = InferResponseType<Client["index"]["$get"], 200>;
 
 type Entry = { path: string; updatedAt: string | null };
 
-export function sitemapEntries(pages: SitemapPages): Entry[] {
-  return [
-    { path: "/", updatedAt: null },
+/** The open pages, and the home page always: closed, it still tells what is coming. */
+export function sitemapEntries(pages: SitemapPages, open: OpenPages): Entry[] {
+  const entries: Entry[] = [
     ...PUBLIC_LINKS.map(({ to }) => ({ path: to, updatedAt: null })),
     ...pages.events.map((event) => ({ path: eventPath(event), updatedAt: event.updatedAt })),
     ...pages.matches.map(({ id, updatedAt }) => ({
@@ -29,6 +30,11 @@ export function sitemapEntries(pages: SitemapPages): Entry[] {
     })),
     ...pages.places.map(({ id, updatedAt }) => ({ path: placePath(id), updatedAt })),
   ];
+  const isOpen = ({ path }: Entry) => {
+    const page = publicPageAt(path.replace(/\?.*/, ""));
+    return !page || open[page.id];
+  };
+  return [{ path: "/", updatedAt: null }, ...entries.filter(isOpen)];
 }
 
 const XML_ENTITIES: Record<string, string> = {
