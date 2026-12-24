@@ -124,6 +124,28 @@ function setup(
 }
 
 describe("/staff/users", () => {
+  test("the status tabs ask the API for one kind of account", async () => {
+    const asked: unknown[] = [];
+    const { view } = setup([], false, {
+      list: async (query) => {
+        asked.push(query.role);
+        return {
+          items: [],
+          page: 1,
+          hasMore: false,
+          canGrantAdmin: false,
+          assignableKinds: ALL_KINDS,
+        };
+      },
+    });
+    fireEvent.click(await view.findByRole("button", { name: "Guest" }));
+    await waitFor(() => expect(asked.at(-1)).toBe("guest"));
+    fireEvent.click(view.getByRole("button", { name: "ทั้งหมด" }));
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: "ทั้งหมด" }).getAttribute("aria-pressed")).toBe("true"),
+    );
+  });
+
   test("shows each account's standing and only offers allowed edits", async () => {
     const { view } = setup([
       account({ name: "Guest One", role: "guest" }),

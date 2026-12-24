@@ -222,6 +222,15 @@ describe("/staff/standings", () => {
     expect(getPlacements).not.toHaveBeenCalled();
   });
 
+  test("shows only the divisions whose places are not saved yet", async () => {
+    const { view } = await setup(["competition.read"]);
+    fireEvent.click(await view.findByRole("button", { name: "ยังไม่บันทึก 1 จาก 2" }));
+    await waitFor(() => expect(view.queryByText("ฟุตบอลชาย")).toBeNull());
+    expect(view.getByText("แชร์บอลหญิง")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "ล้างตัวกรอง" }));
+    expect(await view.findByText("ฟุตบอลชาย")).toBeTruthy();
+  });
+
   test("lets match managers open a division drawer, save updated placements, and refresh the medal preview", async () => {
     const { view, listTeams, getPlacements, savePlacements } = await setup([
       "competition.read",

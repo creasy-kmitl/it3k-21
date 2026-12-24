@@ -76,6 +76,21 @@ describe("access", () => {
     expect((await send("art-staff", "GET", "/me")).body).toMatchObject({ canManageUsers: false });
   });
 
+  test("lists one kind of account, guests with the latest sign-up first", async () => {
+    await t.seedUser("earlier", { role: "guest", name: "A Earlier Guest" });
+    await t.db
+      .update(user)
+      .set({ createdAt: new Date(Date.now() - 86_400_000) })
+      .where(eq(user.id, "earlier"));
+    const names = async (query: string) =>
+      (await send<{ items: Account[] }>("admin", "GET", `/?${query}`)).body.items.map(
+        (a) => a.name,
+      );
+    expect(await names("role=guest")).toEqual(["New Guest", "A Earlier Guest"]);
+    expect(await names("role=staff")).toEqual(["Art Staff", "Reg Vice", "Tech Head", "Tech Staff"]);
+    expect((await send("admin", "GET", "/?role=boss")).res.status).toBe(400);
+  });
+
   test("never exposes emails", async () => {
     const { body } = await send("admin", "GET", "/");
     expect(JSON.stringify(body)).not.toContain("@");

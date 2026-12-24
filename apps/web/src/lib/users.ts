@@ -16,7 +16,12 @@ export type Account = AccountPage["items"][number];
 export type Assignment = InferRequestType<Client[":id"]["assignment"]["$put"]>["json"];
 export type SportAccess = Me["sportAccess"];
 export type SportPermission = SportAccess["permissions"][number];
-export type AccountQuery = { q?: string; departmentId?: string; page: number };
+export type AccountQuery = {
+  q?: string;
+  departmentId?: string;
+  role?: Account["role"];
+  page: number;
+};
 
 export function createUsersApi(baseUrl: string, fetchImpl?: ClientRequestOptions["fetch"]) {
   const client = hc<UserRoutes>(`${baseUrl}/api/users`, {
@@ -31,12 +36,13 @@ export function createUsersApi(baseUrl: string, fetchImpl?: ClientRequestOptions
       return res.json();
     },
 
-    async list({ q, departmentId, page }: AccountQuery) {
+    async list({ q, departmentId, role, page }: AccountQuery) {
       const res = await client.index.$get({
         query: {
           page: String(page),
           ...(q?.trim() ? { q: q.trim() } : {}),
           ...(departmentId ? { departmentId } : {}),
+          ...(role ? { role } : {}),
         },
       });
       if (!res.ok) throw await toApiError(res);

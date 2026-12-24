@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 
 import { FormLabel } from "@/components/form-dialog";
 
@@ -45,8 +46,9 @@ import { type Account, type Assignment, type UsersApi, useMe } from "@/lib/users
 import { DepartmentBadge, DepartmentIcon } from "@/components/department-icon";
 import { PageHeader } from "@/components/page-header";
 import { ROLE_BADGES, RoleBadge } from "@/components/role-badge";
+import { SegmentedControl } from "@/components/segmented-control";
 import { useApis } from "@/lib/api-context";
-import { type ListFilters, listSearchSchema, replacesHistory } from "@/lib/list-search";
+import { listSearchSchema, optional, replacesHistory } from "@/lib/list-search";
 import { GiB, INSTITUTIONS, type Institution } from "@it3k/db/profile";
 import { fileSize } from "@/lib/files";
 import { ErrorState } from "@/components/error-state";
@@ -57,8 +59,12 @@ import { BusyRegion } from "@/components/busy-region";
 import { isRefreshing } from "@/lib/query-state";
 import { Spinner } from "@it3k/ui/components/spinner";
 
+const ROLE_FILTERS = ["guest", "participant", "athlete", "staff", "admin"] as const;
+const searchSchema = listSearchSchema.extend({ role: optional(z.enum(ROLE_FILTERS)) });
+type UserFilters = z.output<typeof searchSchema>;
+
 export const Route = createFileRoute("/staff/users")({
-  validateSearch: (search) => listSearchSchema.parse(search),
+  validateSearch: (search) => searchSchema.parse(search),
   component: RouteComponent,
 });
 
@@ -125,7 +131,7 @@ export function UsersPage({
   filters: control,
   onImpersonate = impersonate,
 }: {
-  filters?: FilterControl<ListFilters>;
+  filters?: FilterControl<UserFilters>;
   onImpersonate?: (userId: string) => Promise<void>;
 }) {
   const { users: api, leadership: seats } = useApis();
@@ -134,6 +140,7 @@ export function UsersPage({
   const [filters, setFilters] = useFilters(control);
   const q = filters.q ?? "";
   const departmentId = filters.department;
+  const role = filters.role;
   const page = filters.page ?? 1;
   const [search, setSearch] = useSearchText(q, (next) => setFilters({ q: next, page: undefined }));
   const setDepartmentId = (id: string | undefined) =>
@@ -148,8 +155,8 @@ export function UsersPage({
     staleTime: 5 * 60_000,
   });
   const accounts = useQuery({
-    queryKey: ["users", "list", { q, departmentId, page }],
-    queryFn: () => api.list({ q: q || undefined, departmentId, page }),
+    queryKey: ["users", "list", { q, departmentId, role, page }],
+    queryFn: () => api.list({ q: q || undefined, departmentId, role, page }),
     placeholderData: keepPreviousData,
   });
   // As in the leadership directory: keep results up while searching, but show
@@ -180,6 +187,21 @@ export function UsersPage({
           departmentsLoading={departments.isPending}
         />
       )}
+
+      <div className="-mx-1 overflow-x-auto px-1">
+        <SegmentedControl
+          label="สถานะบัญชี"
+          segments={[
+            { value: "all" as const, label: "ทั้งหมด" },
+            ...ROLE_FILTERS.map((value) => ({ value, label: ROLE_BADGES[value].label })),
+          ]}
+          value={role ?? "all"}
+          onChange={(next) =>
+            setFilters({ role: next === "all" ? undefined : next, page: undefined })
+          }
+          className="w-max"
+        />
+      </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <IconSelect

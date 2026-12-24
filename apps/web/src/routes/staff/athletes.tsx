@@ -311,7 +311,7 @@ export function AthletesPage({
   const [acting, setActing] = useState<Acting | null>(null);
   // The registration being decided on in its dialog; null once the viewer closes it.
   const deciding = useRef<string | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<ReadonlyMap<string, AthleteItem>>(new Map());
   const query: AthleteFilters = {
     q: filters.q,
     sportId: filters.sport,
@@ -319,12 +319,12 @@ export function AthletesPage({
     institution: filters.institution,
     sort: filters.sort,
   };
-  // A selection belongs to the rows on screen: any new filter, sort or page clears it.
-  const listKey = JSON.stringify({ ...query, page });
+  // A selection spans the pages of one list: a new filter or sort clears it, another page does not.
+  const listKey = JSON.stringify(query);
   const [selectionKey, setSelectionKey] = useState(listKey);
   if (selectionKey !== listKey) {
     setSelectionKey(listKey);
-    setSelected(new Set());
+    setSelected(new Map());
   }
 
   const sports = useQuery({ queryKey: ["sports"], queryFn: () => sportsApi.list() });
@@ -370,6 +370,7 @@ export function AthletesPage({
     onSuccess: (updated, { item, status }) => {
       if (status === "approved") approvedToast([item], [updated]);
       else toast.success(`เปลี่ยนเป็น "${STATUS_LABELS[status]}" แล้ว`);
+      deselect([item]);
       if (item.status === "review") void openNext(item.id);
       else closeView(item.id);
     },
@@ -400,7 +401,7 @@ export function AthletesPage({
     onSuccess: ({ items, done, failed }) => {
       if (done.length > 0) approvedToast(items, done);
       if (failed > 0) toast.error(`อนุมัติไม่สำเร็จ ${failed} คน (เต็มโควตาหรือมีคนแก้ไปแล้ว)`);
-      setSelected(new Set());
+      setSelected(new Map());
     },
     onSettled: refresh,
   });
@@ -463,8 +464,12 @@ export function AthletesPage({
 
   const items = data?.items ?? [];
   const selectable = !!(data?.canReview || data?.canExport);
-  const chosen = items.filter((item) => selected.has(item.id));
-  const allChosen = items.length > 0 && chosen.length === items.length;
+  // Rows on screen may be newer than when they were ticked.
+  const chosen = [...selected.values()].map(
+    (picked) => items.find((item) => item.id === picked.id) ?? picked,
+  );
+  const chosenHere = items.filter((item) => selected.has(item.id)).length;
+  const allChosen = items.length > 0 && chosenHere === items.length;
   // The dialog follows the row on screen, so it always shows the latest version
   // and closes once the row leaves the list (approved while on "รอตรวจสอบ").
   const viewing = acting?.kind === "view" ? items.find((item) => item.id === acting.id) : undefined;
@@ -500,11 +505,14 @@ export function AthletesPage({
     setActing({ kind: "view", id: first });
     setFilters({ start: undefined });
   }, [filters.start, first, loading, setFilters]);
-  const toggle = (id: string, on: boolean) =>
+  const select = (picked: AthleteItem[]) =>
+    setSelected(
+      (previous) => new Map([...previous, ...picked.map((item) => [item.id, item] as const)]),
+    );
+  const deselect = (dropped: AthleteItem[]) =>
     setSelected((previous) => {
-      const next = new Set(previous);
-      if (on) next.add(id);
-      else next.delete(id);
+      const next = new Map(previous);
+      for (const item of dropped) next.delete(item.id);
       return next;
     });
 
@@ -667,10 +675,8 @@ export function AthletesPage({
                 <Checkbox
                   aria-label="เลือกทั้งหน้า"
                   checked={allChosen}
-                  indeterminate={chosen.length > 0 && !allChosen}
-                  onCheckedChange={(on) =>
-                    setSelected(new Set(on ? items.map((item) => item.id) : []))
-                  }
+                  indeterminate={chosenHere > 0 && !allChosen}
+                  onCheckedChange={(on) => (on ? select(items) : deselect(items))}
                 />
                 <span aria-live="polite">
                   {chosen.length > 0 ? `เลือกแล้ว ${chosen.length} คน` : "เลือกทั้งหน้า"}
@@ -684,7 +690,7 @@ export function AthletesPage({
                     <Checkbox
                       aria-label={`เลือก ${who(item)}`}
                       checked={selected.has(item.id)}
-                      onCheckedChange={(on) => toggle(item.id, on)}
+                      onCheckedChange={(on) => (on ? select([item]) : deselect([item]))}
                     />
                   )}
                   <button
@@ -750,7 +756,15 @@ export function AthletesPage({
           aria-label="จัดการที่เลือก"
           className="sticky bottom-4 z-10 mx-auto flex w-full max-w-2xl flex-wrap items-center gap-2 rounded-2xl border bg-background/95 p-3 shadow-lg backdrop-blur"
         >
-          <span className="mr-auto text-sm font-medium">เลือก {chosen.length} คน</span>
+          <span className="mr-auto text-sm font-medium">
+            เลือก {chosen.length} คน
+            {chosen.length > chosenHere && (
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                (อยู่หน้าอื่น {chosen.length - chosenHere} คน)
+              </span>
+            )}
+          </span>
           {data?.canReview && (
             <>
               <LoadingButton
@@ -798,7 +812,7 @@ export function AthletesPage({
             variant="ghost"
             size="icon-sm"
             aria-label="ยกเลิกการเลือก"
-            onClick={() => setSelected(new Set())}
+            onClick={() => setSelected(new Map())}
           >
             <X />
           </Button>
@@ -841,7 +855,7 @@ export function AthletesPage({
             setActing(null);
           }}
           onDone={() => {
-            setSelected(new Set());
+            deselect(acting.items);
             setActing(null);
             const [only] = acting.items;
             if (only?.status === "review") void openNext(only.id);
