@@ -41,6 +41,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   please_restart_the_process: "เซสชันหมดอายุ กรุณาลองเข้าสู่ระบบอีกครั้ง",
 };
 export const Route = createFileRoute("/login")({
+  head: () => ({
+    meta: [{ title: "เข้าสู่ระบบ · IT3Kings" }, { name: "robots", content: "noindex" }],
+  }),
   ssr: false,
   validateSearch: (search) => searchSchema.parse(search),
   component: RouteComponent,

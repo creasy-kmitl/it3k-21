@@ -32,6 +32,7 @@ import { SiteShell } from "@/components/site/site-shell";
 import { StubTime } from "@/components/site/ticket-parts";
 import { useApis } from "@/lib/api-context";
 import { formatEnd } from "@/lib/bangkok-time";
+import { pageTitle } from "@/lib/og";
 import { readViewer } from "@/lib/participant-auth";
 import { type OpenEvent, TICKETS_KEY, eventPath, ticketRef } from "@/lib/tickets";
 
@@ -41,9 +42,7 @@ export const Route = createFileRoute("/events")({
   beforeLoad: async ({ context }) => {
     await readViewer(context.queryClient);
   },
-  head: () => ({
-    meta: [{ title: "กิจกรรม · IT3Kings" }, { name: "robots", content: "noindex" }],
-  }),
+  head: (ctx) => ({ meta: pageTitle("กิจกรรม", ctx) }),
   component: EventsPage,
 });
 

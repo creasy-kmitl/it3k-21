@@ -6,8 +6,8 @@ import { robotsTxt } from "@/lib/deploy-stage";
 export const Route = createFileRoute("/robots.txt")({
   server: {
     handlers: {
-      GET: () =>
-        new Response(robotsTxt(), {
+      GET: ({ request }) =>
+        new Response(robotsTxt(new URL(request.url).origin), {
           headers: { "Content-Type": "text/plain; charset=utf-8" },
         }),
     },

@@ -1,4 +1,5 @@
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
+import plexLatin700 from "@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-latin-700-normal.woff2?url";
 import plexThai400 from "@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-400-normal.woff2?url";
 import plexThai500 from "@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-500-normal.woff2?url";
 import plexThai700 from "@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-700-normal.woff2?url";
@@ -11,3 +12,6 @@ import plexThai700 from "@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai
  * These resolve to the same hashed files globals.css references.
  */
 export const PRELOAD_FONTS = [interLatin, plexThai400, plexThai500, plexThai700];
+
+/** The heading weight of IBM Plex Sans Thai, for pictures drawn on the server. */
+export const PLEX_BOLD = { thai: plexThai700, latin: plexLatin700 };

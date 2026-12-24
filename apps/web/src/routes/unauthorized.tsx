@@ -4,6 +4,9 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, LogIn } from "lucide-react";
 
 export const Route = createFileRoute("/unauthorized")({
+  head: () => ({
+    meta: [{ title: "ไม่มีสิทธิ์เข้าถึง · IT3Kings" }, { name: "robots", content: "noindex" }],
+  }),
   component: UnauthorizedPage,
 });
 

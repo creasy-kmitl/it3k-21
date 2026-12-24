@@ -92,7 +92,12 @@ export const Route = createFileRoute("/staff")({
   },
   head: ({ matches }) => {
     const { title } = staffPage(matches.at(-1)?.pathname ?? "");
-    return { meta: title ? [{ title: `${title} · IT3Kings` }] : [] };
+    return {
+      meta: [
+        ...(title ? [{ title: `${title} · IT3Kings` }] : []),
+        { name: "robots", content: "noindex" },
+      ],
+    };
   },
 });
 

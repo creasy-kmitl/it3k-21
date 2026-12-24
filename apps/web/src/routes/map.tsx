@@ -6,6 +6,7 @@ import { CampusPlaces, type CampusSearch } from "@/components/site/campus-places
 import { PolicyNotice } from "@/components/site/policy-notice";
 import { SiteHeader } from "@/components/site/site-header";
 import { optional } from "@/lib/list-search";
+import { pageTitle } from "@/lib/og";
 
 const searchSchema = z.object({
   q: optional(z.string().max(100)),
@@ -16,7 +17,7 @@ const searchSchema = z.object({
 // Public, read signed out.
 export const Route = createFileRoute("/map")({
   validateSearch: searchSchema,
-  head: () => ({ meta: [{ title: "แผนที่ · IT3Kings" }] }),
+  head: (ctx) => ({ meta: pageTitle("แผนที่", ctx) }),
   // The panel and its search can fill the screen, so a floating notice would cover them.
   staticData: { notices: "inline" },
   component: MapPage,
