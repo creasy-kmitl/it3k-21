@@ -67,7 +67,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -88,7 +88,7 @@ import { SportMark } from "@/components/sport-art";
 import { StatusBadge } from "@/components/sport-badges";
 import { type FilterControl, useFilters, useSearchText } from "@/hooks/use-filters";
 import { useApis } from "@/lib/api-context";
-import type { AthleteFilters, AthleteItem } from "@/lib/athletes";
+import type { AthleteFilters, AthletePage, AthleteItem } from "@/lib/athletes";
 import { csvBlob } from "@/lib/csv";
 import { fileContentUrl } from "@/lib/files";
 import { PrivateFileLink, PrivateImage } from "@/components/private-file";
@@ -114,6 +114,8 @@ const searchSchema = z.object({
   institution: optional(z.enum(INSTITUTION_IDS)),
   sort: optional(z.enum(ATHLETE_SORTS)),
   page: optional(z.number().int().min(2)),
+  // Opens the first registration once, from the home page.
+  start: optional(z.boolean()),
 });
 export type AthleteSearch = z.output<typeof searchSchema>;
 
@@ -259,7 +261,8 @@ export function athletesCsv(items: AthleteItem[]) {
 }
 
 type Acting =
-  | { kind: "view"; id: string }
+  // `advanced`: it opened by itself after a decision on the one before.
+  | { kind: "view"; id: string; advanced?: boolean }
   | { kind: "reject"; items: AthleteItem[] }
   | { kind: "edit"; item: AthleteItem };
 
@@ -280,6 +283,9 @@ export const STATUS_DOT: Record<RegistrationStatus, string> = {
 };
 
 type StatusTab = RegistrationStatus | "all";
+
+/** How long the review buttons wait on a registration that opened by itself. */
+const SETTLE_MS = 600;
 
 const csvName = () => `it3k-athletes-${new Date().toISOString().slice(0, 10)}.csv`;
 const who = (item: AthleteItem) => `${item.athlete.name} ${item.division.name}`;
@@ -303,6 +309,8 @@ export function AthletesPage({
     setFilters({ q, page: undefined }),
   );
   const [acting, setActing] = useState<Acting | null>(null);
+  // The registration being decided on in its dialog; null once the viewer closes it.
+  const deciding = useRef<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const query: AthleteFilters = {
     q: filters.q,
@@ -359,10 +367,12 @@ export function AthletesPage({
   const review = useMutation({
     mutationFn: ({ item, status }: { item: AthleteItem; status: RegistrationStatus }) =>
       api.review(item.id, { status, note: "", version: item.version }),
-    onSuccess: (updated, { item, status }) =>
-      status === "approved"
-        ? approvedToast([item], [updated])
-        : toast.success(`เปลี่ยนเป็น "${STATUS_LABELS[status]}" แล้ว`),
+    onSuccess: (updated, { item, status }) => {
+      if (status === "approved") approvedToast([item], [updated]);
+      else toast.success(`เปลี่ยนเป็น "${STATUS_LABELS[status]}" แล้ว`);
+      if (item.status === "review") void openNext(item.id);
+      else closeView(item.id);
+    },
     onError: (error) => toastError(error, "เปลี่ยนสถานะไม่สำเร็จ"),
     onSettled: refresh,
   });
@@ -461,6 +471,35 @@ export function AthletesPage({
   if (acting?.kind === "view" && data && !viewing) setActing(null);
   const closeView = (id: string) =>
     setActing((current) => (current?.kind === "view" && current.id === id ? null : current));
+  /** After a decision: the next one waiting below, or whoever the reloaded page still holds. */
+  const openNext = async (decided: string) => {
+    if (deciding.current !== decided) return;
+    const waits = (item: AthleteItem) => item.status === "review" && item.id !== decided;
+    const below = items.slice(items.findIndex((item) => item.id === decided) + 1).find(waits);
+    if (below) {
+      deciding.current = null;
+      setActing({ kind: "view", id: below.id, advanced: true });
+      return;
+    }
+    await refresh();
+    if (deciding.current !== decided) return;
+    deciding.current = null;
+    const fresh = queryClient.getQueryData<AthletePage>(["athletes", "list", { ...query, page }]);
+    const left = fresh?.items.find(waits);
+    setActing(left ? { kind: "view", id: left.id, advanced: true } : null);
+    if (!left) toast.success(fresh?.counts.review === 0 ? "ตรวจครบแล้ว" : "ตรวจครบทั้งหน้านี้แล้ว");
+  };
+  const position = viewing ? items.indexOf(viewing) : -1;
+  const openAt = (index: number) => {
+    const item = items[index];
+    return item && (() => setActing({ kind: "view", id: item.id }));
+  };
+  const first = items[0]?.id;
+  useEffect(() => {
+    if (!filters.start || !first || loading) return;
+    setActing({ kind: "view", id: first });
+    setFilters({ start: undefined });
+  }, [filters.start, first, loading, setFilters]);
   const toggle = (id: string, on: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
@@ -774,20 +813,39 @@ export function AthletesPage({
           canEdit={!!data?.canEdit}
           busy={review.isPending || bulkApprove.isPending}
           reviewing={(status) => reviewing(viewing, status)}
-          onReview={(status) =>
-            review.mutate({ item: viewing, status }, { onSuccess: () => closeView(viewing.id) })
-          }
-          onReject={() => setActing({ kind: "reject", items: [viewing] })}
+          waiting={counts?.review ?? 0}
+          settling={acting?.kind === "view" && !!acting.advanced}
+          onPrevious={openAt(position - 1)}
+          onNext={openAt(position + 1)}
+          onReview={(status) => {
+            deciding.current = viewing.id;
+            review.mutate({ item: viewing, status });
+          }}
+          onReject={() => {
+            deciding.current = viewing.id;
+            setActing({ kind: "reject", items: [viewing] });
+          }}
           onEdit={() => setActing({ kind: "edit", item: viewing })}
-          onClose={() => closeView(viewing.id)}
+          onClose={() => {
+            deciding.current = null;
+            closeView(viewing.id);
+          }}
         />
       )}
       {acting?.kind === "reject" && (
         <RejectDialog
           key={acting.items.map((item) => item.id).join()}
           items={acting.items}
-          onClose={() => setActing(null)}
-          onDone={() => setSelected(new Set())}
+          onClose={() => {
+            deciding.current = null;
+            setActing(null);
+          }}
+          onDone={() => {
+            setSelected(new Set());
+            setActing(null);
+            const [only] = acting.items;
+            if (only?.status === "review") void openNext(only.id);
+          }}
         />
       )}
       {acting?.kind === "edit" && (
@@ -829,7 +887,11 @@ function AthleteDialog({
   canReview,
   canEdit,
   busy,
+  waiting,
+  settling,
   reviewing,
+  onPrevious,
+  onNext,
   onReview,
   onReject,
   onEdit,
@@ -839,7 +901,14 @@ function AthleteDialog({
   canReview: boolean;
   canEdit: boolean;
   busy: boolean;
+  /** How many registrations still wait for a decision. */
+  waiting: number;
+  /** It opened by itself, so the review buttons wait a moment. */
+  settling: boolean;
   reviewing: (status: RegistrationStatus) => boolean;
+  /** Open the row above or below; undefined at the ends of the page. */
+  onPrevious?: () => void;
+  onNext?: () => void;
   onReview: (status: RegistrationStatus) => void;
   onReject: () => void;
   onEdit: () => void;
@@ -847,6 +916,14 @@ function AthleteDialog({
 }) {
   const { athlete } = item;
   const name = who(item);
+  // It opens under the button just pressed: a second quick tap must not decide on someone unseen.
+  const [settled, setSettled] = useState(!settling);
+  useEffect(() => {
+    if (settled) return;
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settled]);
+  const locked = busy || !settled;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -873,6 +950,22 @@ function AthleteDialog({
             />
           </div>
         </DialogHeader>
+
+        {canReview && (
+          <nav aria-label="เลื่อนดูใบสมัคร" className="flex items-center gap-2 text-sm">
+            <Button variant="outline" size="sm" disabled={!onPrevious} onClick={onPrevious}>
+              <ChevronLeft data-icon="inline-start" aria-hidden />
+              คนก่อน
+            </Button>
+            <span className="flex-1 text-center text-muted-foreground">
+              เหลือรอตรวจ {waiting.toLocaleString("th-TH")} ใบ
+            </span>
+            <Button variant="outline" size="sm" disabled={!onNext} onClick={onNext}>
+              คนถัดไป
+              <ChevronRight data-icon="inline-end" aria-hidden />
+            </Button>
+          </nav>
+        )}
 
         {item.reviewNote && (
           <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
@@ -960,7 +1053,7 @@ function AthleteDialog({
                   size="sm"
                   icon={RotateCcw}
                   loading={reviewing("review")}
-                  disabled={busy}
+                  disabled={locked}
                   onClick={() => onReview("review")}
                 >
                   กลับไปรอตรวจสอบ
@@ -970,7 +1063,7 @@ function AthleteDialog({
             {canReview && (
               <div className="flex flex-wrap justify-end gap-1.5">
                 {item.status !== "rejected" && (
-                  <Button variant="outline" disabled={busy} onClick={onReject}>
+                  <Button variant="outline" disabled={locked} onClick={onReject}>
                     <X data-icon="inline-start" aria-hidden className="text-destructive" />
                     ไม่อนุมัติ
                   </Button>
@@ -980,7 +1073,7 @@ function AthleteDialog({
                     variant="success"
                     icon={Check}
                     loading={reviewing("approved")}
-                    disabled={busy}
+                    disabled={locked}
                     onClick={() => onReview("approved")}
                   >
                     อนุมัติ
@@ -1033,7 +1126,6 @@ function RejectDialog({
       if (!done) return;
       toast.success(items.length === 1 ? "ไม่อนุมัติแล้ว" : `ไม่อนุมัติ ${items.length} คนแล้ว`);
       onDone();
-      onClose();
     },
     onError: (error) => toastError(error, "ไม่อนุมัติไม่สำเร็จ"),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["athletes"] }),
