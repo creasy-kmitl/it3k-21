@@ -36,6 +36,7 @@ import { z } from "zod";
 import { type LoadedMatch, loadMatch, matchAsRead, scoreSeqAsRead } from "../../competition/access";
 import { logCompetitionChange } from "../../competition/audit";
 import { type LiveHubDeps, scheduleBroadcast } from "../../competition/live-broadcast";
+import { openScoreStream } from "../../competition/score-stream";
 import { groupAdvanceStatements, resultStatements } from "../../competition/results";
 import {
   type CurrentUser,
@@ -199,47 +200,49 @@ const teamNumber = (institution: string) =>
 
 /** What the scorer and the match page read: the match, its sides, events and state. */
 async function scoreboard(db: Database, user: CurrentUser, match: LoadedMatch) {
-  const events = await loadEvents(db, match.id);
-  const state = compute(match, events, await subMatchResults(db, match));
   const teamIds = match.participants.flatMap((p) => (p.teamId ? [p.teamId] : []));
-
-  const [sportRow] = await db
-    .select({ name: sport.name, icon: sport.icon })
-    .from(sport)
-    .where(eq(sport.id, match.division.sportId));
-  const teams = teamIds.length
-    ? await db.select().from(competitionTeam).where(inArray(competitionTeam.id, teamIds))
-    : [];
-  // A team's number shows only when its institution has several in the division.
-  const siblings = await db
-    .select({ institution: competitionTeam.institution, teams: count() })
-    .from(competitionTeam)
-    .where(eq(competitionTeam.divisionId, match.divisionId))
-    .groupBy(competitionTeam.institution);
-  const members = teamIds.length
-    ? await db
-        .select({
-          teamId: competitionTeamMember.teamId,
-          registrationId: competitionTeamMember.registrationId,
-          displayName: competitionTeamMember.displayName,
-          shirtNumber: sportRegistration.shirtNumber,
-        })
-        .from(competitionTeamMember)
-        .innerJoin(
-          sportRegistration,
-          eq(sportRegistration.id, competitionTeamMember.registrationId),
-        )
-        .where(inArray(competitionTeamMember.teamId, teamIds))
-        .orderBy(asc(competitionTeamMember.sortOrder), asc(sportRegistration.shirtNumber))
-    : [];
-  const lineup = await db
-    .select({
-      participantId: competitionLineup.participantId,
-      registrationId: competitionLineup.registrationId,
-      role: competitionLineup.role,
-    })
-    .from(competitionLineup)
-    .where(eq(competitionLineup.matchId, match.id));
+  const [events, subMatches, [sportRow], teams, siblings, members, lineup] = await Promise.all([
+    loadEvents(db, match.id),
+    subMatchResults(db, match),
+    db
+      .select({ name: sport.name, icon: sport.icon })
+      .from(sport)
+      .where(eq(sport.id, match.division.sportId)),
+    teamIds.length
+      ? db.select().from(competitionTeam).where(inArray(competitionTeam.id, teamIds))
+      : [],
+    // A team's number shows only when its institution has several in the division.
+    db
+      .select({ institution: competitionTeam.institution, teams: count() })
+      .from(competitionTeam)
+      .where(eq(competitionTeam.divisionId, match.divisionId))
+      .groupBy(competitionTeam.institution),
+    teamIds.length
+      ? db
+          .select({
+            teamId: competitionTeamMember.teamId,
+            registrationId: competitionTeamMember.registrationId,
+            displayName: competitionTeamMember.displayName,
+            shirtNumber: sportRegistration.shirtNumber,
+          })
+          .from(competitionTeamMember)
+          .innerJoin(
+            sportRegistration,
+            eq(sportRegistration.id, competitionTeamMember.registrationId),
+          )
+          .where(inArray(competitionTeamMember.teamId, teamIds))
+          .orderBy(asc(competitionTeamMember.sortOrder), asc(sportRegistration.shirtNumber))
+      : [],
+    db
+      .select({
+        participantId: competitionLineup.participantId,
+        registrationId: competitionLineup.registrationId,
+        role: competitionLineup.role,
+      })
+      .from(competitionLineup)
+      .where(eq(competitionLineup.matchId, match.id)),
+  ]);
+  const state = compute(match, events, subMatches);
 
   const sides = match.participants.map((side) => {
     const team = teams.find((item) => item.id === side.teamId);
@@ -336,91 +339,99 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
         const user = c.var.user;
         const { matchId } = c.req.valid("param");
         const input = c.req.valid("json").events;
-        for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-          const match = await loadMatch(db, matchId);
-          if (!match) return c.json({ message: NOT_FOUND }, 404);
-          const events = await loadEvents(db, matchId);
-          const known = new Set(events.map((event) => event.id));
-          const fresh = input.filter(
-            (event, index) =>
-              !known.has(event.id) && input.findIndex((e) => e.id === event.id) === index,
-          );
-          if (fresh.length === 0) return c.json(await scoreboard(db, user, match), 200);
-          if (!STARTABLE.has(match.status)) return c.json({ message: CLOSED }, 409);
-          if (match.pausedAt !== null) return c.json({ message: PAUSED }, 409);
-
-          const elsewhere = await db
-            .select({ id: competitionScoreEvent.id })
-            .from(competitionScoreEvent)
-            .where(
-              inArray(
-                competitionScoreEvent.id,
-                fresh.map((event) => event.id),
-              ),
-            );
-          if (elsewhere.length) return c.json({ message: "รหัสรายการซ้ำกับแมตช์อื่น" }, 409);
-          const sideIds = match.participants.map((p) => p.id);
-          for (const event of fresh) {
-            const problem = eventProblem(match.scoring, event.payload, sideIds);
-            if (problem) return c.json({ message: problem, eventId: event.id }, 400);
-          }
-
-          const now = new Date();
-          const records: ScoreEventRecord[] = fresh.map((event, index) => ({
-            id: event.id,
-            seq: match.scoreSeq + index + 1,
-            payload: event.payload,
-            voided: false,
-            createdAt: now.getTime(),
-          }));
-          const state = compute(match, [...events, ...records], await subMatchResults(db, match));
-          const starting = match.status !== "live";
-          const rows = fresh.map((event, index) => ({
-            id: event.id,
-            matchId,
-            seq: match.scoreSeq + index + 1,
-            type: event.payload.type,
-            participantId: "participantId" in event.payload ? event.payload.participantId : null,
-            registrationId: "registrationId" in event.payload ? event.payload.registrationId : null,
-            payload: event.payload,
-            createdBy: user.id,
-            clientCreatedAt: new Date(event.clientAt),
-            createdAt: now,
-          }));
-          try {
-            await db.batch([
-              abortUnless(
-                db,
-                user.id,
-                and(
-                  sportAccessIsAsRead(user),
-                  scoreSeqAsRead(matchId, match.scoreSeq),
-                  matchAsRead(matchId, match.version),
-                ) ?? sql`0`,
-              ),
-              // 10 columns a row: a full queue of 100 taps is more than one statement may bind.
-              ...chunks(rows, 10).map((part) => db.insert(competitionScoreEvent).values(part)),
-              ...resultStatements(db, {
-                matchId,
-                state,
-                scoreSeq: match.scoreSeq + fresh.length,
-                ...(starting ? { status: "live", startedAt: match.startedAt ?? now } : {}),
-              }),
-              ...(starting ? [logCompetitionChange(db, user, "match", matchId, "start")] : []),
+        const stream = openScoreStream(c, deps.live, db, matchId);
+        try {
+          for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+            const [match, events, taken] = await Promise.all([
+              loadMatch(db, matchId),
+              loadEvents(db, matchId),
+              db
+                .select({ matchId: competitionScoreEvent.matchId })
+                .from(competitionScoreEvent)
+                .where(
+                  inArray(
+                    competitionScoreEvent.id,
+                    input.map((event) => event.id),
+                  ),
+                ),
             ]);
-          } catch (error) {
-            const kind = constraintError(error);
-            if (kind === "stale" || kind === "unique") continue;
-            throw error;
+            if (!match) return c.json({ message: NOT_FOUND }, 404);
+            const known = new Set(events.map((event) => event.id));
+            const fresh = input.filter(
+              (event, index) =>
+                !known.has(event.id) && input.findIndex((e) => e.id === event.id) === index,
+            );
+            if (fresh.length === 0) return c.json(await scoreboard(db, user, match), 200);
+            if (!STARTABLE.has(match.status)) return c.json({ message: CLOSED }, 409);
+            if (match.pausedAt !== null) return c.json({ message: PAUSED }, 409);
+
+            if (taken.some((row) => row.matchId !== matchId))
+              return c.json({ message: "รหัสรายการซ้ำกับแมตช์อื่น" }, 409);
+            const sideIds = match.participants.map((p) => p.id);
+            for (const event of fresh) {
+              const problem = eventProblem(match.scoring, event.payload, sideIds);
+              if (problem) return c.json({ message: problem, eventId: event.id }, 400);
+            }
+
+            const now = new Date();
+            const records: ScoreEventRecord[] = fresh.map((event, index) => ({
+              id: event.id,
+              seq: match.scoreSeq + index + 1,
+              payload: event.payload,
+              voided: false,
+              createdAt: now.getTime(),
+            }));
+            const state = compute(match, [...events, ...records], await subMatchResults(db, match));
+            const starting = match.status !== "live";
+            const startedAt = match.startedAt ?? now;
+            await stream.send(match, state, startedAt);
+            const rows = fresh.map((event, index) => ({
+              id: event.id,
+              matchId,
+              seq: match.scoreSeq + index + 1,
+              type: event.payload.type,
+              participantId: "participantId" in event.payload ? event.payload.participantId : null,
+              registrationId:
+                "registrationId" in event.payload ? event.payload.registrationId : null,
+              payload: event.payload,
+              createdBy: user.id,
+              clientCreatedAt: new Date(event.clientAt),
+              createdAt: now,
+            }));
+            try {
+              await db.batch([
+                abortUnless(
+                  db,
+                  user.id,
+                  and(
+                    sportAccessIsAsRead(user),
+                    scoreSeqAsRead(matchId, match.scoreSeq),
+                    matchAsRead(matchId, match.version),
+                  ) ?? sql`0`,
+                ),
+                // 10 columns a row: a full queue of 100 taps is more than one statement may bind.
+                ...chunks(rows, 10).map((part) => db.insert(competitionScoreEvent).values(part)),
+                ...resultStatements(db, {
+                  matchId,
+                  state,
+                  scoreSeq: match.scoreSeq + fresh.length,
+                  ...(starting ? { status: "live", startedAt } : {}),
+                }),
+                ...(starting ? [logCompetitionChange(db, user, "match", matchId, "start")] : []),
+              ]);
+            } catch (error) {
+              const kind = constraintError(error);
+              if (kind === "stale" || kind === "unique") continue;
+              throw error;
+            }
+            const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+            await stream.saved(saved.version);
+            return c.json(await scoreboard(db, user, saved), 200);
           }
-          const saved = (await loadMatch(db, matchId)) as LoadedMatch;
-          if (deps.live) {
-            const live = deps.live;
-            await scheduleBroadcast(c, () => live.publishMatch(db, matchId, saved.version));
-          }
-          return c.json(await scoreboard(db, user, saved), 200);
+          return c.json({ message: STALE }, 409);
+        } finally {
+          await stream.close();
         }
-        return c.json({ message: STALE }, 409);
       },
     )
 
@@ -434,54 +445,59 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
         const db = c.var.db;
         const user = c.var.user;
         const { matchId, eventId } = c.req.valid("param");
-        for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-          const match = await loadMatch(db, matchId);
-          if (!match) return c.json({ message: NOT_FOUND }, 404);
-          const events = await loadEvents(db, matchId);
-          const target = events.find((event) => event.id === eventId);
-          if (!target) return c.json({ message: "ไม่พบรายการนี้" }, 404);
-          if (target.voided) return c.json(await scoreboard(db, user, match), 200);
-          if (match.status !== "live") return c.json({ message: CLOSED }, 409);
-
-          const replay = events.map((event) =>
-            event.id === eventId ? { ...event, voided: true } : event,
-          );
-          const state = compute(match, replay, await subMatchResults(db, match));
-          try {
-            await db.batch([
-              abortUnless(
-                db,
-                user.id,
-                and(
-                  sportAccessIsAsRead(user),
-                  scoreSeqAsRead(matchId, match.scoreSeq),
-                  matchAsRead(matchId, match.version),
-                ) ?? sql`0`,
-              ),
-              db
-                .update(competitionScoreEvent)
-                .set({ voidedAt: new Date(), voidedBy: user.id })
-                .where(
-                  and(
-                    eq(competitionScoreEvent.id, eventId),
-                    eq(competitionScoreEvent.matchId, matchId),
-                    isNull(competitionScoreEvent.voidedAt),
-                  ),
-                ),
-              ...resultStatements(db, { matchId, state }),
+        const stream = openScoreStream(c, deps.live, db, matchId);
+        try {
+          for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+            const [match, events] = await Promise.all([
+              loadMatch(db, matchId),
+              loadEvents(db, matchId),
             ]);
-          } catch (error) {
-            if (constraintError(error) === "stale") continue;
-            throw error;
+            if (!match) return c.json({ message: NOT_FOUND }, 404);
+            const target = events.find((event) => event.id === eventId);
+            if (!target) return c.json({ message: "ไม่พบรายการนี้" }, 404);
+            if (target.voided) return c.json(await scoreboard(db, user, match), 200);
+            if (match.status !== "live") return c.json({ message: CLOSED }, 409);
+
+            const replay = events.map((event) =>
+              event.id === eventId ? { ...event, voided: true } : event,
+            );
+            const state = compute(match, replay, await subMatchResults(db, match));
+            await stream.send(match, state, match.startedAt ?? new Date());
+            try {
+              await db.batch([
+                abortUnless(
+                  db,
+                  user.id,
+                  and(
+                    sportAccessIsAsRead(user),
+                    scoreSeqAsRead(matchId, match.scoreSeq),
+                    matchAsRead(matchId, match.version),
+                  ) ?? sql`0`,
+                ),
+                db
+                  .update(competitionScoreEvent)
+                  .set({ voidedAt: new Date(), voidedBy: user.id })
+                  .where(
+                    and(
+                      eq(competitionScoreEvent.id, eventId),
+                      eq(competitionScoreEvent.matchId, matchId),
+                      isNull(competitionScoreEvent.voidedAt),
+                    ),
+                  ),
+                ...resultStatements(db, { matchId, state }),
+              ]);
+            } catch (error) {
+              if (constraintError(error) === "stale") continue;
+              throw error;
+            }
+            const saved = (await loadMatch(db, matchId)) as LoadedMatch;
+            await stream.saved(saved.version);
+            return c.json(await scoreboard(db, user, saved), 200);
           }
-          const saved = (await loadMatch(db, matchId)) as LoadedMatch;
-          if (deps.live) {
-            const live = deps.live;
-            await scheduleBroadcast(c, () => live.publishMatch(db, matchId, saved.version));
-          }
-          return c.json(await scoreboard(db, user, saved), 200);
+          return c.json({ message: STALE }, 409);
+        } finally {
+          await stream.close();
         }
-        return c.json({ message: STALE }, 409);
       },
     )
 

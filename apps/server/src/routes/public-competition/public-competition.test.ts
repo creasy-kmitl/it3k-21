@@ -830,6 +830,7 @@ describe("live websocket", () => {
       ...t.deps,
       live: {
         async publishLive() {},
+        async publishScore() {},
         async publishMedals() {},
         async publishMatch() {},
         async connect(room, request) {

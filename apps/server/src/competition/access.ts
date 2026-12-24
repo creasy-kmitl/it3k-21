@@ -14,35 +14,37 @@ export type LoadedMatch = NonNullable<Awaited<ReturnType<typeof loadMatch>>>;
 
 /** A match with its division and sides in slot order; null when there is none. */
 export async function loadMatch(db: Database, matchId: string) {
-  const [row] = await db
-    .select({
-      match: competitionMatch,
-      division: {
-        id: sportDivision.id,
-        code: sportDivision.code,
-        name: sportDivision.name,
-        sportId: sportDivision.sportId,
-        format: sportDivision.format,
-        scoringConfig: sportDivision.scoringConfig,
-        standingsConfig: sportDivision.standingsConfig,
-        lineupStarters: sportDivision.lineupStarters,
-        lineupMaxSubs: sportDivision.lineupMaxSubs,
-        checkinMode: sportDivision.checkinMode,
-        checkinOpensMin: sportDivision.checkinOpensMin,
-        checkinClosesMin: sportDivision.checkinClosesMin,
-        checkinMinPlayers: sportDivision.checkinMinPlayers,
-        teamMinSize: sportDivision.teamMinSize,
-      },
-    })
-    .from(competitionMatch)
-    .innerJoin(sportDivision, eq(sportDivision.id, competitionMatch.divisionId))
-    .where(eq(competitionMatch.id, matchId));
+  const [[row], participants] = await Promise.all([
+    db
+      .select({
+        match: competitionMatch,
+        division: {
+          id: sportDivision.id,
+          code: sportDivision.code,
+          name: sportDivision.name,
+          sportId: sportDivision.sportId,
+          format: sportDivision.format,
+          scoringConfig: sportDivision.scoringConfig,
+          standingsConfig: sportDivision.standingsConfig,
+          lineupStarters: sportDivision.lineupStarters,
+          lineupMaxSubs: sportDivision.lineupMaxSubs,
+          checkinMode: sportDivision.checkinMode,
+          checkinOpensMin: sportDivision.checkinOpensMin,
+          checkinClosesMin: sportDivision.checkinClosesMin,
+          checkinMinPlayers: sportDivision.checkinMinPlayers,
+          teamMinSize: sportDivision.teamMinSize,
+        },
+      })
+      .from(competitionMatch)
+      .innerJoin(sportDivision, eq(sportDivision.id, competitionMatch.divisionId))
+      .where(eq(competitionMatch.id, matchId)),
+    db
+      .select()
+      .from(competitionMatchParticipant)
+      .where(eq(competitionMatchParticipant.matchId, matchId))
+      .orderBy(asc(competitionMatchParticipant.slot)),
+  ]);
   if (!row) return null;
-  const participants = await db
-    .select()
-    .from(competitionMatchParticipant)
-    .where(eq(competitionMatchParticipant.matchId, matchId))
-    .orderBy(asc(competitionMatchParticipant.slot));
   return {
     ...row.match,
     division: row.division,

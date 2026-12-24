@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useApis } from "./api-context";
+import { mergeBoard, scoreOnBoard } from "./live-scores";
 import { LIVE_HEARTBEAT_MS, useLiveSocket } from "./live-socket";
-import { type MatchFilters, PUBLIC_COMPETITION_KEY } from "./public-competition";
+import { type LiveBoard, type MatchFilters, PUBLIC_COMPETITION_KEY } from "./public-competition";
 
 /** As often as the edge cache refreshes. */
 export const LIVE_POLL_MS = 5_000;
@@ -22,7 +23,17 @@ export function useLiveRoom({ enabled = true }: { enabled?: boolean } = {}) {
     target: { room: "live" },
     enabled,
     onMessage: (message) => {
-      if (message.type === "live") queryClient.setQueryData(LIVE_KEY, message.board);
+      if (message.type === "live") {
+        queryClient.setQueryData<LiveBoard>(LIVE_KEY, (shown) =>
+          mergeBoard(shown, message.board, message.reset),
+        );
+      }
+      if (message.type === "score") {
+        queryClient.setQueryData<LiveBoard>(
+          LIVE_KEY,
+          (shown) => shown && scoreOnBoard(shown, message.score),
+        );
+      }
       if (message.type === "medals") queryClient.setQueryData(MEDALS_KEY, message.medals);
     },
     onReconnect: () => {
