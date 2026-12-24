@@ -2,14 +2,15 @@
 // Graph). Public on purpose: link previews are fetched without signing in.
 // Only what a preview needs: the name, a short description, when, where and
 // the cover picture. Nothing about who registered or holds tickets.
-import { event, venue } from "@it3k/db/schema/event";
-import { and, asc, count, eq, gt } from "drizzle-orm";
+import { event, eventTicketType, venue } from "@it3k/db/schema/event";
+import { and, asc, count, eq, gt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import type { RouteDeps } from "../../middleware/current-user";
 import { validate } from "../../middleware/validation";
 import { byRef } from "../events/checkins";
+import { SIGNED_OUT, mayViewEvent } from "../tickets/eligibility";
 
 const refParam = z.strictObject({ ref: z.string().min(1).max(200) });
 
@@ -46,23 +47,31 @@ export const createPublicEventRoutes = (deps: Pick<RouteDeps, "getDb">) =>
 
     // One event, by id or slug.
     .get("/:ref", validate("param", refParam), async (c) => {
-      const [row] = await deps
-        .getDb()
+      const db = deps.getDb();
+      const [found] = await db
         .select({
           id: event.id,
           slug: event.slug,
+          type: event.type,
           name: event.name,
           description: event.description,
           startAt: event.startAt,
           endAt: event.endAt,
           thumbnailUrl: event.thumbnailUrl,
           venue: venue.name,
+          // Whether /api/public/venues lists it.
+          venueOnMap: sql<number>`${venue.latitude} is not null and ${venue.longitude} is not null`,
         })
         .from(event)
         .leftJoin(venue, eq(venue.id, event.venueId))
         .where(byRef(c.req.valid("param").ref))
         .limit(1);
-      if (!row) return c.json({ message: "ไม่พบกิจกรรม" }, 404);
+      if (!found) return c.json({ message: "ไม่พบกิจกรรม" }, 404);
+      const { type, ...row } = found;
+      const ticketTypes = await db
+        .select()
+        .from(eventTicketType)
+        .where(eq(eventTicketType.eventId, row.id));
       c.header("Cache-Control", CACHE);
       return c.json(
         {
@@ -70,6 +79,9 @@ export const createPublicEventRoutes = (deps: Pick<RouteDeps, "getDb">) =>
           description: clip(row.description),
           startAt: row.startAt.toISOString(),
           endAt: row.endAt.toISOString(),
+          venueOnMap: !!row.venueOnMap,
+          // Whether the event's page opens signed out, so a search engine may list it.
+          viewable: mayViewEvent(type, ticketTypes, SIGNED_OUT, false),
         },
         200,
       );

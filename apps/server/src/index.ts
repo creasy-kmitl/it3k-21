@@ -19,6 +19,7 @@ import { createRegistrationRoutes } from "./routes/registrations";
 import { createAthleteRoutes } from "./routes/athletes";
 import { createEventRoutes } from "./routes/events";
 import { createPublicEventRoutes } from "./routes/public-events";
+import { createPublicSitemapRoutes } from "./routes/public-sitemap";
 import { createPublicVenueRoutes } from "./routes/public-venues";
 import { createCompetitionDivisionRoutes } from "./routes/competition-divisions";
 import { createCompetitionTeamRoutes } from "./routes/competition-teams";
@@ -170,6 +171,8 @@ app.route("/api/competition/scores", createCompetitionScoreRoutes({ ...deps, ...
 app.route("/api/competition/checkins", createCompetitionCheckinRoutes(deps));
 // Public: link previews (Open Graph) for event pages, fetched signed out.
 app.route("/api/public/events", createPublicEventRoutes(deps));
+// Public: the pages the web's sitemap.xml lists.
+app.route("/api/public/sitemap", createPublicSitemapRoutes(deps));
 // Public: the places on the campus map.
 app.route("/api/public/venues", createPublicVenueRoutes(deps));
 // Public: matches, the live board, standings and medals.

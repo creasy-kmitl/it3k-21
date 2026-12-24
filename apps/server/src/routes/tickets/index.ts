@@ -40,6 +40,7 @@ import {
   claimableSql,
   eventCountOf,
   loadClaimer,
+  mayViewEvent,
   ruleRefusal,
 } from "./eligibility";
 
@@ -195,12 +196,11 @@ async function loadEventCards(
   return rows.flatMap((row) => {
     const listed = !!row.listed;
     const eventCount = Number(row.ticketCount);
-    const ticketTypes = types
-      .filter(
-        (type) =>
-          type.eventId === row.event.id &&
-          (userId !== null || ruleRefusal(type, claimer, listed) === null),
-      )
+    const eventTypes = types.filter((type) => type.eventId === row.event.id);
+    const claimed = !!row.claimed;
+    if (!claimed && !mayViewEvent(row.event.type, eventTypes, claimer, listed)) return [];
+    const ticketTypes = eventTypes
+      .filter((type) => userId !== null || ruleRefusal(type, claimer, listed) === null)
       .map((type) => {
         const typeCount = counts.total.get(type.id) ?? 0;
         const held = counts.held.get(type.id) ?? 0;
@@ -222,10 +222,6 @@ async function loadEventCards(
           refusal: why?.code ?? null,
         };
       });
-    const claimed = !!row.claimed;
-    if (row.event.type !== "general" && !claimed && !ticketTypes.some((type) => type.eligible)) {
-      return [];
-    }
     return [
       {
         id: row.event.id,
