@@ -238,6 +238,21 @@ describe("/map", () => {
     expect(view.getByText(/^เชื่อมต่อไม่ได้ แสดงข้อมูลเมื่อ/)).toBeTruthy();
   });
 
+  test("does not claim a lost connection when everything loaded", async () => {
+    // Safari can report a working connection as offline.
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    try {
+      const view = await setup();
+      await view.findByRole("button", { name: /^หมุด สนามกีฬากลาง/ });
+      expect(view.queryByText(/^เชื่อมต่อไม่ได้/)).toBeNull();
+      fireEvent(window, new window.Event("offline"));
+      expect(await view.findByText(/^เชื่อมต่อไม่ได้/)).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(navigator, "onLine");
+      fireEvent(window, new window.Event("online"));
+    }
+  });
+
   test("offers the way back only when another page led here", async () => {
     let left = 0;
     const view = await setup({ initial: { place: "field" }, onLeave: () => left++ });

@@ -1,18 +1,14 @@
+import { onlineManager } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
-function subscribe(onChange: () => void) {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-}
-
-/** Whether the device has a connection at all; a weak one still counts. */
+/**
+ * False once the device says it lost its connection while the page was open.
+ * Not `navigator.onLine`: Safari can start with that false on a connection
+ * that works.
+ */
 export const useOnline = () =>
   useSyncExternalStore(
-    subscribe,
-    () => navigator.onLine,
+    (onChange) => onlineManager.subscribe(onChange),
+    () => onlineManager.isOnline(),
     () => true,
   );

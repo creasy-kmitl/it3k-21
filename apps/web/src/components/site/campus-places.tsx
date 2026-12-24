@@ -154,13 +154,14 @@ export function CampusPlaces({
   const loadedAt = Math.min(
     ...[venues, events, matches].filter((q) => q.data).map((q) => q.dataUpdatedAt),
   );
-  const online = useOnline();
+  const kept = oldVenues || oldMatches;
+  // The device's word alone can be wrong, so it needs a request that failed too.
+  const offline = !useOnline() || (kept && !navigator.onLine);
   // Matches are asked for every minute, so a failure there shows a dead connection the device missed.
-  const behind =
-    oldVenues || oldMatches || (!!venues.data && (!online || (!!matches.data && matches.isError)));
+  const behind = kept || (!!venues.data && (offline || (!!matches.data && matches.isError)));
   const failed = [events, matches].filter((query) => query.isError && !query.data);
   const notice =
-    !online && !(events.data && matches.data) ? (
+    offline && !(events.data && matches.data) ? (
       <p className="text-sm text-ci-bone/60">
         {matches.data ? "กิจกรรม" : "กิจกรรมและแมตช์"}จะแสดงเมื่อกลับมาออนไลน์
       </p>
