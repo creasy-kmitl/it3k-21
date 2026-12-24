@@ -6,7 +6,8 @@
 // that match while its window is open: from the division's `checkinOpensMin`
 // minutes before the start until `checkinClosesMin` minutes before it. They
 // must be in their side's lineup when it has one, else in the team. Staff may
-// tick athletes in or out by hand at any time before the match starts, and
+// tick athletes in or out by hand at any time before the match starts (the web
+// app first looks up players on site, to compare their student card), and
 // once check-in has closed, forfeit a side short of the minimum.
 import { loadMatch, matchAsRead } from "../../competition/access";
 import { logCompetitionChange } from "../../competition/audit";
@@ -17,6 +18,7 @@ import {
   parseSportScan,
 } from "@it3k/db/competition-rules";
 import type { MatchState } from "@it3k/db/competition-rules";
+import type { Database } from "@it3k/db";
 import {
   athlete,
   competitionMatch,
@@ -27,7 +29,7 @@ import {
   userProfile,
 } from "@it3k/db/schema/index";
 import { and, eq, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 
 import {
@@ -43,20 +45,24 @@ import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { canSport, sportAccessIsAsRead } from "../../policies/sports";
 import {
+  type Athlete,
   CHECKIN_STATUSES,
+  type MatchRow,
   athleteFor,
   checkinCount,
+  checkinFor,
   eligibleSides,
   rosters,
   selectMatches,
   selectSides,
   sideShort,
   stillChecksIn,
+  studentCardFor,
   summarize,
   teamMatches,
   walkinSide,
 } from "./queries";
-import { checkinWindow, minPlayers } from "./rules";
+import { checkinWindow, minPlayers, sideLabel } from "./rules";
 
 const NOT_FOUND = "ไม่พบแมตช์นี้";
 const STALE = "ข้อมูลแมตช์เปลี่ยนไปแล้ว โหลดใหม่แล้วลองอีกครั้ง";
@@ -91,6 +97,60 @@ export type ScanFailureCode =
   | "not-in-lineup"
   | "too-early"
   | "closed";
+
+type FailureStatus = 400 | 404 | 409;
+type Failure = [code: ScanFailureCode, message: string, status: FailureStatus];
+
+const failWith =
+  (c: Context) =>
+  (
+    code: ScanFailureCode,
+    message: string,
+    status: FailureStatus,
+    extra: Record<string, unknown> = {},
+  ) =>
+    c.json({ code, message, ...extra }, status);
+
+/** The athlete of a six-digit check-in code or an account id. */
+async function scannedAthlete(
+  db: Database,
+  match: MatchRow,
+  code: string,
+): Promise<{ person: Athlete } | { failure: Failure }> {
+  const scanned = parseSportScan(code);
+  if ("ticketCode" in scanned) return { failure: ["ticket", TICKET, 400] };
+  const userId =
+    "checkinCode" in scanned
+      ? (
+          await db
+            .select({ userId: athlete.userId })
+            .from(athlete)
+            .where(eq(athlete.checkinCode, scanned.checkinCode))
+        ).at(0)?.userId
+      : scanned.userId;
+  const person = userId ? await athleteFor(db, userId, match.divisionId) : null;
+  return person ? { person } : { failure: ["unknown", UNKNOWN, 404] };
+}
+
+/** The side an athlete checks in to: their lineup's or team's, else a walk-in's. */
+async function sideToCheckIn(
+  db: Database,
+  match: MatchRow,
+  person: Athlete,
+): Promise<{ participantId: string } | { failure: Failure }> {
+  const [eligible, onTeam] = await Promise.all([
+    eligibleSides(db, person.userId, [match.id]),
+    teamMatches(db, person.userId, [match.id]),
+  ]);
+  const own = eligible.get(match.id);
+  if (own) return { participantId: own };
+  if (onTeam.has(match.id)) return { failure: ["not-in-lineup", NOT_IN_LINEUP, 409] };
+  const walkin =
+    match.allowWalkin && person.institution
+      ? await walkinSide(db, match.id, person.institution)
+      : null;
+  return walkin ? { participantId: walkin } : { failure: ["not-in-match", NOT_IN_MATCH, 409] };
+}
 
 export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => number }) => {
   const now = deps.now ?? Date.now;
@@ -142,28 +202,14 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
           const actor = c.var.user;
           const at = now();
           const { matchId } = c.req.valid("param");
-          const fail = (
-            code: ScanFailureCode,
-            message: string,
-            status: 400 | 404 | 409,
-            extra: Record<string, unknown> = {},
-          ) => c.json({ code, message, ...extra }, status);
+          const fail = failWith(c);
 
           const [found] = await selectMatches(db, eq(competitionMatch.id, matchId));
           if (!found) return c.json({ message: NOT_FOUND }, 404);
-          const scanned = parseSportScan(c.req.valid("json").code);
-          if ("ticketCode" in scanned) return fail("ticket", TICKET, 400);
-          const userId =
-            "checkinCode" in scanned
-              ? (
-                  await db
-                    .select({ userId: athlete.userId })
-                    .from(athlete)
-                    .where(eq(athlete.checkinCode, scanned.checkinCode))
-                ).at(0)?.userId
-              : scanned.userId;
-          const known = userId ? await athleteFor(db, userId, found.divisionId) : null;
-          if (!userId || !known) return fail("unknown", UNKNOWN, 404);
+          const scanned = await scannedAthlete(db, found, c.req.valid("json").code);
+          if ("failure" in scanned) return fail(...scanned.failure);
+          const known = scanned.person;
+          const { userId } = known;
 
           const [summary] = await summarize(db, [found], at);
           const match = summary as NonNullable<typeof summary>;
@@ -172,18 +218,9 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
           if (!(CHECKIN_STATUSES as readonly string[]).includes(found.status)) {
             return fail("match-closed", CLOSED_MATCH, 409, told);
           }
-          const [eligible, onTeam] = await Promise.all([
-            eligibleSides(db, userId, [matchId]),
-            teamMatches(db, userId, [matchId]),
-          ]);
-          let participantId = eligible.get(matchId);
-          if (!participantId) {
-            if (onTeam.has(matchId)) return fail("not-in-lineup", NOT_IN_LINEUP, 409, told);
-            if (found.allowWalkin && known.institution) {
-              participantId = (await walkinSide(db, matchId, known.institution)) ?? undefined;
-            }
-            if (!participantId) return fail("not-in-match", NOT_IN_MATCH, 409, told);
-          }
+          const eligible = await sideToCheckIn(db, found, known);
+          if ("failure" in eligible) return fail(...eligible.failure, told);
+          const { participantId } = eligible;
           const window = found.startAt ? checkinWindow(found.startAt.getTime(), found, at) : null;
           if (window?.state === "early") {
             return fail("too-early", TOO_EARLY, 409, {
@@ -249,7 +286,52 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
         },
       )
 
-      // Staff tick an athlete in: esports over Discord, or an override.
+      // Who a code or account id is, with their student card, for staff to
+      // compare before checking them in by hand. It writes nothing, and is a
+      // POST so that codes and ids stay out of URLs.
+      .post(
+        "/matches/:matchId/lookup",
+        validate("param", matchParam),
+        validate("json", matchCheckinScanInput),
+        async (c) => {
+          const db = c.var.db;
+          const { matchId } = c.req.valid("param");
+          const fail = failWith(c);
+
+          const [found] = await selectMatches(db, eq(competitionMatch.id, matchId));
+          if (!found) return c.json({ message: NOT_FOUND }, 404);
+          const scanned = await scannedAthlete(db, found, c.req.valid("json").code);
+          if ("failure" in scanned) return fail(...scanned.failure);
+          const { person } = scanned;
+          if (!(CHECKIN_STATUSES as readonly string[]).includes(found.status)) {
+            return fail("match-closed", CLOSED_MATCH, 409, { person });
+          }
+          const existing = await checkinFor(db, matchId, person.userId);
+          const side = existing ?? (await sideToCheckIn(db, found, person));
+          if ("failure" in side) return fail(...side.failure, { person });
+
+          const [sides, card] = await Promise.all([
+            selectSides(db, [matchId]),
+            // Heads of the sports department check athletes in but may not read registrations.
+            canSport(c.var.user, "athletes.read")
+              ? studentCardFor(db, person.userId, found.divisionId)
+              : null,
+          ]);
+          const row = sides.find((s) => s.id === side.participantId);
+          return c.json(
+            {
+              person,
+              side: { participantId: side.participantId, label: row ? sideLabel(row) : "" },
+              checkin: existing?.checkin ?? null,
+              card,
+            },
+            200,
+          );
+        },
+      )
+
+      // Staff check an athlete in by hand: after comparing their student card,
+      // or for esports over Discord.
       .post(
         "/matches/:matchId/checkins",
         validate("param", matchParam),

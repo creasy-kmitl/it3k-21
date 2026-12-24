@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { type ExternalToast, toast } from "sonner";
 
 import { ApiError, isAccountChanged } from "./leadership";
 
@@ -177,10 +177,16 @@ export function isRetryable(error: unknown) {
  * Reports a failed action in a toast: `context` says what failed ("บันทึกไม่สำเร็จ"),
  * the description says why in Thai. Pass `retry` to offer a "ลองอีกครั้ง" button.
  */
-export function toastError(error: unknown, context?: string, retry?: () => unknown) {
+export function toastError(
+  error: unknown,
+  context?: string,
+  retry?: () => unknown,
+  options?: ExternalToast,
+) {
   const info = describeError(error);
   const heading = context ?? info.title;
   return toast.error(heading, {
+    ...options,
     description: bodyUnder(info, heading),
     ...(retry && info.retryable
       ? { action: { label: "ลองอีกครั้ง", onClick: () => void retry() } }

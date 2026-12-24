@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 import { detail, setup, side } from "@/components/competition/match-test-fixtures";
-import { matchCheckins } from "@/components/competition/checkin/fixtures";
+import { matchCheckins, matchLookup } from "@/components/competition/checkin/fixtures";
 import { rememberMatchSearch } from "@/lib/match-search";
 import { ApiProvider } from "@/lib/api-context";
 import type { CompetitionCheckinsApi } from "@/lib/competition-checkins";
@@ -125,12 +125,13 @@ describe("/staff/matches/$matchId", () => {
     expect(await view.findByText("สมใจ")).toBeTruthy();
   });
 
-  test("staff who check athletes in see the rosters, tick them in and open the kiosk", async () => {
+  test("staff check a player in after seeing their student card, or open the kiosk", async () => {
     const checkIn = mock(async () => ({}));
     const view = await render(detail(), {
       canCheckin: true,
       checkins: {
         match: async () => matchCheckins(),
+        lookup: async () => matchLookup(),
         checkIn: checkIn as unknown as CompetitionCheckinsApi["checkIn"],
       },
     });
@@ -141,11 +142,13 @@ describe("/staff/matches/$matchId", () => {
         .getByRole("button", { name: /เปิด kiosk/ })
         .getAttribute("href"),
     ).toBe("/kiosk/matches/m-1");
-    fireEvent.click(within(section).getByRole("checkbox", { name: /สมหญิง/ }));
+    fireEvent.click(within(section).getByRole("button", { name: "ตรวจบัตร สมหญิง" }));
+    fireEvent.click(await view.findByRole("button", { name: "อนุมัติเช็คอิน" }));
     await waitFor(() => expect(checkIn).toHaveBeenCalledWith("m-1", "s-1", "p2"));
   });
 
-  test("a division checked in by staff has no kiosk button", async () => {
+  test("a division on Discord ticks players in, with no kiosk, scan or card", async () => {
+    const checkIn = mock(async () => ({}));
     const view = await render(detail(), {
       canCheckin: true,
       checkins: {
@@ -153,11 +156,16 @@ describe("/staff/matches/$matchId", () => {
           ...matchCheckins(),
           match: { ...matchCheckins().match, checkinMode: "manual" },
         }),
+        checkIn: checkIn as unknown as CompetitionCheckinsApi["checkIn"],
       },
     });
     const section = await view.findByRole("region", { name: "รายงานตัว" });
     expect(await within(section).findByText(/รายงานตัวผ่าน Discord/)).toBeTruthy();
-    expect(within(section).queryByRole("button", { name: /เปิด kiosk/ })).toBeNull();
+    expect(
+      within(section).queryByRole("button", { name: /เปิด kiosk|สแกนเช็คอิน|ตรวจบัตร/ }),
+    ).toBeNull();
+    fireEvent.click(within(section).getByRole("checkbox", { name: /สมหญิง/ }));
+    await waitFor(() => expect(checkIn).toHaveBeenCalledWith("m-1", "s-1", "p2"));
   });
 
   test("staff without check-in rights see no check-in section", async () => {
