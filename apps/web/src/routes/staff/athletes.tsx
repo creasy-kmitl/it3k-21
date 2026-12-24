@@ -73,7 +73,6 @@ import { z } from "zod";
 
 import {
   IconLabel,
-  type FieldIssues,
   RegistrationFieldsEditor,
   parseDraft,
   toDraft,
@@ -1199,7 +1198,14 @@ function EditDialog({ item, onClose }: { item: AthleteItem; onClose: () => void 
   const [draft, setDraft] = useState(() => toDraft(item));
   const [studentId, setStudentId] = useState(item.athlete.studentId ?? "");
   const [institution, setInstitution] = useState<Institution>(item.institution);
-  const [issues, setIssues] = useState<FieldIssues & { studentId?: string }>({});
+  // As in the athlete's own form: live, once saving has been tried.
+  const [attempted, setAttempted] = useState(false);
+  const parsed = parseDraft(item.division, draft);
+  const id = studentIdInput.safeParse(studentId);
+  const issues = {
+    ...(attempted && !parsed.ok ? parsed.issues : {}),
+    studentId: attempted && !id.success ? id.error.issues[0]?.message : undefined,
+  };
   const institutionItems = INSTITUTIONS.map((entry) => ({
     value: entry.id,
     label: entry.short,
@@ -1208,16 +1214,8 @@ function EditDialog({ item, onClose }: { item: AthleteItem; onClose: () => void 
 
   const save = useMutation({
     mutationFn: async () => {
-      const parsed = parseDraft(item.division, draft);
-      const id = studentIdInput.safeParse(studentId);
-      if (!parsed.ok || !id.success) {
-        setIssues({
-          ...(parsed.ok ? {} : parsed.issues),
-          ...(id.success ? {} : { studentId: id.error.issues[0]?.message }),
-        });
-        return false;
-      }
-      setIssues({});
+      setAttempted(true);
+      if (!parsed.ok || !id.success) return false;
       await api.edit(item.id, {
         ...parsed.fields,
         studentId: id.data,

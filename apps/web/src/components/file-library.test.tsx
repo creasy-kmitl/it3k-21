@@ -247,3 +247,62 @@ test("a private file shows its lock and has no link to copy", async () => {
   fireEvent.click(screen.getByRole("button", { name: "cover.png" }));
   expect(screen.getByRole("button", { name: "คัดลอกลิงก์" })).toBeTruthy();
 });
+
+test("an uploaded file holds its place in the library until the list has it", async () => {
+  let uploaded = false;
+  let release: () => void = () => {};
+  renderLibrary(
+    {
+      list: async () => {
+        if (!uploaded) return page([]);
+        await new Promise<void>((resolve) => (release = resolve));
+        return page([image("new", "public")]);
+      },
+      upload: async () => {
+        uploaded = true;
+        return { id: "00000000-0000-4000-8000-000000000000" as const };
+      },
+    },
+    { onSelect: () => {} },
+  );
+  expect(await screen.findByText("ยังไม่มีไฟล์")).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "อัปโหลดไฟล์" }));
+  fireEvent.change(await screen.findByLabelText("เลือกไฟล์อัปโหลด"), {
+    target: { files: [new File([new Uint8Array(4)], "new.png", { type: "image/png" })] },
+  });
+  // Back on the library tab, it says the file is loading, not that there is none.
+  expect(await screen.findByText("กำลังโหลดไฟล์ที่เพิ่งอัปโหลด")).toBeTruthy();
+  expect(screen.queryByText("ยังไม่มีไฟล์")).toBeNull();
+  release();
+  expect(await screen.findByRole("button", { name: "new.png" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("กำลังโหลดไฟล์ที่เพิ่งอัปโหลด")).toBeNull());
+});
+
+test("uploading from a later page waits for the first page, where the file is", async () => {
+  let uploaded = false;
+  let release: () => void = () => {};
+  renderLibrary({
+    list: async ({ page: number }) => {
+      if (number === 2) return { ...page([image("old", "public")]), page: 2 };
+      if (!uploaded) return { ...page([image("first", "public")]), hasMore: true };
+      await new Promise<void>((resolve) => (release = resolve));
+      return { ...page([image("new", "public"), image("first", "public")]), hasMore: true };
+    },
+    upload: async () => {
+      uploaded = true;
+      return { id: "00000000-0000-4000-8000-000000000000" as const };
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "ถัดไป" }));
+  expect(await screen.findByRole("button", { name: "old.png" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "อัปโหลดไฟล์" }));
+  fireEvent.change(await screen.findByLabelText("เลือกไฟล์อัปโหลด"), {
+    target: { files: [new File([new Uint8Array(4)], "new.png", { type: "image/png" })] },
+  });
+  expect(await screen.findByText("กำลังโหลดไฟล์ที่เพิ่งอัปโหลด")).toBeTruthy();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByText("กำลังโหลดไฟล์ที่เพิ่งอัปโหลด")).toBeTruthy();
+  release();
+  expect(await screen.findByRole("button", { name: "new.png" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("กำลังโหลดไฟล์ที่เพิ่งอัปโหลด")).toBeNull());
+});

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent } from "@testing-library/react";
 
 import { ApiProvider } from "@/lib/api-context";
 import { ApiError } from "@/lib/leadership";
@@ -103,48 +103,16 @@ describe("/events", () => {
     expect(view.getByText("รับตั๋วแล้ว")).toBeTruthy();
     // A held ticket opens its own page, where the QR is.
     expect(view.getByRole("button", { name: "ดูตั๋ว" }).getAttribute("href")).toBe("/tickets/concert");
-    expect(view.getAllByRole("button", { name: "รับตั๋ว" })).toHaveLength(2);
+    // Tickets are claimed on the event's page, so the card only leads there.
+    expect(
+      view.getAllByRole("button", { name: "ดูรายละเอียด" }).map((link) => link.getAttribute("href")),
+    ).toEqual(["/events/concert", "/events/concert"]);
+    expect(view.queryByRole("button", { name: "รับตั๋ว" })).toBeNull();
     // Several types to choose from send the claim to the event's page,
     // counting only the ones the caller may take.
     expect(view.getByRole("button", { name: "เลือกประเภทตั๋ว (2)" }).getAttribute("href")).toBe(
       "/events/concert",
     );
-  });
-
-  test("claiming a ticket marks the event as held", async () => {
-    let claimed = false;
-    const asked: string[][] = [];
-    const view = await setup({
-      openEvents: async () => ({ signedIn: true, items: [openEvent({ claimed })] }),
-      claim: async (eventId, ticketTypeId) => {
-        asked.push([eventId, ticketTypeId]);
-        claimed = true;
-        return {
-          ticket: {
-            id: "t-1",
-            code: "a".repeat(32),
-            claimedAt: START,
-            checkedInAt: null,
-            ticketType: { id: "tt-1", name: "ทั่วไป" },
-            event: {
-              id: "e-2",
-              slug: "concert",
-              type: "general",
-              name: "คอนเสิร์ต",
-              startAt: START,
-              endAt: END,
-              thumbnailUrl: null,
-              sports: [],
-            },
-            venue: null,
-          },
-        };
-      },
-    });
-    fireEvent.click(await view.findByRole("button", { name: "รับตั๋ว" }));
-    expect(await view.findByText("รับตั๋วแล้ว")).toBeTruthy();
-    expect(asked).toEqual([["e-2", "tt-1"]]);
-    await waitFor(() => expect(view.queryByRole("button", { name: "รับตั๋ว" })).toBeNull());
   });
 
   test("a full event cannot be claimed", async () => {
