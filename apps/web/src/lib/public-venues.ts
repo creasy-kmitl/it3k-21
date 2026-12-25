@@ -1,6 +1,6 @@
 // The places on the public campus map. Read signed out: no cookies, so the API
 // can answer any origin and the edge can cache one answer for everyone.
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { PublicVenueRoutes } from "../../../server/src/routes/public-venues";

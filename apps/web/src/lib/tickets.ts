@@ -1,4 +1,4 @@
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { TicketRoutes } from "../../../server/src/routes/tickets";

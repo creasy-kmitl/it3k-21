@@ -1,5 +1,5 @@
 import type { DivisionCompetitionInput } from "@it3k/db/competition-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { CompetitionDivisionRoutes } from "../../../server/src/routes/competition-divisions";

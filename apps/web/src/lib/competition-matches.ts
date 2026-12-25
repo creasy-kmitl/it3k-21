@@ -9,7 +9,7 @@ import type {
   placementsInput,
   refereeInput,
 } from "@it3k/db/competition-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 import type { z } from "zod";
 

@@ -1,7 +1,7 @@
 // Public competition pages: matches, the live board, standings and medals.
 // Read signed out: no cookies, so the API can answer any origin (and the edge
 // can cache one answer for everyone).
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferRequestType, InferResponseType } from "hono/client";
 
 import type { PublicCompetitionRoutes } from "../../../server/src/routes/public-competition";

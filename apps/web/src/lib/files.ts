@@ -1,9 +1,10 @@
 import type { Role } from "@it3k/auth/permissions";
 import type { FileAccess } from "@it3k/db/file-access";
 import { IMAGE_WIDTHS, type VariantWidth } from "@it3k/db/image-variants";
-import { hc, type ClientRequestOptions, type InferResponseType } from "hono/client";
+import type { ClientRequestOptions, InferResponseType } from "hono/client";
 import type { FileRoutes } from "../../../server/src/routes/files";
 import { ENV } from "../env.public";
+import { hc } from "./api-client";
 import { toApiError } from "./leadership";
 
 type Client = ReturnType<typeof hc<FileRoutes>>;
@@ -127,7 +128,10 @@ export function createFilesApi(baseUrl: string, fetchImpl?: ClientRequestOptions
             abort();
             return;
           }
-          xhr.open("PUT", `${baseUrl}/api/files/${id}/content?${new URLSearchParams({ userId })}`);
+          xhr.open(
+            "PUT",
+            `${baseUrl}/api/files/${encodeURIComponent(id)}/content?${new URLSearchParams({ userId })}`,
+          );
           xhr.withCredentials = true;
           xhr.setRequestHeader("Content-Type", "application/octet-stream");
           options.signal.addEventListener("abort", abort, { once: true });

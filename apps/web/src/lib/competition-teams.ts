@@ -1,7 +1,7 @@
 import type { Institution } from "@it3k/db/profile";
 import type { TeamAutoInput } from "@it3k/db/team-rules";
 import type { lineupInput, teamCreateInput, teamOfficialInput } from "@it3k/db/competition-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 import type { z } from "zod";
 

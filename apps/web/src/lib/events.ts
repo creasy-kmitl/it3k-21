@@ -1,5 +1,5 @@
 import type { CheckinMethod, EventDraftInput, EventInput, EventType } from "@it3k/db/event-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { EventRoutes } from "../../../server/src/routes/events";
@@ -54,13 +54,7 @@ export type CheckinOutcome =
 /** The refusals a catalog manager may check someone in through anyway. */
 export type ForceableOutcome = Extract<CheckinOutcome, { canForce: boolean }>;
 
-const OUTCOME_CODES = new Set([
-  "checked-in",
-  "duplicate",
-  "no-ticket",
-  "wrong-event",
-  "unknown",
-]);
+const OUTCOME_CODES = new Set(["checked-in", "duplicate", "no-ticket", "wrong-event", "unknown"]);
 const isOutcome = (body: unknown): body is CheckinOutcome =>
   !!body &&
   typeof body === "object" &&

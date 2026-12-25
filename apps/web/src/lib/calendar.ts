@@ -1,5 +1,5 @@
 import type { CalendarStatus } from "@it3k/db/calendar-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferRequestType, InferResponseType } from "hono/client";
 
 import type { CalendarRoutes } from "../../../server/src/routes/calendar";

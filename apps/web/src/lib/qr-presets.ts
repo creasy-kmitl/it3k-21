@@ -1,5 +1,5 @@
 import type { PresetDesign } from "@it3k/db/qr-preset-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferRequestType, InferResponseType } from "hono/client";
 
 import type { QrPresetRoutes } from "../../../server/src/routes/qr-presets";
