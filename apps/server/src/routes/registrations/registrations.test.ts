@@ -189,6 +189,15 @@ describe("registering", () => {
     expect(await t.db.select().from(sportRegistration)).toEqual([]);
   });
 
+  test("a staff account keeps no institution from its own registration", async () => {
+    await t.db.update(user).set({ role: "staff" }).where(eq(user.id, "a1"));
+    const { res, body } = await register("a1", "athletics-100m-male");
+    expect(res.status).toBe(201);
+    expect(body).toMatchObject({ institution: "kmutt" });
+    const [account] = await t.db.select().from(user).where(eq(user.id, "a1"));
+    expect(defined(account).institution).toBeNull();
+  });
+
   test("needs a submitted profile, an institution and, at first, a student id", async () => {
     await t.seedUser("guest", { role: "guest" });
     expect((await register("guest", "football")).res.status).toBe(409);

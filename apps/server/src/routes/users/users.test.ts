@@ -430,6 +430,37 @@ describe("institution", () => {
     expect((await setInstitution("admin", "admin", "kmitl")).res.status).toBe(200);
   });
 
+  test("becoming ทะเบียน or sports staff drops the institution the holder chose", async () => {
+    const registration = await t.departmentId("ทะเบียน");
+    await t.seedUser("p1", { role: "participant", institution: "kmitl" });
+    expect(
+      (await assign("admin", "p1", { kind: "staff", departmentId: registration })).res.status,
+    ).toBe(200);
+    expect((await stored("p1"))?.institution).toBeNull();
+
+    // Also for staff of another department, who may have chosen it before.
+    await t.seedUser("s1", { department: "Art", institution: "kmutt" });
+    await assign("admin", "s1", { kind: "staff", departmentId: registration });
+    expect((await stored("s1"))?.institution).toBeNull();
+  });
+
+  test("an appointment keeps an institution the manager confirms", async () => {
+    const registration = await t.departmentId("ทะเบียน");
+    await t.seedUser("p1", { role: "participant", institution: "kmitl" });
+    const confirm = { kind: "staff", departmentId: registration, institution: "kmutt" };
+    expect((await assign("tech-head", "p1", confirm)).res.status).toBe(200);
+    expect((await stored("p1"))?.institution).toBe("kmutt");
+    // Saving the same department again does not lose it.
+    await assign("admin", "p1", { kind: "staff", departmentId: registration });
+    expect((await stored("p1"))?.institution).toBe("kmutt");
+  });
+
+  test("departments that do not read athletes by institution keep it", async () => {
+    await t.seedUser("p1", { role: "participant", institution: "kmutt" });
+    await assign("admin", "p1", { kind: "staff", departmentId: await t.departmentId("Art") });
+    expect((await stored("p1"))?.institution).toBe("kmutt");
+  });
+
   test("rejects unknown institutions", async () => {
     expect((await setInstitution("admin", "guest", "harvard")).res.status).toBe(400);
   });

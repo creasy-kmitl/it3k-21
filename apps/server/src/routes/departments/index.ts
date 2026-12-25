@@ -25,6 +25,7 @@ import {
 } from "../../middleware/current-user";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { canManageDepartments, departmentManagerIsAsRead } from "../../policies/departments";
+import { institutionAfterMove } from "../../policies/sports";
 
 const departmentInput = z.object({
   name: z.string().trim().min(1).max(100),
@@ -248,7 +249,10 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
           abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
           db
             .update(user)
-            .set({ departmentId: target.id })
+            .set({
+              departmentId: target.id,
+              institution: institutionAfterMove(target.code, true),
+            })
             .where(and(eq(user.id, userId), notExists(seatElsewhere)))
             .returning({ id: user.id, departmentId: user.departmentId }),
         ]);

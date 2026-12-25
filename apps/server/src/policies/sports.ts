@@ -30,7 +30,7 @@ import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { CurrentUser } from "../middleware/current-user";
 import { notBanned } from "./actor-sql";
-import { hasCapability } from "./department-capabilities";
+import { hasCapability, inDepartmentWith } from "./department-capabilities";
 
 export const SPORT_PERMISSIONS = [
   // Create, edit and delete sports, divisions, venues and events.
@@ -145,6 +145,20 @@ export function sportAccess(actor: SportActor | null): SportAccess {
 
 export function canSport(actor: SportActor | null, permission: SportPermission): boolean {
   return sportAccess(actor).can.has(permission);
+}
+
+/**
+ * SQL for `user.institution` when the account moves to department `code`.
+ * Account holders choose the institution of their own profile, and in some
+ * departments the institution decides which athletes the account may read. So
+ * entering one drops the value, unless the account was already staff of one.
+ */
+export function institutionAfterMove(code: string | null, wasMember: boolean): SQL {
+  if (!hasCapability(code, "registerAthletes") && !hasCapability(code, "assistSports")) {
+    return sql`${user.institution}`;
+  }
+  if (!wasMember) return sql`null`;
+  return sql`case when ${inDepartmentWith("registerAthletes")} or ${inDepartmentWith("assistSports")} then ${user.institution} end`;
 }
 
 /** What the web app gets to decide which pages and buttons to show. */

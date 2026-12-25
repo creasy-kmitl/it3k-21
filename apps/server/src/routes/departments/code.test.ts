@@ -247,6 +247,23 @@ describe("department membership vs. seats", () => {
   });
 });
 
+describe("moving an account whose institution grants rights", () => {
+  test("entering ทะเบียน drops it, staying there keeps it", async () => {
+    await t.seedUser("s1", { department: "Art", institution: "kmitl" });
+    const institutionOf = async () =>
+      (await t.db.select().from(user).where(eq(user.id, "s1")))[0]?.institution;
+    const registration = await t.departmentId("ทะเบียน");
+    const move = () => app.request(`/${registration}/members/s1`, t.as("admin", { method: "PUT" }));
+
+    expect((await move()).status).toBe(200);
+    expect(await institutionOf()).toBeNull();
+
+    await t.db.update(user).set({ institution: "kmutt" }).where(eq(user.id, "s1"));
+    expect((await move()).status).toBe(200);
+    expect(await institutionOf()).toBe("kmutt");
+  });
+});
+
 describe("department icon and color", () => {
   test("seeded departments start with their own icon and color", async () => {
     const res = await app.request("/", t.as("admin"));

@@ -465,7 +465,11 @@ function EditAccountDialog({
           account.id,
           status === "guest" || status === "participant" || status === "athlete"
             ? { kind: status }
-            : { kind: status, departmentId },
+            : {
+                kind: status,
+                departmentId,
+                ...(status === "staff" && account.canSetInstitution ? { institution } : {}),
+              },
         );
         setSavedAccount(saved);
       }
@@ -577,7 +581,10 @@ function EditAccountDialog({
                   setInstitution(!value || value === NO_INSTITUTION ? null : (value as Institution))
                 }
               />
-              <FieldDescription>ใช้กำหนดว่าฝ่ายทะเบียนเห็นนักกีฬาของสถาบันใด</FieldDescription>
+              <FieldDescription>
+                ใช้กำหนดว่าฝ่ายทะเบียนและฝ่ายกีฬาเห็นนักกีฬาของสถาบันใด เจ้าของบัญชีอาจเลือกค่านี้เอง
+                ตรวจให้ถูกก่อนแต่งตั้งเป็น Staff
+              </FieldDescription>
             </Field>
           )}
           {canGrantAdmin && (
