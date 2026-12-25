@@ -6,6 +6,7 @@ import {
   type BracketSide,
   buildBrackets,
   detectPagePlayoff,
+  needsRelink,
 } from "./bracket";
 
 function side(slot: number, overrides: Partial<BracketSide> = {}): BracketSide {
@@ -132,6 +133,27 @@ describe("buildBrackets", () => {
       match("final", [from(1, "sf1"), from(2, "sf2")]),
     ]);
     expect(detectPagePlayoff(brackets[0]?.roots[0] as BracketNode)).toBeNull();
+  });
+
+  test("a match whose sources were deleted still shows, after the intact tree", () => {
+    const lost = (slot: number, result: "winner" | "loser") =>
+      side(slot, { sourceResult: result, placeholder: true });
+    const brackets = buildBrackets([
+      // The numbers were used again, but nothing links these to the final.
+      match("new-sf1", [side(1), side(2)]),
+      match("old-final", [lost(1, "winner"), lost(2, "winner")]),
+      match("sf", [side(1), side(2)]),
+      match("final", [from(1, "sf"), lost(2, "winner")]),
+      match("lost-rank", [side(1, { sourceRank: 1, placeholder: true }), side(2)]),
+    ]);
+    expect(brackets[0]?.roots.map(shape)).toEqual([["final", ["sf"]], "old-final", "lost-rank"]);
+  });
+
+  test("only a side without a team needs linking again", () => {
+    expect(needsRelink(side(1, { sourceResult: "winner", placeholder: true }))).toBe(true);
+    expect(needsRelink(side(1, { sourceResult: "winner", teamId: "t" }))).toBe(false);
+    expect(needsRelink(side(1, { placeholder: true }))).toBe(false);
+    expect(needsRelink(from(1, "sf1"))).toBe(false);
   });
 
   test("group-sourced finals without match links still appear in buildBrackets", () => {

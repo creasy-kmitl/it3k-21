@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
-import { detail, setup, side } from "@/components/competition/match-test-fixtures";
+import { detail, listItem, setup, side } from "@/components/competition/match-test-fixtures";
 import { matchCheckins, matchLookup } from "@/components/competition/checkin/fixtures";
 import { rememberMatchSearch } from "@/lib/match-search";
 import { ApiProvider } from "@/lib/api-context";
@@ -106,6 +106,79 @@ describe("/staff/matches/$matchId", () => {
     await waitFor(() =>
       expect(assignTeam).toHaveBeenCalledWith("m-1", "p-2", { teamId: "team-bkk", version: 1 }),
     );
+  });
+
+  test("deleting names the matches that wait on this one, and still goes ahead", async () => {
+    const waitsOn = (sourceMatchId: string, sourceResult: "winner" | "loser") => [
+      side({ teamId: null, name: "รอผล", sourceMatchId, sourceResult }),
+      side({ id: "p-2", slot: 2, teamId: "team-kmutt" }),
+    ];
+    const list = mock(async (_filters?: unknown) => ({
+      items: [
+        listItem(),
+        listItem({
+          id: "m-3",
+          matchNo: 3,
+          stageName: "ชิงชนะเลิศ",
+          participants: waitsOn("m-1", "winner"),
+        }),
+        listItem({
+          id: "m-4",
+          matchNo: 4,
+          stageName: "ชิงอันดับ 3",
+          participants: waitsOn("m-1", "loser"),
+        }),
+        listItem({
+          id: "m-5",
+          matchNo: 5,
+          stageName: "อื่น",
+          participants: waitsOn("m-9", "winner"),
+        }),
+      ],
+      canManage: true,
+      canScore: true,
+    }));
+    const remove = mock(async () => ({ ok: true }));
+    const view = await render(detail(), {
+      overrides: {
+        list: list as unknown as CompetitionMatchesApi["list"],
+        remove: remove as unknown as CompetitionMatchesApi["remove"],
+      },
+    });
+    fireEvent.click(await view.findByRole("button", { name: "ลบ" }));
+    const dialog = await view.findByRole("alertdialog");
+    const warning = await within(dialog).findByRole("alert");
+    expect(warning.textContent).toContain("มี 2 แมตช์รอผลของแมตช์นี้");
+    expect(
+      within(warning)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["M3 · ชิงชนะเลิศ (รอผู้ชนะ)", "M4 · ชิงอันดับ 3 (รอผู้แพ้)"]);
+    expect(list).toHaveBeenCalledWith({ divisionId: "d-football" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "ลบ" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith("m-1", 1));
+  });
+
+  test("deleting warns of nothing when no match waits, and says so when it cannot tell", async () => {
+    const empty = async () => ({ items: [listItem()], canManage: true, canScore: true }) as never;
+    const free = await render(detail(), { overrides: { list: empty } });
+    fireEvent.click(await free.findByRole("button", { name: "ลบ" }));
+    const confirm = within(await free.findByRole("alertdialog")).getByRole("button", {
+      name: "ลบ",
+    });
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    expect(free.queryByRole("alert")).toBeNull();
+    cleanup();
+
+    const failed = await render(detail(), {
+      overrides: {
+        list: async () => {
+          throw new Error("offline");
+        },
+      },
+    });
+    fireEvent.click(await failed.findByRole("button", { name: "ลบ" }));
+    expect((await failed.findByRole("alert")).textContent).toContain("ตรวจไม่ได้");
   });
 
   test("managers add a referee", async () => {

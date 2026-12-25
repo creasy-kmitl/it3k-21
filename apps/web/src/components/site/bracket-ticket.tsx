@@ -7,6 +7,7 @@ import {
   type BracketSide,
   bracketMatchTitle,
   isFinal,
+  needsRelink,
 } from "../competition/bracket";
 import { Crest, MatchStub } from "./arena-match";
 import { Perforation } from "./ticket-parts";
@@ -49,8 +50,12 @@ function TicketSide({ side, crowned }: { side: BracketSide; crowned: boolean }) 
         >
           {side.name}
         </span>
-        {side.sourceResult === "loser" && (
-          <span className="text-[0.65rem] leading-none text-ci-bone/50">ผู้แพ้รอบก่อน</span>
+        {needsRelink(side) ? (
+          <span className="text-[0.65rem] leading-none text-amber-400">รอจัดคู่ใหม่</span>
+        ) : (
+          side.sourceResult === "loser" && (
+            <span className="text-[0.65rem] leading-none text-ci-bone/50">ผู้แพ้รอบก่อน</span>
+          )
         )}
       </span>
       {crowned && (

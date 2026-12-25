@@ -71,12 +71,15 @@ export function FormLegend({ icon: Icon, children }: { icon?: LucideIcon; childr
 export function ConfirmDelete({
   name,
   description,
+  children,
   pending,
   onClose,
   onConfirm,
 }: {
   name: string;
   description: string;
+  /** What else the delete affects, shown above the buttons. */
+  children?: ReactNode;
   pending: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -88,6 +91,7 @@ export function ConfirmDelete({
           <AlertDialogTitle>ลบ {name}?</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter>
           <AlertDialogCancel>ยกเลิก</AlertDialogCancel>
           <LoadingButton variant="destructive" icon={Trash2} loading={pending} onClick={onConfirm}>

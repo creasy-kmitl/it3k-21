@@ -13,6 +13,8 @@ export type WhiteboardSlot = {
   teamId: string | null;
   name: string;
   label: string;
+  /** Waited on a deleted match: a later round's slot, which only takes a team by hand. */
+  lostSource: boolean;
 };
 
 export type WhiteboardDragPayload =
@@ -30,6 +32,17 @@ function matchTitle(match: Pick<BracketMatch, "matchNo" | "stageName">): string 
     .filter(Boolean)
     .join(" · ");
 }
+
+/**
+ * True for a side whose source match or group was deleted. The side still
+ * says which result or rank it waited on, but nothing will fill it any more.
+ */
+export const lostSource = (
+  side: Pick<BracketSide, "sourceMatchId" | "sourceResult" | "sourceGroupId" | "sourceRank">,
+) =>
+  !side.sourceMatchId &&
+  !side.sourceGroupId &&
+  (side.sourceResult !== null || side.sourceRank != null);
 
 export function isEditableBracketSlot(match: BracketMatch, side: BracketSide): boolean {
   if (match.status === "live" || match.status === "finished" || match.status === "cancelled") {
@@ -59,6 +72,7 @@ export function collectEditableSlots(bracket: DivisionBracket): WhiteboardSlot[]
         teamId: side.teamId ?? null,
         name: side.name,
         label: `${title} ฝั่ง ${side.slot}`,
+        lostSource: lostSource(side),
       });
     }
   };
@@ -89,10 +103,7 @@ export function collectLockedTeamIds(bracket: DivisionBracket): Set<string> {
 }
 
 /** True when dropping `payload` onto `target` would perform a real change (not a no-op). */
-export function isValidSlotTarget(
-  payload: WhiteboardDragPayload,
-  target: WhiteboardSlot,
-): boolean {
+export function isValidSlotTarget(payload: WhiteboardDragPayload, target: WhiteboardSlot): boolean {
   if (payload.kind === "tray") {
     return target.teamId !== payload.teamId;
   }

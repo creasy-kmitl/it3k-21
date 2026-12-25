@@ -61,6 +61,21 @@ describe("brackets page", () => {
     expect(links).toEqual(expect.arrayContaining(["/matches/m-sf", "/matches/m-final"]));
   });
 
+  test("a final whose semi-finals were deleted still shows, waiting for new ones", async () => {
+    const final = publicMatch({
+      id: "m-final",
+      stageName: "ชิงชนะเลิศ",
+      sides: publicMatch().sides.map((side) => ({
+        ...side,
+        team: null,
+        sourceResult: "winner" as const,
+      })),
+    });
+    await setup({ filters, matches: async () => ({ items: [final] }) });
+    expect(await screen.findAllByText("รอจัดคู่ใหม่")).toHaveLength(2);
+    expect(screen.queryByText("ต้องผูกใหม่")).toBeNull();
+  });
+
   test("names the champion once the final is over, and nobody before", async () => {
     const final = (status: "live" | "finished") =>
       publicMatch({

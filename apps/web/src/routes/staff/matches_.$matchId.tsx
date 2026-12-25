@@ -2,6 +2,7 @@ import {
   MANUAL_MATCH_STATUSES,
   MATCH_OUTCOME_LABELS,
   MATCH_STATUS_LABELS,
+  SIDE_SOURCE_LABELS,
   matchImageInput,
   refereeInput,
 } from "@it3k/db/competition-rules";
@@ -28,6 +29,7 @@ import {
   Star,
   Swords,
   Trash2,
+  TriangleAlert,
   Type,
   UserPlus,
   Users,
@@ -36,6 +38,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import { ProgressiveImage } from "@/components/progressive-image";
+import { bracketMatchTitle } from "@/components/competition/bracket";
 import { MatchCheckinPanel } from "@/components/competition/checkin/match-checkin-panel";
 import { LineupEditor } from "@/components/competition/lineup-editor";
 import { matchHeading, matchPlace } from "@/components/competition/match-card";
@@ -79,6 +82,77 @@ function RouteComponent() {
 type ManualStatus = (typeof MANUAL_MATCH_STATUSES)[number];
 
 const matchKey = (id: string) => ["competition-matches", "detail", id];
+
+/** Confirms a delete, naming the matches that wait on this one's winner or loser. */
+function DeleteMatchDialog({
+  match,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  match: MatchDetail;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { competitionMatches: api } = useApis();
+  const filters = { divisionId: match.divisionId };
+  // Only whole matches feed a bracket. Asked again each time, as links change.
+  const division = useQuery({
+    queryKey: ["competition-matches", "list", filters],
+    queryFn: () => api.list(filters),
+    enabled: match.parentMatchId === null,
+    staleTime: 0,
+  });
+  const waiting = (division.data?.items ?? []).flatMap((other) => {
+    const results = other.participants.flatMap((side) =>
+      side.sourceMatchId === match.id && side.sourceResult
+        ? [SIDE_SOURCE_LABELS[side.sourceResult]]
+        : [],
+    );
+    return results.length > 0 ? [{ match: other, results }] : [];
+  });
+  return (
+    <ConfirmDelete
+      name={matchHeading(match)}
+      description="ลบได้เมื่อแมตช์ยังไม่เริ่ม ผู้แข่ง กรรมการ และรูปของแมตช์นี้จะถูกลบด้วย"
+      pending={pending || division.isFetching}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    >
+      {waiting.length > 0 ? (
+        <div
+          role="alert"
+          className="flex gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+        >
+          <TriangleAlert
+            className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
+            aria-hidden
+          />
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-medium">มี {waiting.length} แมตช์รอผลของแมตช์นี้</p>
+            <ul className="list-disc pl-4">
+              {waiting.map(({ match: other, results }) => (
+                <li key={other.id}>
+                  {bracketMatchTitle(other)} (รอ{results.join("และ")})
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground">
+              ถ้าลบ สายจะขาดตรงนี้ และต้องแก้ไขแมตช์เหล่านี้เพื่อผูกใหม่เอง
+            </p>
+          </div>
+        </div>
+      ) : (
+        division.isError && (
+          <p role="alert" className="text-sm text-muted-foreground">
+            ตรวจไม่ได้ว่ามีแมตช์อื่นรอผลของแมตช์นี้อยู่หรือไม่ ดูแท็บสายการแข่งก่อนลบ
+          </p>
+        )
+      )}
+    </ConfirmDelete>
+  );
+}
 
 /** One match: its sides, lineups, status, referees and pictures. */
 export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: () => void }) {
@@ -529,9 +603,8 @@ export function MatchPage({ matchId, onDeleted }: { matchId: string; onDeleted: 
         />
       )}
       {dialog === "delete" && (
-        <ConfirmDelete
-          name={matchHeading(match)}
-          description="ลบได้เมื่อแมตช์ยังไม่เริ่ม ผู้แข่ง กรรมการ และรูปของแมตช์นี้จะถูกลบด้วย"
+        <DeleteMatchDialog
+          match={match}
           pending={remove.isPending}
           onClose={() => setDialog(null)}
           onConfirm={() => remove.mutate(match.version)}

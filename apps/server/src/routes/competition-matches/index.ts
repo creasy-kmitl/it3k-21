@@ -8,6 +8,7 @@ import {
   type MatchInput,
   type PlannedMatch,
   SIDE_SOURCE_LABELS,
+  type SideSource,
   bracketInput,
   bracketSlotUpdateInput,
   matchCreateInput,
@@ -189,6 +190,16 @@ function storedSides(
       sourceRank: p.groupSource?.rank ?? null,
     };
   });
+}
+
+/**
+ * What a side waited on before its source match or group was deleted. Kept
+ * until the side is linked again, so the bracket still shows where it broke.
+ */
+function lostSource(side: typeof competitionMatchParticipant.$inferSelect) {
+  return side.sourceMatchId === null && side.sourceGroupId === null
+    ? { sourceResult: side.sourceResult, sourceRank: side.sourceRank }
+    : { sourceResult: null, sourceRank: null };
 }
 
 /** Why a match cannot be saved as asked, or null. Sub-matches stay in their parent's division. */
@@ -656,9 +667,9 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
           teamId: string | null;
           label: string | null;
           sourceMatchId: null;
-          sourceResult: null;
+          sourceResult: SideSource | null;
           sourceGroupId: null;
-          sourceRank: null;
+          sourceRank: number | null;
         }[] = [];
         const auditByMatch = new Map<
           string,
@@ -677,9 +688,8 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
             teamId: change.teamId,
             label: change.teamId === null ? (side.label ?? `ทีมที่ ${side.slot}`) : side.label,
             sourceMatchId: null,
-            sourceResult: null,
             sourceGroupId: null,
-            sourceRank: null,
+            ...lostSource(side),
           });
           auditByMatch.set(side.matchId, [
             ...(auditByMatch.get(side.matchId) ?? []),
@@ -754,7 +764,6 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
           loadSources(db, input),
           loadGroupSources(db, input),
         ]);
-        const stored = storedSides(input, sources, groupSources);
 
         // Sides keep their rows (and lineups and check-ins) while their team
         // stays; a side whose team changes starts over as a new row.
@@ -763,6 +772,16 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
           .from(competitionMatchParticipant)
           .where(eq(competitionMatchParticipant.matchId, id));
         const bySlot = new Map(sides.map((side) => [side.slot, side]));
+        const stored = storedSides(input, sources, groupSources).map((p, index) => {
+          const side = bySlot.get(index + 1);
+          // A new source or a new placeholder name replaces what the side waited on.
+          return side &&
+            !p.sourceMatchId &&
+            !p.sourceGroupId &&
+            (p.teamId !== null || p.label === side.label)
+            ? { ...p, ...lostSource(side) }
+            : p;
+        });
         const removed: string[] = [];
         const relabelled: ({ id: string } & Omit<(typeof stored)[number], "teamId">)[] = [];
         const added: ((typeof stored)[number] & { slot: number })[] = [];
