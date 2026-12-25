@@ -122,6 +122,7 @@ function detail(overrides: Partial<EventDetail> = {}): EventDetail {
     endAt: new Date(END).toISOString(),
     venueId: null,
     thumbnailUrl: null,
+    published: true,
     ticketsOpen: false,
     ticketCapacity: null,
     ticketCount: 0,
@@ -293,6 +294,14 @@ describe("EventEditor", () => {
   test("tickets open with a total limit and a new type with its own rules", async () => {
     const view = await setup(detail());
     fireEvent.click(await view.findByRole("checkbox", { name: /เปิดรับตั๋ว$/ }));
+    // Taking tickets publishes the page; hiding the page stops the tickets.
+    const published = view.getByRole("checkbox", { name: /เผยแพร่หน้ากิจกรรม/ });
+    expect(published.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(published);
+    const taking = view.getByRole("checkbox", { name: /เปิดรับตั๋ว$/ });
+    expect(taking.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(taking);
+    expect(published.getAttribute("aria-checked")).toBe("true");
     const capacity = view.getByLabelText("จำนวนตั๋วรวมสูงสุด");
     fireEvent.change(capacity, { target: { value: "0" } });
     save(view);
@@ -317,7 +326,7 @@ describe("EventEditor", () => {
     save(view);
     await waitFor(() => expect(view.saved).toHaveLength(1));
     const sent = view.saved[0]?.[1];
-    expect(sent).toMatchObject({ ticketsOpen: true, ticketCapacity: 200 });
+    expect(sent).toMatchObject({ published: true, ticketsOpen: true, ticketCapacity: 200 });
     expect(sent?.ticketTypes).toEqual([
       expect.objectContaining({ id: "tt-1", name: "ทั่วไป" }),
       expect.objectContaining({

@@ -267,9 +267,11 @@ export function buildLayout(): Layout {
   return { roles, channels };
 }
 
+export const TICKET_SCOPES: readonly TicketScope[] = ["general", ...GAMES.map((game) => game.key)];
+
 /** The channel a ticket button of `scope` lives in. */
 export const ticketChannel = (scope: TicketScope) =>
   scope === "general" ? CHANNELS.ticket : gameChannel(scope, "ticket");
 
 export const isTicketScope = (value: string): value is TicketScope =>
-  value === "general" || GAMES.some((game) => game.key === value);
+  TICKET_SCOPES.some((scope) => scope === value);

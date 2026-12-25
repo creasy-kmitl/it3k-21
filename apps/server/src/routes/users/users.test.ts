@@ -20,6 +20,7 @@ let app: ReturnType<typeof createUserRoutes>;
 type Account = {
   id: string;
   name: string;
+  email: string | null;
   role: "guest" | "athlete" | "staff" | "admin";
   department: { id: string; name: string } | null;
   seatRole: "head" | "vicehead" | null;
@@ -98,8 +99,12 @@ describe("access", () => {
     expect((await send("admin", "GET", "/?role=boss")).res.status).toBe(400);
   });
 
-  test("never exposes emails", async () => {
-    const { body } = await send("admin", "GET", "/");
+  test("shows emails only to those who may give any role", async () => {
+    for (const who of ["admin", "tech-head"]) {
+      const { body } = await send<{ items: Account[] }>(who, "GET", "/");
+      expect(body.items.every((account) => account.email?.includes("@"))).toBe(true);
+    }
+    const { body } = await send("tech-staff", "GET", "/");
     expect(JSON.stringify(body)).not.toContain("@");
   });
 });

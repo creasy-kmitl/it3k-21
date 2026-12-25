@@ -52,8 +52,6 @@ import {
 } from "./bracket-whiteboard";
 import { MatchSelect } from "./match-select";
 
-const DRAG_MIME = "application/x-it3k-bracket-slot";
-
 export function BracketWhiteboardView({
   brackets,
   matchRoute,
@@ -200,22 +198,10 @@ function DivisionWhiteboard({
     setSelected(null);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
       event.dataTransfer.setData(
         "text/plain",
         payload.kind === "tray" ? payload.teamId : payload.from.name,
       );
-    }
-  };
-
-  const resolvePayloadFromDrop = (event: DragEvent<HTMLElement>): WhiteboardDragPayload | null => {
-    if (draggingRef.current) return draggingRef.current;
-    const raw = event.dataTransfer?.getData(DRAG_MIME);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw) as WhiteboardDragPayload;
-    } catch {
-      return null;
     }
   };
 
@@ -370,7 +356,7 @@ function DivisionWhiteboard({
     onSlotDragStart: (slot, event) => startHtmlDrag({ kind: "slot", from: slot }, event),
     onSlotDragOver: (slot, event) => {
       const payload = draggingRef.current;
-      if (payload && !isValidSlotTarget(payload, slot)) return;
+      if (!payload || !isValidSlotTarget(payload, slot)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
       setHoveredSlotKey(slotKey(slot.matchId, slot.slot));
@@ -383,7 +369,8 @@ function DivisionWhiteboard({
     },
     onSlotDrop: (slot, event) => {
       event.preventDefault();
-      const payload = resolvePayloadFromDrop(event);
+      // Only what was picked up on this board; a drag from another page may claim anything.
+      const payload = draggingRef.current;
       clearDrag();
       if (!payload) return;
       commitDrop(payload, { kind: "slot", target: slot });
@@ -505,7 +492,8 @@ function DivisionWhiteboard({
             }}
             onDrop={(event) => {
               event.preventDefault();
-              const payload = resolvePayloadFromDrop(event);
+              // Only what was picked up on this board; a drag from another page may claim anything.
+              const payload = draggingRef.current;
               clearDrag();
               if (payload?.kind !== "slot") return;
               commitDrop(payload, { kind: "tray" });

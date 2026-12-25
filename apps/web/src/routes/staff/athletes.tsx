@@ -73,7 +73,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { imageAt } from "@/lib/files";
+import { avatarAt } from "@/lib/files";
 import {
   IconLabel,
   RegistrationFieldsEditor,
@@ -91,12 +91,12 @@ import { StatusBadge } from "@/components/sport-badges";
 import { type FilterControl, useFilters, useSearchText } from "@/hooks/use-filters";
 import { useApis } from "@/lib/api-context";
 import type { AthleteFilters, AthletePage, AthleteItem } from "@/lib/athletes";
-import { csvBlob } from "@/lib/csv";
 import { fileContentUrl } from "@/lib/files";
 import { PrivateFileLink, PrivateImage } from "@/components/private-file";
 import { optional, replacesHistory } from "@/lib/list-search";
 import { useMe } from "@/lib/users";
 import { downloadBlob } from "@/lib/qr-export";
+import { xlsxBlob } from "@/lib/xlsx";
 import { ErrorState } from "@/components/error-state";
 import { toastError } from "@/lib/errors";
 import { BusyRegion } from "@/components/busy-region";
@@ -202,8 +202,8 @@ const fullName = (athlete: AthleteItem["athlete"]) =>
   athlete.firstName ? `${athlete.prefix}${athlete.firstName} ${athlete.lastName}` : athlete.name;
 
 /** Every registration the filters match, as a spreadsheet. */
-export function athletesCsv(items: AthleteItem[]) {
-  return csvBlob([
+export function athletesXlsx(items: AthleteItem[]) {
+  return xlsxBlob("athletes", [
     [
       "registration_id",
       "user_id",
@@ -289,7 +289,7 @@ type StatusTab = RegistrationStatus | "all";
 /** How long the review buttons wait on a registration that opened by itself. */
 const SETTLE_MS = 600;
 
-const csvName = () => `it3k-athletes-${new Date().toISOString().slice(0, 10)}.csv`;
+const fileName = () => `it3k-athletes-${new Date().toISOString().slice(0, 10)}.xlsx`;
 const who = (item: AthleteItem) => `${item.athlete.name} ${item.division.name}`;
 
 /**
@@ -413,7 +413,7 @@ export function AthletesPage({
       const items = Array.isArray(source)
         ? source
         : (await api.exportAll(source === "all" ? {} : query)).items;
-      downloadBlob(athletesCsv(items), csvName());
+      downloadBlob(athletesXlsx(items), fileName());
       return items.length;
     },
     onSuccess: (count) => toast.success(`ส่งออก ${count} รายการ`),
@@ -549,12 +549,12 @@ export function AthletesPage({
                 <LoadingButton variant="outline" icon={Download} loading={exporting.isPending} />
               }
             >
-              ส่งออก CSV
+              ส่งออก Excel
               <ChevronDown data-icon="inline-end" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuGroup>
-                <DropdownMenuLabel>ส่งออกเป็น CSV</DropdownMenuLabel>
+                <DropdownMenuLabel>ส่งออกเป็น Excel</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => exporting.mutate("filtered")}>
                   <Search aria-hidden />
                   ตามตัวกรองตอนนี้ ({data.total} รายการ)
@@ -897,7 +897,7 @@ function AthleteAvatar({
 }) {
   return (
     <Avatar className={className}>
-      <AvatarImage src={imageAt(athlete.image, 160)} alt="" />
+      <AvatarImage src={avatarAt(athlete.image, 160)} alt="" />
       <AvatarFallback>{athlete.name.trim().slice(0, 2).toUpperCase()}</AvatarFallback>
     </Avatar>
   );

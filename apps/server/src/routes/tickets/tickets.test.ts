@@ -397,6 +397,15 @@ describe("one event", () => {
     expect((await send<Detail>("guest", "GET", "/events/e-over")).body.open).toBe(false);
   });
 
+  test("an event not published yet opens for staff only, and is not taking tickets", async () => {
+    await t.db.update(event).set({ published: false }).where(eq(event.id, "e-closed"));
+    expect((await send("guest", "GET", "/events/e-closed")).res.status).toBe(404);
+    expect((await app.request("/events/e-closed")).status).toBe(404);
+    const preview = await send("staff", "GET", "/events/e-closed");
+    expect(preview.res.status).toBe(200);
+    expect(preview.body).toMatchObject({ open: false });
+  });
+
   test("a sport event shows only to athletes it expects, or ticket holders", async () => {
     expect((await send("outsider", "GET", "/events/e-sport")).res.status).toBe(404);
     expect((await send("athlete", "GET", "/events/e-sport")).res.status).toBe(200);

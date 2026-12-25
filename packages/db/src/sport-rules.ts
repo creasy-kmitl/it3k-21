@@ -150,7 +150,8 @@ export const studentIdInput = z
   .trim()
   .regex(STUDENT_ID_PATTERN, "กรอกรหัสนักศึกษา 4-20 ตัว (ตัวเลข ตัวอักษร หรือ -)");
 
-const FACEBOOK_URL = /^https:\/\/(?:[a-z0-9-]+\.)*(?:facebook\.com|fb\.com)\//i;
+/** A profile on facebook.com and nothing else: other paths there can redirect anywhere. */
+const FACEBOOK_URL = /^https:\/\/(?:www\.)?facebook\.com\/(?:[a-z0-9.]+|profile\.php\?id=\d+)\/?$/i;
 
 /** What an athlete fills in per registration; which parts apply depends on the division. */
 export const registrationFields = z.strictObject({
@@ -164,7 +165,7 @@ export const registrationFields = z.strictObject({
     .max(300)
     .refine(
       (value) => value === "" || FACEBOOK_URL.test(value),
-      "ใช้ลิงก์ Facebook ที่ขึ้นต้นด้วย https://",
+      "ใช้ลิงก์โปรไฟล์ Facebook เช่น https://facebook.com/ชื่อผู้ใช้",
     ),
   isInstitutionRepresentative: z.boolean().nullable(),
 });

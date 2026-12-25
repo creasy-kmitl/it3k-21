@@ -99,7 +99,7 @@ function RouteComponent() {
     toast.error(
       error.includes("already") || error.includes("ALREADY")
         ? "บัญชี Discord นี้เชื่อมกับผู้ใช้อื่นอยู่แล้ว หรือคุณเชื่อม Discord ไว้แล้ว"
-        : `เชื่อม Discord ไม่สำเร็จ (${error})`,
+        : "เชื่อม Discord ไม่สำเร็จ ลองอีกครั้ง ถ้ายังไม่ได้ให้ติดต่อทีมงาน",
     );
     void navigate({ search: {}, replace: true });
   }, [error, navigate]);

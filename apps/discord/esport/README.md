@@ -5,7 +5,7 @@
 ## ตั้งค่าครั้งแรก
 
 1. สร้าง application ที่ https://discord.com/developers/applications → Bot → คัดลอก token และเปิด **Server Members Intent** (ใช้ทักคนเข้าใหม่)
-2. เชิญบอทเข้า guild ด้วย scope `bot` และ `applications.commands` ให้สิทธิ์ **Administrator** (ง่ายสุด: ต้องสร้างยศ/ช่อง แบน และจัดการ thread) แล้วลากยศของบอทไว้**บนสุด** เพราะบอทให้ได้แค่ยศที่ต่ำกว่าตัวเอง
+2. เชิญบอทเข้า guild ด้วย scope `bot` และ `applications.commands` ให้สิทธิ์ **Administrator** (ง่ายสุด: ต้องสร้างยศ/ช่อง แบน และจัดการ thread) แล้วลากยศของบอทไว้**บนสุด** เพราะบอทให้ได้แค่ยศที่ต่ำกว่าตัวเอง เชิญเสร็จแล้วปิด **Public Bot** ในหน้า Bot (ตั้ง Install Link เป็น None ก่อน) คนอื่นจะได้เชิญบอทไปที่อื่นไม่ได้ ถ้ามี guild อื่นอยู่แล้วบอทจะไม่ตอบอะไรในนั้นและเตือนใน log
 3. สร้าง `apps/discord/esport/.env` (ดูตัวแปรทั้งหมดใน `.env.schema`):
    ```
    DISCORD_BOT_TOKEN=...
@@ -32,8 +32,8 @@ docker run -d --env-file apps/discord/esport/.env -v esport-bot:/data it3k-espor
 
 บอทมีตัวเดียว รันบน VM ที่ไม่มี public IP (`suwizx@100.96.0.14` ผ่าน Cloudflare mesh) จึงใช้แบบให้ VM ดึงเอง:
 
-1. merge เข้า `main` → workflow `.github/workflows/discord-bot.yml` รันเทสต์บอท แล้ว build image ขึ้น `ghcr.io/creasy-kmitl/it3k-esport-bot` (tag `latest` และ `sha-<commit>`) ส่วน PR แค่ build ตรวจ ไม่ push
-2. บน VM, `it3k-esport-bot-update.timer` (systemd user timer) รัน `~/it3k-esport-bot/update.sh` ทุก 1 นาที: `docker compose pull` แล้ว `up -d` ซึ่งรีสตาร์ทบอทเฉพาะตอน image เปลี่ยน
+1. merge เข้า `main` → workflow `.github/workflows/discord-bot.yml` รันเทสต์บอท แล้ว build image ขึ้น `ghcr.io/creasy-kmitl/it3k-esport-bot` (tag `latest` และ `sha-<commit>`) พร้อมลายเซ็นของ GitHub ว่า build จาก `main` ส่วน PR แค่ build ตรวจ ไม่ push
+2. บน VM, `it3k-esport-bot-update.timer` (systemd user timer) รัน `~/it3k-esport-bot/update.sh` ทุก 1 นาที: ดึง image ตรวจลายเซ็นด้วย `gh attestation verify` แล้วรีสตาร์ทบอทเฉพาะตอน image เปลี่ยน ถ้าลายเซ็นไม่ผ่าน บอทตัวเดิมรันต่อและ error อยู่ใน journal
 
 CI ไม่ต้องเข้าถึง VM และไม่ถือ secret ของบอท: `.env` อยู่บน VM ที่เดียว ข้อมูล SQLite (mode, ID จาก `/init`) อยู่ใน volume `it3k-esport-bot_data`
 
@@ -57,7 +57,9 @@ login นี้ผูกกับ token ของ gh บน VM ถ้า logout 
 
 แล้ววาง `.env` ที่ `~/it3k-esport-bot/.env` (ไม่มีไฟล์นี้ timer จะไม่ทำอะไร) บน VM ใช้ mode `dev` ไม่ได้ (ชี้ไป localhost) จึงตั้ง `DEFAULT_MODE=stg` หรือ `prod` พร้อม token ของ stage นั้น ถ้าย้ายมาจากเครื่องอื่น ให้ copy `data/bot.sqlite` เข้า volume `it3k-esport-bot_data` ด้วย ไม่งั้นบอทจะไม่รู้จักช่องและยศที่ `/init` สร้างไว้ ดู log: `journalctl --user -u it3k-esport-bot-update -f` และ `docker compose -f ~/it3k-esport-bot/compose.yaml logs -f`
 
-ย้อนเวอร์ชัน: แก้ `image:` ใน `compose.yaml` บน VM เป็น `:sha-<commit>` แล้ว `docker compose up -d` (กลับเป็น `:latest` เมื่อแก้เสร็จ)
+ย้อนเวอร์ชัน: `echo sha-<commit> > ~/it3k-esport-bot/image-tag` แล้วรอ timer รอบถัดไป (ลบไฟล์นี้เพื่อกลับไปใช้ `latest`) ย้อนได้เฉพาะ image ที่มีลายเซ็น
+
+เมื่อ `update.sh` หรือ `compose.yaml` ใน repo เปลี่ยน ต้อง `scp` ขึ้น VM ใหม่เอง ให้ทำหลัง workflow บน `main` push image ที่มีลายเซ็นตัวแรกแล้ว
 
 **รันบอทได้ทีละที่เท่านั้น:** token เดียวกันรันสองที่ ทั้งสองจะรับ interaction ซ้ำกัน ก่อนรันบน local ให้หยุดบน VM ก่อน (`docker compose -f ~/it3k-esport-bot/compose.yaml stop`)
 
@@ -86,7 +88,7 @@ bun run --cwd apps/discord/esport init:reset
 - **รับยศ (verify):** ปุ่มในช่อง verify ถาม `/api/bot/members/<discord id>` แล้วให้ยศตามข้อมูลใน it3k: `🛠️ Staff` (admin, ฝ่าย Tech/Live และฝ่ายกีฬาของ สจล.), ยศเกม (`⚔️ ROV` …) และยศทีม `ROV · สจล.` จากการสมัคร Esports ที่ได้รับอนุมัติ พร้อมตั้งชื่อในเซิร์ฟเวอร์ตาม `src/lib/nickname.ts` (นักกีฬา `[มจธ.] <IGN>`, ทีมงาน `[Staff] <ชื่อเล่น>`, คนอื่น `[สถาบัน] <ชื่อเล่น>`; ไม่มีชื่อเล่นหรือ IGN บนเว็บจะไม่เปลี่ยนชื่อ) แล้วตอบเป็น embed สรุปสถาบัน รายการแข่ง ยศ และชื่อที่ตั้ง กดซ้ำเพื่ออัปเดต บอทถอดเฉพาะยศที่ตัวเองสร้าง Discord ไม่ให้บอทเปลี่ยนชื่อเจ้าของเซิร์ฟเวอร์หรือคนที่ยศสูงกว่าบอท เกมจับคู่กับ division ด้วย `GAMES` ใน `src/lib/games.ts` (division ที่ไม่ตรงเกมไหนจะไม่ได้ยศ)
 - **ตรวจยศตามรอบ:** ตอนบอทเริ่มและทุก 15 นาที บอทถามข้อมูลของทุกคนที่ถือยศที่ `/init` สร้าง แล้วถอดยศที่ it3k ไม่ได้ให้แล้ว (ถูกแบน ย้ายฝ่าย ใบสมัครไม่ผ่าน หรือยกเลิกการเชื่อม Discord) รอบนี้ถอดอย่างเดียว ไม่เพิ่มยศและไม่แก้ชื่อ **ยศที่แอดมินแจกเองในดิสให้คนที่ it3k ไม่ได้ให้ก็จะถูกถอด** ถ้าคนถือยศเกินครึ่ง (และมากกว่า 3 คน) ไม่มีใน API ของ mode ปัจจุบัน บอทจะไม่ถอดใครและเตือนใน log เพราะน่าจะเลือก `/mode` ผิด
 - **ห้องทีม:** แบ่งตามสถาบัน (1 ทีม = ตัวแทน 1 สถาบัน) เห็นเฉพาะยศทีมนั้นกับ Staff
-- **ticket:** ปุ่มในช่อง ticket เปิด private thread ที่เห็นแค่ผู้แจ้งกับ Staff ปิดได้โดยผู้แจ้งหรือ Staff
+- **ticket:** ปุ่มในช่อง ticket เปิด private thread ที่เห็นแค่ผู้แจ้งกับ Staff ปิดได้โดยผู้แจ้งหรือ Staff คนที่เสียยศ Staff จะถูกเอาออกจาก ticket ของคนอื่นทั้งหมด
 - **honeypot:** ใครพิมพ์ในช่อง `🍯・honeypot` จะโดน softban (แบน + ลบข้อความ 24 ชม. แล้วปลดแบน) ยกเว้น Staff และคนที่มีสิทธิ์ Manage Messages log ส่งไปที่ `💼・คุยงาน`
 - **ลิงก์เชิญ:** ตั้ง `DISCORD_INVITE_URL` (invite แบบไม่หมดอายุ) เป็น repo variable และใน `apps/server/.env` ตอนเชื่อม Discord บนเว็บเสร็จ จะขึ้น dialog ชวนเข้าเซิร์ฟเวอร์ และการ์ด Discord ที่ `/me` มีปุ่มเข้าเซิร์ฟเวอร์ ไม่ตั้งก็ไม่แสดง
 - **คนเข้าใหม่:** บอททักในช่อง new-member และชี้ไปช่อง verify ถ้าเชื่อม Discord บนเว็บไว้แล้ว บอทให้ยศและตั้งชื่อให้ทันทีโดยไม่ต้องกดปุ่ม

@@ -365,6 +365,19 @@ describe("/staff/matches", () => {
     expect(slot.getAttribute("aria-busy")).toBeNull();
   });
 
+  test("a drag that did not start on this board changes nothing", async () => {
+    const { view, updateBracketSlots } = await setup(knockout(), true);
+    await view.findByRole("complementary", { name: "ถาดทีม" });
+    const slot = view.container.querySelector('[data-drop-slot="m-final:2"]') as HTMLElement;
+    const claimed = JSON.stringify({ kind: "tray", teamId: "t-anything" });
+    const dataTransfer = { getData: () => claimed, types: ["application/x-it3k-bracket-slot"] };
+    // Not cancelled, so the browser does not even offer the drop.
+    expect(fireEvent.dragOver(slot, { dataTransfer })).toBe(true);
+    fireEvent.drop(slot, { dataTransfer });
+    await act(async () => {});
+    expect(updateBracketSlots).not.toHaveBeenCalled();
+  });
+
   test("a drop that fails to save puts the slot back as it was", async () => {
     const { view, updateBracketSlots } = await setup(knockout(), true);
     updateBracketSlots.mockImplementationOnce(async () => {

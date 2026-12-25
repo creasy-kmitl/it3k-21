@@ -30,6 +30,7 @@ function item(overrides: Partial<EventItem> = {}): EventItem {
     endAt: new Date(END).toISOString(),
     venueId: "v-1",
     thumbnailUrl: null,
+    published: true,
     ticketsOpen: false,
     ticketCapacity: null,
     ticketCount: 0,
@@ -61,11 +62,11 @@ function setup(items: EventItem[], canManage: boolean, overrides: Partial<Events
   // In a router, because each card links to its participants page.
   return renderAtRoot(
     () => (
-    <QueryClientProvider client={client}>
-      <ApiProvider value={fakeApis({ events })}>
-        <EventsPage />
-      </ApiProvider>
-    </QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ApiProvider value={fakeApis({ events })}>
+          <EventsPage />
+        </ApiProvider>
+      </QueryClientProvider>
     ),
     "/staff/events",
   );
@@ -119,7 +120,10 @@ describe("/staff/events", () => {
   });
 
   test("the card counts tickets", async () => {
-    const view = await setup([item({ ticketsOpen: true, ticketCapacity: 50, ticketCount: 12 })], true);
+    const view = await setup(
+      [item({ ticketsOpen: true, ticketCapacity: 50, ticketCount: 12 })],
+      true,
+    );
     expect(await view.findByText("ตั๋ว 12/50 ใบ · เปิดรับ")).toBeTruthy();
   });
 

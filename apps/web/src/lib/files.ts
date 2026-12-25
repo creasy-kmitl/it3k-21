@@ -43,6 +43,24 @@ export function imageAt(src: string | null | undefined, width: VariantWidth): st
 export function imageAt(src: string | null | undefined, width: VariantWidth) {
   return src && isFileLink(src) ? `${src}?w=${width}` : (src ?? undefined);
 }
+/**
+ * An account's picture at `width`, or undefined (so its initials show) unless
+ * it is an upload here or a Google photo: any other host would learn who
+ * opened the page.
+ */
+export function avatarAt(src: string | null | undefined, width: VariantWidth) {
+  if (!src) return undefined;
+  if (isFileLink(src)) return imageAt(src, width);
+  const host = URL.canParse(src) ? new URL(src) : null;
+  return host?.protocol === "https:" && host.hostname.endsWith(".googleusercontent.com")
+    ? src
+    : undefined;
+}
+
+/** Whether `src` is an upload anyone may open. */
+export const isPublicFileLink = (src: string) =>
+  isFileLink(src) && src.startsWith(`${ENV.VITE_SERVER_URL}/api/files/public/`);
+
 /** Every width of an uploaded picture for `srcSet`, or undefined for other links. */
 export function imageSrcSet(src: string) {
   if (!isFileLink(src)) return undefined;

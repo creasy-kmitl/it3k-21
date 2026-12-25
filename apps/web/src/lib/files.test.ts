@@ -5,7 +5,8 @@ import { MAX_PENDING_UPLOADS } from "@it3k/db/profile";
 import { createTestContext } from "../../../server/src/testing";
 import { createFileRoutes } from "../../../server/src/routes/files";
 import type { FileStore } from "../../../server/src/routes/files/storage";
-import { createFilesApi } from "./files";
+import { ENV } from "../env.public";
+import { avatarAt, createFilesApi, isPublicFileLink } from "./files";
 
 async function setup() {
   const t = createTestContext();
@@ -241,4 +242,25 @@ test("successful uploads use the server-issued ID for content and the library", 
     if (original) Object.defineProperty(globalThis, "XMLHttpRequest", original);
     else Reflect.deleteProperty(globalThis, "XMLHttpRequest");
   }
+});
+
+test("account pictures come only from uploads and Google", () => {
+  const upload = `${ENV.VITE_SERVER_URL}/api/files/public/f1`;
+  expect(avatarAt(upload, 160)).toBe(`${upload}?w=160`);
+  const google = "https://lh3.googleusercontent.com/a/x=s96-c";
+  expect(avatarAt(google, 160)).toBe(google);
+  for (const src of [
+    null,
+    "",
+    "https://tracker.example/me.png",
+    "https://googleusercontent.com.evil.example/x",
+    "https://evilgoogleusercontent.com/x",
+    "http://lh3.googleusercontent.com/x",
+    `${ENV.VITE_SERVER_URL}/api/users`,
+    "not a link",
+  ]) {
+    expect(avatarAt(src, 160)).toBeUndefined();
+  }
+  expect(isPublicFileLink(upload)).toBe(true);
+  expect(isPublicFileLink(`${ENV.VITE_SERVER_URL}/api/files/f1/content`)).toBe(false);
 });

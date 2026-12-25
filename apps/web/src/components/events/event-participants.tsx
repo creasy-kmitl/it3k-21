@@ -32,12 +32,12 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { ShortcutHint } from "@/components/shortcut-hint";
 import { useApis } from "@/lib/api-context";
 import { formatBangkok } from "@/lib/bangkok-time";
-import { csvBlob } from "@/lib/csv";
 import { toastError } from "@/lib/errors";
 import type { EventDetail, Participant } from "@/lib/events";
-import { imageAt } from "@/lib/files";
+import { avatarAt } from "@/lib/files";
 import { type Decoder, createDecoder } from "@/lib/kiosk";
 import { downloadBlob } from "@/lib/qr-export";
+import { xlsxBlob } from "@/lib/xlsx";
 
 export const SEARCH_HOTKEY = "Mod+K" as const;
 export const SCAN_HOTKEY = "S" as const;
@@ -56,8 +56,8 @@ export function ticketProgress(item: Pick<Participant, "tickets" | "checkins">) 
 }
 
 /** The participant list as a spreadsheet, one row per person. */
-export function participantsCsv(items: Participant[]) {
-  return csvBlob([
+export function participantsXlsx(items: Participant[]) {
+  return xlsxBlob("participants", [
     [
       "user_id",
       "student_id",
@@ -141,9 +141,10 @@ export function EventParticipants({
     }),
     onSuccess: (outcome, vars) => {
       if (outcome.code === "checked-in") {
-        const which = outcome.ticket && outcome.ticket.total > 1
-          ? ` (ใบที่ ${outcome.ticket.index}/${outcome.ticket.total})`
-          : "";
+        const which =
+          outcome.ticket && outcome.ticket.total > 1
+            ? ` (ใบที่ ${outcome.ticket.index}/${outcome.ticket.total})`
+            : "";
         toast.success(`เช็คอิน ${fullName(outcome.person)} แล้ว${which}`);
       } else if ("canForce" in outcome && outcome.canForce) {
         toast.error(outcome.message, {
@@ -178,8 +179,8 @@ export function EventParticipants({
           text.toLowerCase().includes(needle),
         )),
   );
-  const exportCsv = () =>
-    downloadBlob(participantsCsv(items), `it3k-event-${event.slug ?? id.slice(0, 8)}.csv`);
+  const exportList = () =>
+    downloadBlob(participantsXlsx(items), `it3k-event-${event.slug ?? id.slice(0, 8)}.xlsx`);
   const kioskLink = <Link to="/kiosk/$eventId" params={{ eventId: event.slug ?? id }} />;
 
   return (
@@ -193,15 +194,20 @@ export function EventParticipants({
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <Button variant="outline" size="icon" className="size-11 sm:hidden" aria-label="เพิ่มเติม" />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-11 sm:hidden"
+                  aria-label="เพิ่มเติม"
+                />
               }
             >
               <MoreHorizontal aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               {participants.data?.canExport && (
-                <DropdownMenuItem onClick={exportCsv}>
-                  <Download aria-hidden /> ส่งออก CSV
+                <DropdownMenuItem onClick={exportList}>
+                  <Download aria-hidden /> ส่งออก Excel
                 </DropdownMenuItem>
               )}
               {canCheckIn && (
@@ -217,9 +223,9 @@ export function EventParticipants({
           </DropdownMenu>
         )}
         {participants.data?.canExport && (
-          <Button variant="outline" className="hidden sm:inline-flex" onClick={exportCsv}>
+          <Button variant="outline" className="hidden sm:inline-flex" onClick={exportList}>
             <Download data-icon="inline-start" aria-hidden />
-            ส่งออก CSV
+            ส่งออก Excel
           </Button>
         )}
         {canCheckIn && (
@@ -315,7 +321,7 @@ export function EventParticipants({
                     className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
                   >
                     <Avatar>
-                      <AvatarImage src={imageAt(item.image, 160)} alt="" />
+                      <AvatarImage src={avatarAt(item.image, 160)} alt="" />
                       <AvatarFallback>{item.name.trim().slice(0, 2).toUpperCase()}</AvatarFallback>
                     </Avatar>
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -334,7 +340,9 @@ export function EventParticipants({
                           <span>{item.divisions.map((d) => d.name).join(", ")}</span>
                         )}
                         {item.tickets.length > 0 && (
-                          <span>{[...new Set(item.tickets.map((t) => t.typeName))].join(", ")}</span>
+                          <span>
+                            {[...new Set(item.tickets.map((t) => t.typeName))].join(", ")}
+                          </span>
                         )}
                         {!item.expected && <Badge variant="destructive">ไม่อยู่ในรายชื่อ</Badge>}
                         {!item.hasTicket && !item.checkin && (

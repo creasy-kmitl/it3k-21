@@ -3,7 +3,7 @@
 // Only what a preview needs: the name, a short description, when, where and
 // the cover picture. Nothing about who registered or holds tickets.
 import { event, eventTicketType, venue } from "@it3k/db/schema/event";
-import { and, asc, count, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -30,19 +30,41 @@ const clip = (text: string | null) => {
 
 export const createPublicEventRoutes = (deps: Pick<RouteDeps, "getDb">) =>
   new Hono()
-    // The events page: how many events take tickets now, and the soonest few.
+    // The events page: how many events a visitor may open take tickets now,
+    // and the soonest few.
     .get("/", async (c) => {
       const db = deps.getDb();
       const open = and(eq(event.ticketsOpen, true), gt(event.endAt, new Date()));
-      const items = await db
-        .select({ name: event.name, thumbnailUrl: event.thumbnailUrl })
-        .from(event)
-        .where(open)
-        .orderBy(asc(event.startAt), asc(event.id))
-        .limit(3);
-      const [total] = await db.select({ total: count() }).from(event).where(open);
+      const [events, ticketTypes] = await Promise.all([
+        db
+          .select({
+            id: event.id,
+            type: event.type,
+            published: event.published,
+            name: event.name,
+            thumbnailUrl: event.thumbnailUrl,
+          })
+          .from(event)
+          .where(open)
+          .orderBy(asc(event.startAt), asc(event.id)),
+        db
+          .select()
+          .from(eventTicketType)
+          .where(
+            inArray(eventTicketType.eventId, db.select({ id: event.id }).from(event).where(open)),
+          ),
+      ]);
+      const shown = events.filter((item) =>
+        mayViewEvent(
+          item,
+          ticketTypes.filter((type) => type.eventId === item.id),
+          SIGNED_OUT,
+          false,
+        ),
+      );
+      const items = shown.slice(0, 3).map(({ name, thumbnailUrl }) => ({ name, thumbnailUrl }));
       c.header("Cache-Control", CACHE);
-      return c.json({ total: total?.total ?? 0, items }, 200);
+      return c.json({ total: shown.length, items }, 200);
     })
 
     // One event, by id or slug.
@@ -64,7 +86,7 @@ export const createPublicEventRoutes = (deps: Pick<RouteDeps, "getDb">) =>
         })
         .from(event)
         .leftJoin(venue, eq(venue.id, event.venueId))
-        .where(byRef(c.req.valid("param").ref))
+        .where(and(byRef(c.req.valid("param").ref), eq(event.published, true)))
         .limit(1);
       if (!found) return c.json({ message: "ไม่พบกิจกรรม" }, 404);
       const { type, ...row } = found;
@@ -81,7 +103,7 @@ export const createPublicEventRoutes = (deps: Pick<RouteDeps, "getDb">) =>
           endAt: row.endAt.toISOString(),
           venueOnMap: !!row.venueOnMap,
           // Whether the event's page opens signed out, so a search engine may list it.
-          viewable: mayViewEvent(type, ticketTypes, SIGNED_OUT, false),
+          viewable: mayViewEvent({ type, published: true }, ticketTypes, SIGNED_OUT, false),
         },
         200,
       );

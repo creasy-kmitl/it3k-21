@@ -1,11 +1,13 @@
 # The bot on the deploy VM, in ~/it3k-esport-bot next to its .env.
-# update.sh (run by it3k-esport-bot-update.timer) pulls :latest and
-# recreates the container only when the image changed.
+# update.sh (run by it3k-esport-bot-update.timer) pulls the image, checks who
+# built it, tags it :verified and recreates the container when it changed.
 name: it3k-esport-bot
 
 services:
   bot:
-    image: ghcr.io/creasy-kmitl/it3k-esport-bot:latest
+    image: it3k-esport-bot:verified
+    # Exists on this machine only; a missing one must fail, not be looked up.
+    pull_policy: never
     restart: unless-stopped
     env_file: .env
     environment:

@@ -109,6 +109,9 @@ export const event = sqliteTable(
     venueId: text("venue_id").references(() => venue.id),
     // Null shows a generated illustration.
     thumbnailUrl: text("thumbnail_url"),
+    // Whether participants and visitors may open the event's page. New events
+    // start hidden; taking tickets needs it on (`eventProblems`).
+    published: integer("published", { mode: "boolean" }).notNull().default(true),
     // Whether accounts may claim tickets now, of any type; claiming also
     // stops at endAt. Each ticket type has its own switch as well.
     ticketsOpen: integer("tickets_open", { mode: "boolean" }).notNull().default(false),

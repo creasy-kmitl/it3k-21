@@ -29,6 +29,8 @@ describe("CSV", () => {
 
   test("defuses text a spreadsheet would run as a formula, leaving numbers alone", () => {
     const csv = toCsv([['=HYPERLINK("x")', "+1", "-2", "@SUM(A1)", "\tx", "safe", "a=b", -5, 12]]);
-    expect(csv).toBe(`\uFEFF"'=HYPERLINK(""x"")",'+1,'-2,'@SUM(A1),'\tx,safe,a=b,-5,12\r\n`);
+    expect(csv).toBe(`\uFEFF"'=HYPERLINK(""x"")",'+1,'-2,'@SUM(A1),"'\tx",safe,a=b,-5,12\r\n`);
+    // Also behind spaces, or where a spreadsheet splitting on ";" would start a cell.
+    expect(toCsv([["  =1+1", "a;=1+1"]])).toBe(`\uFEFF'  =1+1,"a;=1+1"\r\n`);
   });
 });

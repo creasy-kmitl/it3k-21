@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { createBotStore } from "./store";
-import { TICKET_COOLDOWN_MS, createTickets } from "./tickets";
+import { TICKET_COOLDOWN_MS, createTickets, leaveTickets } from "./tickets";
 
 function setup() {
   const store = createBotStore(":memory:", "dev");
@@ -22,7 +22,7 @@ function setup() {
         return id;
       },
     });
-  return { press, clock, open, made: () => made };
+  return { press, tickets, clock, open, made: () => made };
 }
 
 test("pressing twice at once makes one ticket", async () => {
@@ -61,4 +61,46 @@ test("a ticket Discord refused to make may be tried again at once", async () => 
   expect((await tickets.open("general", "u1", { ...failing, create: async () => "t" })).kind).toBe(
     "created",
   );
+});
+
+test("someone who left staff is taken out of every ticket but their own", async () => {
+  const log: string[] = [];
+  const thread = (id: string, members: string[], archived = false, broken = false) => ({
+    id,
+    archived,
+    hasMember: async (userId: string) => members.includes(userId),
+    setArchived: async (value: boolean) => log.push(`${id} archived ${value}`),
+    removeMember: async (userId: string) => {
+      if (broken) throw new Error("Missing Access");
+      log.push(`${id} removed ${userId}`);
+    },
+  });
+  const failed = await leaveTickets(
+    [
+      thread("own", ["ex", "helper"]),
+      thread("broken", ["ex"], true, true),
+      thread("open", ["ex", "other"]),
+      thread("closed", ["ex", "other"], true),
+      thread("not-in", ["other"], true),
+    ],
+    "ex",
+    (id) => id === "own",
+  );
+  expect(failed).toEqual(["broken"]);
+  // A closed ticket is opened only for the removal, and closed again even if it fails.
+  expect(log).toEqual([
+    "broken archived false",
+    "broken archived true",
+    "open removed ex",
+    "closed archived false",
+    "closed removed ex",
+    "closed archived true",
+  ]);
+});
+
+test("knows the ticket someone opened, whichever button it came from", async () => {
+  const { press, tickets } = setup();
+  await press("rov");
+  expect(tickets.isOwn(["general", "rov"], "u1", "thread-1")).toBe(true);
+  expect(tickets.isOwn(["general", "rov"], "u2", "thread-1")).toBe(false);
 });

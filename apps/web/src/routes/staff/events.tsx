@@ -285,10 +285,11 @@ export function EventsPage() {
 
 /** "ตั๋ว 12/50 · เปิดรับ", for staff. */
 export function ticketSummary(
-  event: Pick<EventItem, "ticketsOpen" | "ticketCapacity" | "ticketCount">,
+  event: Pick<EventItem, "published" | "ticketsOpen" | "ticketCapacity" | "ticketCount">,
 ) {
   const count = event.ticketCount.toLocaleString("th-TH");
   const of =
     event.ticketCapacity === null ? "" : `/${event.ticketCapacity.toLocaleString("th-TH")}`;
-  return `ตั๋ว ${count}${of} ใบ · ${event.ticketsOpen ? "เปิดรับ" : "ปิดรับ"}`;
+  const state = !event.published ? "ยังไม่เผยแพร่" : event.ticketsOpen ? "เปิดรับ" : "ปิดรับ";
+  return `ตั๋ว ${count}${of} ใบ · ${state}`;
 }

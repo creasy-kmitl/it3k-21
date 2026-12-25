@@ -17,11 +17,54 @@ export type TicketAnswer =
   | { kind: "wait"; minutes: number }
   | { kind: "created"; threadId: string };
 
+/** A ticket thread, as far as taking someone out of it goes. */
+export type TicketThread = {
+  id: string;
+  archived: boolean;
+  hasMember: (userId: string) => Promise<boolean>;
+  setArchived: (archived: boolean) => Promise<unknown>;
+  removeMember: (userId: string) => Promise<unknown>;
+};
+
+/**
+ * Takes someone who is no longer staff out of every ticket but their own.
+ * Being mentioned as staff made them a member of each thread, which outlives
+ * the role. One thread that fails does not keep them in the others; the ids of
+ * those are returned.
+ */
+export async function leaveTickets(
+  threads: Iterable<TicketThread>,
+  userId: string,
+  isOwn: (threadId: string) => boolean,
+) {
+  const failed: string[] = [];
+  for (const thread of threads) {
+    if (isOwn(thread.id)) continue;
+    try {
+      if (!(await thread.hasMember(userId))) continue;
+      // Discord changes the members of an open thread only.
+      if (thread.archived) await thread.setArchived(false);
+      try {
+        await thread.removeMember(userId);
+      } finally {
+        if (thread.archived) await thread.setArchived(true);
+      }
+    } catch {
+      failed.push(thread.id);
+    }
+  }
+  return failed;
+}
+
 export function createTickets(ids: () => Ids, now: () => number = Date.now) {
   // Taken before anything is awaited, so two quick presses make one ticket.
   const opening = new Set<string>();
 
   return {
+    /** Whether `threadId` is the last ticket `userId` opened with one of `scopes`' buttons. */
+    isOwn: (scopes: Iterable<string>, userId: string, threadId: string) =>
+      [...scopes].some((scope) => ids().getId(threadKey(scope, userId)) === threadId),
+
     /** `isOpen` asks Discord about the thread remembered; `create` makes a new one. */
     async open(
       scope: string,

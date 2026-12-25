@@ -4,7 +4,7 @@ import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 
 import { ApiProvider } from "@/lib/api-context";
-import { participantsCsv, ticketProgress } from "@/components/events/event-participants";
+import { participantsXlsx, ticketProgress } from "@/components/events/event-participants";
 import type {
   CheckinOutcome,
   EventDetail,
@@ -16,6 +16,7 @@ import { fakeApis, fakeEventsApi, fakeSportsApi, fakeUsersApi, fakeVenuesApi } f
 import { renderAtRoot } from "@/test/router";
 
 import { EventPage, type EventTab } from "./events_.$eventId";
+import { sheetOf } from "@/test/xlsx";
 
 afterEach(cleanup);
 
@@ -33,6 +34,7 @@ const EVENT: EventDetail = {
   endAt: new Date(Date.UTC(2026, 11, 5, 5)).toISOString(),
   venueId: "v-1",
   thumbnailUrl: null,
+  published: true,
   ticketsOpen: true,
   ticketCapacity: null,
   ticketCount: 0,
@@ -197,7 +199,7 @@ describe("/staff/events/$eventId", () => {
     expect(view.queryByRole("button", { name: /เช็คอิน Somchai/ })).toBeNull();
     expect(view.queryByRole("button", { name: /เปิด Kiosk/ })).toBeNull();
     expect(view.queryByRole("button", { name: "สแกนเช็คอิน" })).toBeNull();
-    expect(view.queryByRole("button", { name: "ส่งออก CSV" })).toBeNull();
+    expect(view.queryByRole("button", { name: "ส่งออก Excel" })).toBeNull();
 
     fireEvent.click(view.getByRole("button", { name: "ยังไม่เช็คอิน" }));
     expect(view.queryByText("นางสาวมาลี รักดี")).toBeNull();
@@ -394,18 +396,18 @@ describe("/staff/events/$eventId tickets and tabs", () => {
   });
 });
 
-describe("participantsCsv", () => {
+describe("participantsXlsx", () => {
   test("one row per person with check-in details", async () => {
-    const text = await participantsCsv(PEOPLE).text();
-    const rows = text.replace(/^﻿/, "").trim().split("\r\n");
+    const rows = (await sheetOf(participantsXlsx(PEOPLE)))
+      .split("</row>")
+      .slice(0, -1)
+      .map((row) => [...row.matchAll(/ r="([A-Z]+)\d+"[^>]*><is><t[^>]*>([^<]*)/g)])
+      .map((cells) => Object.fromEntries(cells.map(([, column, text]) => [column, text])));
     expect(rows).toHaveLength(4);
-    expect(rows[0]?.split(",").slice(0, 2)).toEqual(["user_id", "student_id"]);
-    expect(rows[1]).toContain("สจล.");
-    expect(rows[0]?.split(",").slice(9, 12)).toEqual(["has_ticket", "ticket_types", "checked_in"]);
-    expect(rows[1]?.endsWith(",yes,นักกีฬา,0,,,")).toBe(true);
-    expect(rows[3]).toContain("Guest X");
-    expect(rows[3]).toContain(",no,");
-    expect(rows[3]?.endsWith(",manual,yes")).toBe(true);
+    expect(rows[0]).toMatchObject({ A: "user_id", B: "student_id", G: "institution" });
+    expect(rows[0]).toMatchObject({ J: "has_ticket", K: "ticket_types", L: "checked_in" });
+    expect(rows[1]).toMatchObject({ G: "สจล.", J: "yes", K: "นักกีฬา", L: "0" });
+    expect(rows[3]).toMatchObject({ D: "Guest X", I: "no", N: "manual", O: "yes" });
   });
 
   test("ticketProgress counts used tickets for someone holding several", () => {

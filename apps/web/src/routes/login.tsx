@@ -22,7 +22,6 @@ import { toastError } from "@/lib/errors";
 // public page they pressed "sign in" on.
 const searchSchema = z.object({
   error: z.string().optional(),
-  error_description: z.string().optional(),
   to: z.string().max(2048).optional().catch(undefined),
 });
 
@@ -40,6 +39,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_callback_request: "คำขอเข้าสู่ระบบไม่ถูกต้อง กรุณาลองอีกครั้ง",
   please_restart_the_process: "เซสชันหมดอายุ กรุณาลองเข้าสู่ระบบอีกครั้ง",
 };
+
+/** What to say about `?error=`. Anyone can write such a link, so its own text is never shown. */
+export const signInProblem = (code: string) =>
+  (Object.hasOwn(ERROR_MESSAGES, code) && ERROR_MESSAGES[code]) ||
+  "ลองเข้าสู่ระบบอีกครั้ง ถ้ายังไม่ได้ให้ติดต่อทีมงาน";
+
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [{ title: "เข้าสู่ระบบ · IT3Kings" }, { name: "robots", content: "noindex" }],
@@ -63,7 +68,7 @@ export const Route = createFileRoute("/login")({
 });
 
 function RouteComponent() {
-  const { error, error_description: errorDescription, to } = Route.useSearch();
+  const { error, to } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [isLoading, setLoading] = useState(false);
   // Asked on every sign-in; nothing stores it.
@@ -74,11 +79,11 @@ function RouteComponent() {
   useEffect(() => {
     if (!error) return;
     toast.error("เกิดข้อผิดพลาดในการเข้าสู่ระบบ", {
-      description: ERROR_MESSAGES[error] ?? errorDescription ?? error,
+      description: signInProblem(error),
     });
     // Drop the error so the toast does not reappear on reload; keep where to return to.
     void navigate({ search: (previous) => ({ to: previous.to }), replace: true });
-  }, [error, errorDescription, navigate]);
+  }, [error, navigate]);
 
   async function handleSignIn() {
     setLoading(true);

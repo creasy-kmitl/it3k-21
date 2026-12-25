@@ -48,15 +48,15 @@ export function parseCsv(text: string, delimiter: "," | "\t" = ","): string[][] 
 }
 
 const quote = (value: string) =>
-  /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  /[",;\t\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
 /**
- * Text a spreadsheet would run as a formula (=, +, -, @, or a leading tab or
- * CR) is written with an apostrophe in front, which spreadsheets show as
+ * Text a spreadsheet would run as a formula (=, +, -, @, also after spaces, or
+ * a leading tab or CR) is written with an apostrophe in front, which spreadsheets show as
  * plain text. Quoting alone does not stop it. Numbers are left as they are.
  * See OWASP's "CSV Injection".
  */
-const FORMULA_START = /^[=+\-@\t\r]/;
+const FORMULA_START = /^(?:\s*[=+\-@]|[\t\r])/;
 const defuse = (value: string) => (FORMULA_START.test(value) ? `'${value}` : value);
 
 /** Undoes the apostrophe toCsv adds, so a file this app wrote reads back as typed. */
