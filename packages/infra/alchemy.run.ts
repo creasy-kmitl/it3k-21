@@ -282,15 +282,14 @@ export const server = Cloudflare.Worker("server", {
     // Equal to BETTER_AUTH_URL unless this is a preview, and the plugin
     // skips proxying entirely when the two match.
     AUTH_PROXY_URL: isPreviewStage ? AUTH_RELAY_URL : Cloudflare.Worker.URL,
-    // Shared across stages by design, so it is kept apart from
+    // Shared by staging and the previews, so it is kept apart from
     // BETTER_AUTH_SECRET: a leaked relay key must not be able to sign a
-    // session cookie that prod will accept.
-    OAUTH_PROXY_SECRET: Effect.gen(function* () {
-      const isDev = yield* Alchemy.ALCHEMY_DEV;
-      const secret = Config.Redacted("OAUTH_PROXY_SECRET");
-      // Keep the binding a string; an empty dev value disables the plugin.
-      return yield* isDev ? secret.pipe(Config.withDefault(Redacted.make(""))) : secret;
-    }),
+    // session cookie. Every other stage goes without: an empty value turns
+    // the plugin off.
+    OAUTH_PROXY_SECRET:
+      isPreviewStage || isAuthRelay
+        ? Config.Redacted("OAUTH_PROXY_SECRET")
+        : Config.Redacted("OAUTH_PROXY_SECRET").pipe(Config.withDefault(Redacted.make(""))),
     // Only the relay redirects a browser back to a preview, so only the relay
     // trusts those hostnames. Every other stage keeps the narrow list it has
     // today. Better Auth accepts the wildcard here that Google refuses.

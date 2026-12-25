@@ -50,6 +50,12 @@ jobs:
     needs: check
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    # Each target has its own keys. GitHub hands out `prod`'s only to the prod
+    # branch and `staging`'s only to main, whatever a pull request writes here.
+    # They are made by packages/infra/scripts/rotate-ci-keys.sh.
+    environment: >-
+      ${{ github.event_name == 'pull_request' && 'preview'
+        || (github.ref_name == 'prod' && 'prod' || 'staging') }}
     permissions:
       contents: read
       pull-requests: write
@@ -104,6 +110,7 @@ jobs:
   cleanup:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest
+    environment: preview
     permissions:
       contents: read
     steps:
