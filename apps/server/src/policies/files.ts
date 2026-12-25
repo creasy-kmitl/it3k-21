@@ -89,5 +89,13 @@ export function filePublic(): SQL {
 
 /** Make a file private, in the batch that attaches it where it must stay private. */
 export function markPrivate(db: Database, fileId: string) {
-  return db.update(uploadedFile).set({ access: "private" }).where(eq(uploadedFile.id, fileId));
+  return db
+    .update(uploadedFile)
+    .set({ access: "private", personal: true })
+    .where(eq(uploadedFile.id, fileId));
+}
+
+/** Marks a profile photo for the yearly purge; put it in the batch that attaches the photo. */
+export function markPersonal(db: Database, fileId: string) {
+  return db.update(uploadedFile).set({ personal: true }).where(eq(uploadedFile.id, fileId));
 }

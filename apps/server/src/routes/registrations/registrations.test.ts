@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import {
   account,
   athlete,
+  competitionTeam,
   sport,
   sportCheckinCode,
   sportDivision,
@@ -401,6 +402,24 @@ describe("editing and withdrawing", () => {
     expect(await t.db.select().from(sportRegistration)).toEqual([]);
     const actions = (await t.db.select().from(sportRegistrationChange)).map((row) => row.action);
     expect(actions.toSorted()).toEqual(["register", "update", "withdraw"]);
+  });
+
+  test("one already in a team cannot be withdrawn, even while reopened", async () => {
+    const { body } = await register("a1", "football", { shirtNumber: 7 });
+    const id = body.id as string;
+    const [team] = await t.db
+      .insert(competitionTeam)
+      .values({ divisionId: await t.divisionId("football"), institution: "kmutt" })
+      .returning();
+    const join = `insert into competition_team_member (team_id, registration_id, user_id, display_name) values ('${team?.id}', '${id}', 'a1', 'a')`;
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run(join);
+    };
+    const withdraw = () => send("a1", "POST", `/${id}/withdraw`, { version: 1 });
+    expect((await withdraw()).res.status).toBe(409);
+    expect((await withdraw()).body.message).toContain("ทีมแข่ง");
+    expect(await t.db.select().from(sportRegistration)).toHaveLength(1);
   });
 
   test("a reviewed registration is locked for the athlete", async () => {

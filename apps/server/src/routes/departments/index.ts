@@ -1,4 +1,5 @@
 import {
+  calendarItem,
   DEPARTMENT_CODE_MAX_LENGTH,
   DEPARTMENT_CODE_PATTERN,
   DEPARTMENT_COLORS,
@@ -219,6 +220,15 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
       if (seat) {
         return c.json({ message: hasLeaders }, 409);
       }
+      // They would go with the department, with nothing in the calendar's history.
+      const items = db
+        .select({ id: calendarItem.id })
+        .from(calendarItem)
+        .where(eq(calendarItem.departmentId, id));
+      const owned = (await items).length;
+      if (owned > 0) {
+        return c.json({ message: `ฝ่ายนี้ยังมีรายการในปฏิทิน ${owned} รายการ ลบหรือย้ายไปฝ่ายอื่นก่อน` }, 409);
+      }
       // Deleting moves every member out, which only an admin may do to an admin.
       const adminsInside = db
         .select({ id: user.id })
@@ -233,8 +243,11 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
           abortUnless(
             db,
             c.var.user.id,
-            and(stillAuthorized(c.var.user), mayMoveAdmins ? undefined : notExists(adminsInside)) ??
-              sql`0`,
+            and(
+              stillAuthorized(c.var.user),
+              notExists(items),
+              mayMoveAdmins ? undefined : notExists(adminsInside),
+            ) ?? sql`0`,
           ),
           db.update(user).set({ departmentId: null }).where(eq(user.departmentId, id)),
           db.delete(department).where(eq(department.id, id)).returning({ id: department.id }),

@@ -397,6 +397,7 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
                 "registrationId" in event.payload ? event.payload.registrationId : null,
               payload: event.payload,
               createdBy: user.id,
+              impersonatedBy: user.impersonatedBy,
               clientCreatedAt: new Date(event.clientAt),
               createdAt: now,
             }));
@@ -411,8 +412,8 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
                     matchAsRead(matchId, match.version),
                   ) ?? sql`0`,
                 ),
-                // 10 columns a row: a full queue of 100 taps is more than one statement may bind.
-                ...chunks(rows, 10).map((part) => db.insert(competitionScoreEvent).values(part)),
+                // 11 columns a row: a full queue of 100 taps is more than one statement may bind.
+                ...chunks(rows, 11).map((part) => db.insert(competitionScoreEvent).values(part)),
                 ...resultStatements(db, {
                   matchId,
                   state,
@@ -478,7 +479,11 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
                 ),
                 db
                   .update(competitionScoreEvent)
-                  .set({ voidedAt: new Date(), voidedBy: user.id })
+                  .set({
+                    voidedAt: new Date(),
+                    voidedBy: user.id,
+                    voidedImpersonatedBy: user.impersonatedBy,
+                  })
                   .where(
                     and(
                       eq(competitionScoreEvent.id, eventId),

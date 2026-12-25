@@ -96,6 +96,33 @@ describe("purgeExpiredPersonalData", () => {
     expect(await fileState("photo-new")).toBe("ready");
   });
 
+  test("deletes photos and cards replaced since, but not what a page shows", async () => {
+    await t.seedUser("p1", { role: "participant" });
+    for (const id of ["replaced", "shown", "unmarked", "late"]) {
+      await t.seedUpload("p1", id);
+      await t.db
+        .update(uploadedFile)
+        .set({
+          personal: id !== "unmarked",
+          createdAt: id === "late" ? THIS_SEASON : LAST_SEASON,
+        })
+        .where(eq(uploadedFile.id, id));
+    }
+    await t.db.insert(event).values({
+      id: "e1",
+      type: "general",
+      name: "พิธีเปิด",
+      startAt: THIS_SEASON,
+      endAt: later(THIS_SEASON),
+      thumbnailUrl: "https://api.test/api/files/public/shown",
+    });
+
+    await purgeExpiredPersonalData(t.db, DUE, DATES);
+
+    expect(await fileState("replaced")).toBe("deleting");
+    for (const id of ["shown", "unmarked", "late"]) expect(await fileState(id)).toBe("ready");
+  });
+
   test("blanks last season's registrations but keeps what results show", async () => {
     await t.seedParticipant("a1");
     const old = await seedRegistration("a1", LAST_SEASON, "card-old");

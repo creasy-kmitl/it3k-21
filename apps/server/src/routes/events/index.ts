@@ -36,6 +36,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { logCompetitionChange } from "../../competition/audit";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
@@ -598,6 +599,7 @@ export const createEventRoutes = (deps: RouteDeps) =>
               userId,
               ticketId: target?.id ?? null,
               checkedInBy: actor.id,
+              impersonatedBy: actor.impersonatedBy,
               method,
               forced,
             }),
@@ -638,24 +640,41 @@ export const createEventRoutes = (deps: RouteDeps) =>
       async (c) => {
         const db = c.var.db;
         const { id, checkinId } = c.req.valid("param");
+        const [existing] = await db
+          .select()
+          .from(eventCheckin)
+          .where(
+            and(
+              inArray(
+                eventCheckin.eventId,
+                db.select({ id: event.id }).from(event).where(byRef(id)),
+              ),
+              eq(eventCheckin.id, checkinId),
+            ),
+          );
+        if (!existing) return c.json({ message: "ไม่พบการเช็คอินนี้" }, 404);
         try {
-          const [, rows] = await db.batch([
-            abortUnless(db, c.var.user.id, sportAccessIsAsRead(c.var.user)),
-            db
-              .delete(eventCheckin)
-              .where(
-                and(
-                  inArray(
-                    eventCheckin.eventId,
-                    db.select({ id: event.id }).from(event).where(byRef(id)),
-                  ),
-                  eq(eventCheckin.id, checkinId),
-                ),
-              )
-              .returning({ id: eventCheckin.id, userId: eventCheckin.userId }),
+          await db.batch([
+            abortUnless(
+              db,
+              c.var.user.id,
+              and(
+                sportAccessIsAsRead(c.var.user),
+                sql`exists (select 1 from ${eventCheckin} where ${eventCheckin.id} = ${checkinId})`,
+              ) ?? sql`0`,
+            ),
+            db.delete(eventCheckin).where(eq(eventCheckin.id, checkinId)),
+            logCompetitionChange(db, c.var.user, "event-checkin", existing.eventId, "undo", {
+              userId: existing.userId,
+              ticketId: existing.ticketId,
+              method: existing.method,
+              forced: existing.forced,
+              checkedInBy: existing.checkedInBy,
+              impersonatedBy: existing.impersonatedBy,
+              checkedInAt: existing.createdAt.toISOString(),
+            }),
           ]);
-          if (!rows[0]) return c.json({ message: "ไม่พบการเช็คอินนี้" }, 404);
-          return c.json({ id: checkinId, userId: rows[0].userId }, 200);
+          return c.json({ id: checkinId, userId: existing.userId }, 200);
         } catch (error) {
           if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
           throw error;

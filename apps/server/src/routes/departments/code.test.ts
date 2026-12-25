@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { RESERVED_DEPARTMENT_CODES, department, leadership, user } from "@it3k/db/schema/index";
 import { eq } from "drizzle-orm";
 
-import { createTestContext, readJson } from "../../testing";
+import { createTestContext, defined, readJson } from "../../testing";
 import { createDepartmentRoutes } from ".";
 
 let t: ReturnType<typeof createTestContext>;
@@ -169,6 +169,23 @@ describe("DELETE /:id", () => {
     expect(body.some((d) => d.id === art)).toBe(true);
     const [member] = await t.db.select().from(user).where(eq(user.id, "member"));
     expect(member?.departmentId).toBe(art);
+  });
+
+  test("refuses to delete a department that has calendar items, even new ones", async () => {
+    const [row] = await t.db.insert(department).values({ name: "ชั่วคราว" }).returning();
+    const id = defined(row).id;
+    const insert = `insert into calendar_item (id, department_id, title, status, start_at, end_at) values ('c-1', '${id}', 'ซ้อม', 'draft', 1, 2)`;
+    const remove = () => app.request(`/${id}`, t.as("admin", { method: "DELETE" }));
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run(insert);
+    };
+    expect((await remove()).status).toBe(409);
+    const refused = await remove();
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { message: string }).message).toContain("1 รายการ");
+    t.sqlite.run("delete from calendar_item");
+    expect((await remove()).status).toBe(204);
   });
 
   test("still deletes a department without leaders or a code", async () => {

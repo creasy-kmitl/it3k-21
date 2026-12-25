@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { EMPTY_PROFILE } from "@it3k/db/profile";
-import { userProfile } from "@it3k/db/schema/profile";
+import { uploadedFile, userProfile } from "@it3k/db/schema/profile";
 import { user } from "@it3k/db/schema/auth";
 import { sportRegistration, sportRegistrationChange } from "@it3k/db/schema/sport";
 import { createTestContext, defined } from "../../testing";
@@ -40,6 +40,23 @@ test("replaying the exact last draft acknowledges it without another write", asy
   expect((await replay.json()) as unknown).toEqual({ revision: 1 });
   expect(defined((await t.db.select().from(userProfile))[0])).toEqual(original);
   expect((await save("B")).status).toBe(409);
+});
+test("a photo in a draft is marked for the yearly purge, even after it is replaced", async () => {
+  await t.seedUpload("guest", "first");
+  await t.seedUpload("guest", "second");
+  await t.seedUpload("guest", "never-used");
+  for (const [revision, photoFileId] of ["first", "second"].entries()) {
+    const res = await app.request(
+      "/api/profile/draft",
+      t.as("guest", {
+        method: "PUT",
+        json: { userId: "guest", revision, values: { ...EMPTY_PROFILE, photoFileId } },
+      }),
+    );
+    expect(res.status).toBe(200);
+  }
+  const marked = await t.db.select().from(uploadedFile).where(eq(uploadedFile.personal, true));
+  expect(marked.map((file) => file.id).toSorted()).toEqual(["first", "second"]);
 });
 test("padded draft requests are rejected before JSON validation and any writes", async () => {
   const headers = new Headers(t.as("guest").headers);

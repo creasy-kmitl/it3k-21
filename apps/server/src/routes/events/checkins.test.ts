@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
   athlete,
+  competitionChange,
   event,
   eventCheckin,
   eventDivision,
@@ -421,5 +422,29 @@ describe("checking in", () => {
     expect((await send("tech", "DELETE", path)).res.status).toBe(200);
     expect((await send("tech", "DELETE", path)).res.status).toBe(404);
     expect((await checkIn("reg-staff", "kmitl-1")).res.status).toBe(201);
+    const log = await t.db.select().from(competitionChange);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      entity: "event-checkin",
+      entityId: "e-sport",
+      action: "undo",
+      actorUserId: "tech",
+      changes: { userId: "kmitl-1", checkedInBy: "reg-staff" },
+    });
+  });
+
+  test("a check-in made while impersonating names the admin", async () => {
+    const res = await app.request(
+      "/e-sport/checkins",
+      t.as("reg-staff", {
+        method: "POST",
+        json: { userId: "kmitl-1", method: "manual" },
+        impersonatedBy: "admin",
+      }),
+    );
+    expect(res.status).toBe(201);
+    expect(await t.db.select().from(eventCheckin)).toMatchObject([
+      { checkedInBy: "reg-staff", impersonatedBy: "admin" },
+    ]);
   });
 });

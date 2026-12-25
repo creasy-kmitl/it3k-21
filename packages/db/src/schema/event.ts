@@ -180,6 +180,8 @@ export const eventCheckin = sqliteTable(
     // twice.
     ticketId: text("ticket_id").references(() => eventTicket.id, { onDelete: "cascade" }),
     checkedInBy: text("checked_in_by").references(() => user.id, { onDelete: "set null" }),
+    // The admin really at the screen, when it was done while impersonating.
+    impersonatedBy: text("impersonated_by"),
     method: text("method", { enum: CHECKIN_METHODS }).notNull(),
     // Checked in without a ticket, by a catalog manager.
     forced: integer("forced", { mode: "boolean" }).notNull().default(false),

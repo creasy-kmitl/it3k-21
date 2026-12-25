@@ -241,6 +241,31 @@ describe("creating and editing matches", () => {
     expect((await send("tech", "DELETE", `/${match.id}?version=1`)).res.status).toBe(400);
   });
 
+  test("a match whose sub-match has a score cannot be deleted, even one just scored", async () => {
+    const { divisionId, match, sides } = await seedMatch(t, "table-tennis-doubles-male");
+    const body = matchBody(
+      divisionId,
+      sides.map((side) => ({ teamId: side.teamId, label: null })),
+      { parentMatchId: match.id },
+    );
+    const sub = (await send("tech", "POST", "/", body)).body.match as Match;
+    const remove = async () => {
+      const [row] = await t.db
+        .select()
+        .from(competitionMatch)
+        .where(eq(competitionMatch.id, match.id));
+      return send("tech", "DELETE", `/${match.id}?version=${defined(row).version}`);
+    };
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run(`update competition_match set score_seq = 1 where id = '${sub.id}'`);
+    };
+    expect((await remove()).res.status).toBe(409);
+    expect((await remove()).res.status).toBe(400);
+    t.sqlite.run("update competition_match set score_seq = 0");
+    expect((await remove()).res.status).toBe(200);
+  });
+
   test("deleting follows the version and takes the sides with it", async () => {
     const { match } = await seedMatch(t);
     expect((await send("tech", "DELETE", `/${match.id}?version=5`)).res.status).toBe(409);
@@ -255,9 +280,8 @@ describe("creating and editing matches", () => {
       { teamId: teamIds[0], label: null },
       { teamId: teamIds[1], label: null },
     ];
-    const defaultCreated = (
-      await send("tech", "POST", "/", matchBody(divisionId, sides))
-    ).body.match as Match;
+    const defaultCreated = (await send("tech", "POST", "/", matchBody(divisionId, sides))).body
+      .match as Match;
     expect(defaultCreated.hideLiveScore).toBe(false);
 
     const hiddenCreated = (
@@ -651,9 +675,7 @@ describe("knockout sources", () => {
     );
     expect(created.res.status).toBe(201);
     const match = created.body.match as Match;
-    expect(
-      match.participants.map((s) => [s.name, s.sourceGroupId, s.sourceRank]),
-    ).toEqual([
+    expect(match.participants.map((s) => [s.name, s.sourceGroupId, s.sourceRank])).toEqual([
       ["อันดับ 1 สาย A", groupA, 1],
       ["รองแชมป์กลุ่ม A", groupA, 2],
     ]);
@@ -671,7 +693,11 @@ describe("knockout sources", () => {
     });
     expect(updated.res.status).toBe(200);
     expect(
-      (updated.body.match as Match).participants.map((s) => [s.name, s.sourceGroupId, s.sourceRank]),
+      (updated.body.match as Match).participants.map((s) => [
+        s.name,
+        s.sourceGroupId,
+        s.sourceRank,
+      ]),
     ).toEqual([
       ["อันดับ 3 สาย A", groupA, 3],
       ["รอทีม", null, null],
@@ -804,11 +830,15 @@ describe("bracket builder", () => {
       "ทีมคะแนนรวมอันดับที่ 3",
       "ทีมคะแนนรวมอันดับที่ 4",
     ]);
-    expect(defined(listA[2]).participants.map((p) => [p.name, p.sourceMatchId, p.sourceResult])).toEqual([
+    expect(
+      defined(listA[2]).participants.map((p) => [p.name, p.sourceMatchId, p.sourceResult]),
+    ).toEqual([
       ["ผู้ชนะ M1", defined(listA[0]).id, "winner"],
       ["ผู้แพ้ M2", defined(listA[1]).id, "loser"],
     ]);
-    expect(defined(listA[3]).participants.map((p) => [p.name, p.sourceMatchId, p.sourceResult])).toEqual([
+    expect(
+      defined(listA[3]).participants.map((p) => [p.name, p.sourceMatchId, p.sourceResult]),
+    ).toEqual([
       ["ผู้ชนะ M2", defined(listA[1]).id, "winner"],
       ["ผู้ชนะ M3", defined(listA[2]).id, "winner"],
     ]);
@@ -897,8 +927,9 @@ describe("bracket builder", () => {
     expect(built3.res.status).toBe(201);
     const ids3 = built3.body.matchIds as string[];
     expect(ids3).toHaveLength(4);
-    const matches3 = ((await send("tech", "GET", `/?divisionId=${divisionId}`)).body
-      .items as Listed[])
+    const matches3 = (
+      (await send("tech", "GET", `/?divisionId=${divisionId}`)).body.items as Listed[]
+    )
       .filter((m) => ids3.includes(m.id))
       .toSorted((a, b) => (a.matchNo ?? 0) - (b.matchNo ?? 0));
     expect(matches3.slice(0, 3).every((m) => m.groupId === group3)).toBe(true);
@@ -930,21 +961,18 @@ describe("bracket builder", () => {
     expect(built4.res.status).toBe(201);
     const ids4 = built4.body.matchIds as string[];
     expect(ids4).toHaveLength(8);
-    const matches4 = ((await send("tech", "GET", `/?divisionId=${divisionId}`)).body
-      .items as Listed[])
+    const matches4 = (
+      (await send("tech", "GET", `/?divisionId=${divisionId}`)).body.items as Listed[]
+    )
       .filter((m) => ids4.includes(m.id))
       .toSorted((a, b) => (a.matchNo ?? 0) - (b.matchNo ?? 0));
     expect(matches4.slice(0, 6).every((m) => m.groupId === group4)).toBe(true);
     expect(matches4.slice(6).map((m) => m.stageName)).toEqual(["ชิงอันดับ 3", "ชิงชนะเลิศ"]);
-    expect(
-      defined(matches4[6]).participants.map((p) => [p.sourceGroupId, p.sourceRank]),
-    ).toEqual([
+    expect(defined(matches4[6]).participants.map((p) => [p.sourceGroupId, p.sourceRank])).toEqual([
       [group4, 3],
       [group4, 4],
     ]);
-    expect(
-      defined(matches4[7]).participants.map((p) => [p.sourceGroupId, p.sourceRank]),
-    ).toEqual([
+    expect(defined(matches4[7]).participants.map((p) => [p.sourceGroupId, p.sourceRank])).toEqual([
       [group4, 1],
       [group4, 2],
     ]);
@@ -1115,7 +1143,13 @@ describe("whiteboard bracket slots", () => {
     });
     expect(built.res.status).toBe(201);
     const [sf1Id, sf2Id, finalId] = built.body.matchIds as [string, string, string];
-    return { divisionId, teamIds: teamIds as [string, string, string, string], sf1Id, sf2Id, finalId };
+    return {
+      divisionId,
+      teamIds: teamIds as [string, string, string, string],
+      sf1Id,
+      sf2Id,
+      finalId,
+    };
   }
 
   test("places teams, swaps across matches, swaps within one match, and unplaces keeping label", async () => {

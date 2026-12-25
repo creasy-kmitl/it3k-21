@@ -25,6 +25,7 @@ import { validate } from "../../middleware/validation";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { type MailDeps, queueEmails } from "../../email/mailer";
 import { isEsportsDiscordStaff, isEsportsEntrant } from "../../policies/esports-discord";
+import { markPersonal } from "../../policies/files";
 import { type DiscordDeps, diff, linkedDiscord, logChange } from "../registrations/shared";
 
 export function activeAccount() {
@@ -198,6 +199,7 @@ export const createProfileRoutes = (deps: RouteDeps & MailDeps & Partial<Discord
               set: { draft: values, revision: revision + 1, dirty: true, updatedAt: new Date() },
               setWhere: eq(userProfile.revision, revision),
             }),
+          ...(values.photoFileId ? [markPersonal(db, values.photoFileId)] : []),
         ]);
       } catch (error) {
         if (constraintError(error) === "stale")
@@ -300,6 +302,7 @@ export const createProfileRoutes = (deps: RouteDeps & MailDeps & Partial<Discord
                 updatedAt: now,
               },
             }),
+          markPersonal(db, photo.id),
           db
             .update(user)
             .set({
