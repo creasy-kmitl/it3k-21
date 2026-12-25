@@ -271,6 +271,15 @@ describe("resend and revoke", () => {
     expect(t.mail.jobs).toHaveLength(1);
   });
 
+  test("one address gets only a few emails an hour", async () => {
+    const id = await seeded();
+    const resend = async () => (await send("admin", "POST", `/${id}/resend`, {})).res.status;
+    expect([await resend(), await resend(), await resend()]).toEqual([200, 200, 429]);
+    expect((await send("admin", "DELETE", `/${id}`)).res.status).toBe(200);
+    expect((await invite("admin", { email: "a@gmail.com", kind: "guest" })).res.status).toBe(429);
+    expect((await invite("admin", { email: "b@gmail.com", kind: "guest" })).res.status).toBe(201);
+  });
+
   test("revoke closes the invitation for good", async () => {
     const id = await seeded();
     const { body } = await send("reg-vice", "DELETE", `/${id}`);

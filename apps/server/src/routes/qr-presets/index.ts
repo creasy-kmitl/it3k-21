@@ -1,8 +1,14 @@
 import type { Database } from "@it3k/db";
 import { user } from "@it3k/db/schema/auth";
-import { PRESET_LOGO_MAX } from "@it3k/db/qr-preset-rules";
+import {
+  PRESET_BYTES_MAX,
+  PRESET_LOGO_MAX,
+  PRESETS_MAX,
+  type PresetDesign,
+  TEAM_PRESET_BYTES_MAX,
+} from "@it3k/db/qr-preset-rules";
 import { PRESET_NAME_MAX, presetDesign, qrPreset } from "@it3k/db/schema/qr-preset";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -66,6 +72,24 @@ async function findPreset(db: Database, presetId: string, actor: CurrentUser) {
   return row ? toPreset(row, actor) : null;
 }
 
+/** Room for `design` in place of `replacing`, under `ownerId`'s limits and the team's. */
+function hasRoom(design: PresetDesign, ownerId: string | null, replacing: string | null) {
+  const bytes = JSON.stringify(design).length;
+  const others = sql`from ${qrPreset} where ${qrPreset.id} is not ${replacing}`;
+  const stored = sql`select coalesce(sum(length(${qrPreset.design})), 0) + ${bytes} ${others}`;
+  const own = sql`${qrPreset.ownerId} is ${ownerId}`;
+  return sql`(select count(*) ${others} and ${own}) < ${PRESETS_MAX}
+    and (${stored} and ${own}) <= ${PRESET_BYTES_MAX}
+    and (${stored}) <= ${TEAM_PRESET_BYTES_MAX}`;
+}
+const FULL = {
+  message: `พื้นที่เก็บ preset เต็มแล้ว (คนละไม่เกิน ${PRESETS_MAX} แบบ) ลบแบบที่ไม่ใช้หรือใช้โลโก้ที่เล็กลง`,
+};
+async function isRoom(db: Database, room: ReturnType<typeof hasRoom>) {
+  const [row] = await db.all<{ ok: number }>(sql`select ${room} as ok`);
+  return !!row?.ok;
+}
+
 /** Runs a batch whose first statement is an abortUnless guard; false if it refused. */
 async function guarded(run: () => Promise<unknown>) {
   try {
@@ -100,10 +124,13 @@ export const createQrPresetRoutes = (deps: RouteDeps) =>
       const db = c.var.db;
       const actor = c.var.user;
       if (!canCreatePresets(actor)) return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      const room = hasRoom(input.design, actor.id, null);
+      if (!(await isRoom(db, room))) return c.json(FULL, 409);
       const presetId = crypto.randomUUID();
       const saved = await guarded(() =>
         db.batch([
           abortUnless(db, actor.id, stillPresetCreator()),
+          abortUnless(db, actor.id, room),
           db.insert(qrPreset).values({ id: presetId, ...input, ownerId: actor.id }),
         ]),
       );
@@ -122,9 +149,12 @@ export const createQrPresetRoutes = (deps: RouteDeps) =>
       if (!current) return c.json({ message: "ไม่พบ preset นี้" }, 404);
       if (!canEditPreset(actor, current.ownerId))
         return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
+      const room = input.design && hasRoom(input.design, current.ownerId, presetId);
+      if (room && !(await isRoom(db, room))) return c.json(FULL, 409);
       const saved = await guarded(() =>
         db.batch([
           abortUnless(db, actor.id, stillPresetEditor(current.ownerId)),
+          ...(room ? [abortUnless(db, actor.id, room)] : []),
           db
             .update(qrPreset)
             .set({ ...input, updatedAt: new Date() })

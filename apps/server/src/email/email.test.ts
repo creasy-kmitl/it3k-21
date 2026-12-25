@@ -8,6 +8,7 @@ import {
   uploadedFile,
   user,
 } from "@it3k/db/schema/index";
+import { MAX_DAILY_EMAIL_RECIPIENTS } from "@it3k/db/email-rules";
 import { EMPTY_PROFILE } from "@it3k/db/profile";
 import type { CustomJob, EmailJob } from "@it3k/email/jobs";
 import type { RichTextDoc } from "@it3k/email/rich-text";
@@ -121,6 +122,14 @@ describe("transactional emails", () => {
     t.mail.failing = true;
     expect((await register("athletics-400m-male")).status).toBe(201);
     expect(t.mail.jobs).toHaveLength(1);
+
+    // Withdrawing and applying again, over and over, stops sending.
+    t.mail.failing = false;
+    for (let i = 0; i < 12; i += 1) {
+      await t.db.delete(sportRegistration);
+      expect((await register("athletics-100m-male")).status).toBe(201);
+    }
+    expect(t.mail.jobs).toHaveLength(9);
   });
 
   test("a review decision queues the result once, and reopening sends nothing", async () => {
@@ -174,6 +183,13 @@ describe("transactional emails", () => {
     const [row] = await t.db.select({ code: eventTicket.code }).from(eventTicket);
     const job = t.mail.jobs[0];
     expect(job?.kind === "ticket-claimed" ? job.ticket.code : null).toBe(row?.code);
+
+    // Handing it back and claiming again sends the new code, a few times a day.
+    for (let i = 0; i < 5; i += 1) {
+      await t.db.delete(eventTicket);
+      expect((await claim()).status).toBe(201);
+    }
+    expect(t.mail.jobs).toHaveLength(3);
   });
 });
 
@@ -243,6 +259,37 @@ describe("/api/emails", () => {
       "p-kmutt-2@example.com",
       "p-kmutt@example.com",
     ]);
+  });
+
+  test("everyone's sends together stay under the daily total", async () => {
+    await t.db.insert(emailCampaign).values(
+      [23, 25].map((hours) => ({
+        subject: "ก่อนหน้า",
+        content: doc(),
+        audience: { kind: "participants" as const, institutions: [] },
+        recipientCount: MAX_DAILY_EMAIL_RECIPIENTS - 2,
+        sentBy: "admin",
+        senderName: "Admin",
+        createdAt: new Date(Date.now() - hours * HOUR),
+      })),
+    );
+    expect((await send("tech", participants())).status).toBe(429);
+    expect(t.mail.jobs).toEqual([]);
+    expect((await send("tech", participants(["kmutt"]))).status).toBe(201);
+  });
+
+  test("a name far too long is left out instead of blocking the others", async () => {
+    await t.db
+      .update(user)
+      .set({ name: "ก".repeat(5000) })
+      .where(eq(user.id, "p-kmitl"));
+    await t.db.update(user).set({ name: "A\r\nBcc: x" }).where(eq(user.id, "p-kmutt"));
+    expect((await send("tech", participants())).status).toBe(201);
+    const names = Object.fromEntries(
+      (t.mail.jobs[0] as CustomJob).to.map((to) => [to.email, to.name]),
+    );
+    expect(names["p-kmitl@example.com"]).toBeNull();
+    expect(names["p-kmutt@example.com"]).toBe("A Bcc: x");
   });
 
   test("an institution audience goes by the address, and says who only declared theirs", async () => {

@@ -21,6 +21,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 
+import { DAY_MS, HOUR_MS, takeUse } from "../../rate-limit";
 import { type MailDeps, queueEmails } from "../../email/mailer";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import {
@@ -178,6 +179,15 @@ const forbidden = { message: "คุณเชิญด้วยบทบาท�
 const stale = { message: "ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดใหม่" };
 const hasAccount = { message: "อีเมลนี้มีบัญชีแล้ว เปลี่ยนบทบาทได้ที่รายชื่อผู้ใช้" };
 
+const tooManyEmails = { message: "ส่งคำเชิญบ่อยเกินไป รอสักพักแล้วลองใหม่" };
+
+/** Invitations go to any address, so both the address and the sender are limited. */
+async function maySend(db: Database, actorId: string, email: string) {
+  const perAddress = { key: `invite-to:${email}`, limit: 3, windowMs: HOUR_MS };
+  const perSender = { key: `invite-by:${actorId}`, limit: 300, windowMs: DAY_MS };
+  return (await takeUse(db, perAddress)).allowed && (await takeUse(db, perSender)).allowed;
+}
+
 export const createInvitationRoutes = (deps: RouteDeps & MailDeps) =>
   new Hono<CurrentUserEnv>()
     .use(requireJsonPosts)
@@ -232,6 +242,8 @@ export const createInvitationRoutes = (deps: RouteDeps & MailDeps) =>
         if (taken) return c.json({ message: "ตำแหน่งนี้มีคนดำรงอยู่แล้ว" }, 409);
       }
 
+      if (!(await maySend(db, actor.id, email))) return c.json(tooManyEmails, 429);
+
       const id = crypto.randomUUID();
       try {
         await db.batch([
@@ -281,6 +293,7 @@ export const createInvitationRoutes = (deps: RouteDeps & MailDeps) =>
           return c.json({ message: "คุณกำหนดสถาบันไม่ได้" }, 403);
         }
         if (await accountExists(db, current.email)) return c.json(hasAccount, 409);
+        if (!(await maySend(db, actor.id, current.email))) return c.json(tooManyEmails, 429);
         try {
           await db.batch([
             abortUnless(db, actor.id, assignerIsAsRead(actor)),

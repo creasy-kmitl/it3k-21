@@ -21,6 +21,7 @@ import {
   requireUser,
   type RouteDeps,
 } from "../../middleware/current-user";
+import { HOUR_MS, takeUse } from "../../rate-limit";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
 import {
@@ -229,6 +230,14 @@ async function inviteNotices(
   );
 }
 
+const TOO_MANY_NOTICES = { message: "แจ้งเตือนคนอื่นบ่อยเกินไป รอสักพักแล้วลองใหม่" };
+
+/** Counts changes that tell someone, not the people told; a plan reaches many at once. */
+const mayNotify = async (db: Database, actor: CurrentUser, notices: unknown[]) =>
+  notices.length === 0 ||
+  (await takeUse(db, { key: `calendar-notify:${actor.id}`, limit: 200, windowMs: HOUR_MS }))
+    .allowed;
+
 export const createCalendarRoutes = (deps: RouteDeps) =>
   new Hono<CurrentUserEnv>()
     .use(requireJsonPosts)
@@ -365,6 +374,15 @@ export const createCalendarRoutes = (deps: RouteDeps) =>
         input.startAt,
         collaborators,
       );
+      const assigned = notify(db, actor, [values.ownerId], {
+        kind: "assignment",
+        itemId,
+        itemTitle: values.title,
+        data: { startAt: input.startAt },
+      });
+      if (!(await mayNotify(db, actor, [...invited, ...assigned]))) {
+        return c.json(TOO_MANY_NOTICES, 429);
+      }
       try {
         await db.batch([
           abortUnless(db, actor.id, stillDepartmentEditor(departmentId)),
@@ -372,12 +390,7 @@ export const createCalendarRoutes = (deps: RouteDeps) =>
           ...collaboratorWrites(db, itemId, collaborators, []),
           logChange(db, actor, itemId, "create", logged),
           ...invited,
-          ...notify(db, actor, [values.ownerId], {
-            kind: "assignment",
-            itemId,
-            itemTitle: values.title,
-            data: { startAt: input.startAt },
-          }),
+          ...assigned,
         ]);
       } catch (error) {
         const conflict = conflictResponse(error);
@@ -499,6 +512,8 @@ export const createCalendarRoutes = (deps: RouteDeps) =>
           }),
         );
       }
+
+      if (!(await mayNotify(db, actor, notices))) return c.json(TOO_MANY_NOTICES, 429);
 
       let updated: { id: string }[];
       try {

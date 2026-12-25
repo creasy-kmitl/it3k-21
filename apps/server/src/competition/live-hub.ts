@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
+import { addressTag, mayJoin } from "./live-limits";
+
 /**
  * Pub/sub broadcast hub for live competition updates.
  *
@@ -25,10 +27,17 @@ export class LiveScoreHub extends DurableObject {
       return new Response("Expected WebSocket upgrade", { status: 426 });
     }
 
+    const address = addressTag(request.headers.get("CF-Connecting-IP"));
+    const open = {
+      room: this.ctx.getWebSockets().length,
+      address: this.ctx.getWebSockets(address).length,
+    };
+    if (!mayJoin(open)) return new Response("Too many connections", { status: 429 });
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    this.ctx.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server, [address]);
     return new Response(null, { status: 101, webSocket: client });
   }
 

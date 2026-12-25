@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 
-import { EDGE_CACHE_SECONDS, type EdgeCacheStore, edgeCache } from "./edge-cache";
+import { EDGE_CACHE_SECONDS, type EdgeCacheStore, edgeCache, edgeCached } from "./edge-cache";
 
 function memoryStore() {
   const entries = new Map<string, Response>();
@@ -20,7 +20,7 @@ function memoryStore() {
 function app(store?: EdgeCacheStore) {
   let calls = 0;
   const routes = new Hono()
-    .use(edgeCache(store ? { store: () => store } : {}))
+    .use(edgeCache({ params: ["day", "q"], ...(store && { store: () => store }) }))
     .get("/count", (c) => {
       calls += 1;
       return c.json({ calls }, 200);
@@ -66,19 +66,40 @@ describe("edgeCache", () => {
     expect(store.entries.size).toBe(0);
   });
 
-  test("WebSocket upgrade requests bypass the cache", async () => {
+  test("made-up parameters, their order and an Upgrade header open no new entry", async () => {
     const store = memoryStore();
     const { routes, calls } = app(store);
-    const first = await routes.request("http://api.test/count", {
+    await routes.request("http://api.test/count?day=1&q=a");
+    await routes.request("http://api.test/count?q=a&x=1&day=1");
+    await routes.request("http://api.test/count?day=1&q=a&_=2", {
       headers: { Upgrade: "websocket" },
     });
-    const second = await routes.request("http://api.test/count", {
-      headers: { Upgrade: "WebSocket" },
-    });
-    expect(first.status).toBe(200);
-    expect(first.headers.get("cache-control")).toBeNull();
-    expect(second.headers.get("cache-control")).toBeNull();
+    expect(calls()).toBe(1);
+    expect(store.entries.size).toBe(1);
+    // A repeated parameter is another question; the route decides on it.
+    await routes.request("http://api.test/count?day=1&day=2&q=a");
     expect(calls()).toBe(2);
-    expect(store.entries.size).toBe(0);
+  });
+
+  test("edgeCached loads once for every answer cut from it", async () => {
+    const store = memoryStore();
+    let loads = 0;
+    const routes = new Hono().get("/list", async (c) => {
+      const all = await edgeCached(
+        c,
+        "all",
+        async () => {
+          loads += 1;
+          return [1, 2, 3];
+        },
+        () => store,
+      );
+      return c.json(all.filter((n) => n > Number(c.req.query("over"))));
+    });
+    const list = async (over: number) =>
+      (await routes.request(`http://api.test/list?over=${over}`)).json() as Promise<unknown>;
+    expect(await list(1)).toEqual([2, 3]);
+    expect(await list(2)).toEqual([3]);
+    expect(loads).toBe(1);
   });
 });

@@ -6,6 +6,8 @@ import { REGISTRATION_STATUSES } from "./sport-rules";
 
 /** One staff email may reach at most this many people. */
 export const MAX_EMAIL_RECIPIENTS = 2000;
+/** Everyone's staff emails together, over 24 hours: they share the sending quota with sign-up mail. */
+export const MAX_DAILY_EMAIL_RECIPIENTS = 10_000;
 export const MAX_EMAIL_SUBJECT = 200;
 /** Hand-picked recipients ("ระบุเอง"), accounts and typed addresses combined. */
 export const MAX_MANUAL_RECIPIENTS = 200;

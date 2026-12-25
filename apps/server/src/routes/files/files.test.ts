@@ -1308,6 +1308,17 @@ describe("smaller versions of pictures", () => {
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(png);
 
+    // It stops trying after a few times.
+    let tries = 0;
+    resizeImage = async () => {
+      tries += 1;
+      throw new Error("still failing");
+    };
+    for (let i = 0; i < 10; i += 1) {
+      expect((await get(`/files/public/${id}?w=480`)).status).toBe(200);
+    }
+    expect(tries).toBe(4);
+
     const text = await upload(new Uint8Array([1, 2, 3]), "text/plain");
     expect((await get(`/files/public/${text}?w=480`)).headers.get("content-type")).toBe(
       "text/plain",

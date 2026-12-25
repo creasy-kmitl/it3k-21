@@ -9,7 +9,7 @@ import { ENV } from "../env.public";
 
 import { formatBangkok } from "./bangkok-time";
 import { imageAt } from "./files";
-import { previewImageTarget } from "./og";
+import { previewImagePath, previewImageTarget } from "./og";
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
@@ -25,6 +25,29 @@ import { fetchAsset, fetchServer } from "./server-binding";
 const TIMEOUT_MS = 4000;
 /** Uploads are resized; this stops a huge picture linked from elsewhere. */
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
+
+/** A response's bytes, or null past `max`, without reading the rest. */
+export async function bytesUpTo(res: Response, max: number) {
+  if (Number(res.headers.get("Content-Length") ?? 0) > max) {
+    await res.body?.cancel();
+    return null;
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  // Leaving the loop early cancels the stream.
+  for await (const chunk of res.body ?? []) {
+    size += chunk.byteLength;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return bytes;
+}
 
 async function bytesOf(res: Response) {
   if (!res.ok) throw new Error(`${res.url || "file"} answered ${res.status}`);
@@ -70,10 +93,9 @@ async function loadCover(src: string | null): Promise<ImageSource | null> {
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     const get = url.origin === new URL(ENV.VITE_SERVER_URL).origin ? fetchServer : fetch;
     const res = await get(url.href, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!res.headers.get("Content-Type")?.startsWith("image/")) return null;
-    if (Number(res.headers.get("Content-Length") ?? 0) > MAX_COVER_BYTES) return null;
-    const data = await bytesOf(res);
-    return data.byteLength > MAX_COVER_BYTES ? null : { src: COVER, data };
+    if (!res.ok || !res.headers.get("Content-Type")?.startsWith("image/")) return null;
+    const data = await bytesUpTo(res, MAX_COVER_BYTES);
+    return data && { src: COVER, data };
   } catch {
     return null;
   }
@@ -113,7 +135,7 @@ export async function answerPreviewImage(request: Request): Promise<Response> {
   const { origin, pathname } = new URL(request.url);
   const target = previewImageTarget(pathname.replace(/^\/og\//, ""));
   const page = target ? await readPublicPage(target) : "missing";
-  if (page === "missing") return new Response("Not found", { status: 404 });
+  if (!target || page === "missing") return new Response("Not found", { status: 404 });
   /** The site's own picture, for now: the address must work again on the next try. */
   const fallback = () =>
     new Response(null, {
@@ -122,9 +144,9 @@ export async function answerPreviewImage(request: Request): Promise<Response> {
     });
   if (!page) return fallback();
 
-  // Kept by what it shows, never by the `v` asked for: an old address gets the
-  // current picture, and made-up ones draw nothing new.
-  const key = new Request(`${origin}${pathname}?v=${await cardVersion(page.card)}`);
+  // Kept by what it shows, never by the address asked for: an old `v` gets the
+  // current picture, and other spellings of the same page draw nothing new.
+  const key = new Request(`${origin}${previewImagePath(target, await cardVersion(page.card))}`);
   const cache = edgeCache();
   const kept = await cache?.match(key);
   if (kept) return kept;

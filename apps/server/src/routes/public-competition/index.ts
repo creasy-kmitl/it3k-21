@@ -3,7 +3,7 @@
 // no email, account id or registration id is ever sent (queries.ts).
 //
 // Every answer is the same for everyone, so the edge caches it for a few
-// seconds: a crowd on the live board costs one read per URL per 5 s.
+// seconds: a crowd on the live board costs one read per page per 5 s.
 import { MATCH_STATUSES } from "@it3k/db/competition-rules";
 import {
   competitionGroup,
@@ -15,13 +15,13 @@ import {
   sportDivision,
 } from "@it3k/db/schema/index";
 import { computeStandings } from "@it3k/db/standings";
-import { and, asc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { LIVE_ROOM, type LiveHubDeps, matchRoom } from "../../competition/live-broadcast";
 import type { RouteDeps } from "../../middleware/current-user";
-import { edgeCache } from "../../middleware/edge-cache";
+import { edgeCache, edgeCached } from "../../middleware/edge-cache";
 import { validate } from "../../middleware/validation";
 import {
   bangkokDayRange,
@@ -47,6 +47,8 @@ const NOT_FOUND = "ไม่พบแมตช์นี้";
 
 /** More than any day's programme; the list is one page. */
 export const MATCH_LIST_LIMIT = 500;
+/** More than the whole competition has. */
+const ALL_MATCHES_LIMIT = 5000;
 
 const optionalId = z.string().trim().min(1).max(100).optional();
 
@@ -88,8 +90,6 @@ const wsQuery = z
 
 export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb"> & LiveHubDeps) =>
   new Hono()
-    .use(edgeCache())
-
     // WebSocket push stream backed by the LiveScoreHub Durable Object.
     .get("/ws", validate("query", wsQuery), async (c) => {
       if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
@@ -99,9 +99,18 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb"> & L
         return c.json({ message: "Live WebSocket is unavailable" }, 503);
       }
       const { room, matchId } = c.req.valid("query");
-      const target = room === "live" ? LIVE_ROOM : matchRoom(matchId as string);
-      return deps.live.connect(target, c.req.raw);
+      if (room === "live") return deps.live.connect(LIVE_ROOM, c.req.raw);
+      const [match] = await deps
+        .getDb()
+        .select({ id: competitionMatch.id })
+        .from(competitionMatch)
+        .where(eq(competitionMatch.id, matchId as string));
+      if (!match) return c.json({ message: NOT_FOUND }, 404);
+      return deps.live.connect(matchRoom(match.id), c.req.raw);
     })
+
+    // Every route from here on.
+    .use(edgeCache({ params: ["q", "sportId", "divisionId", "venueId", "day", "status"] }))
 
     // What the filters offer: sports and divisions, venues and days with matches.
     .get("/filters", async (c) => c.json(await selectFilterOptions(deps.getDb()), 200))
@@ -110,18 +119,22 @@ export const createPublicCompetitionRoutes = (deps: Pick<RouteDeps, "getDb"> & L
     .get("/matches", validate("query", listQuery), async (c) => {
       const filters = c.req.valid("query");
       const day = filters.day ? bangkokDayRange(filters.day) : null;
-      const where = and(
-        topLevel,
-        filters.sportId ? eq(sportDivision.sportId, filters.sportId) : undefined,
-        filters.divisionId ? eq(competitionMatch.divisionId, filters.divisionId) : undefined,
-        filters.venueId ? eq(competitionMatch.venueId, filters.venueId) : undefined,
-        filters.status ? eq(competitionMatch.status, filters.status) : undefined,
-        day ? gte(competitionMatch.startAt, day.start) : undefined,
-        day ? lt(competitionMatch.startAt, day.end) : undefined,
+      const matches = await edgeCached(c, "matches", () =>
+        selectMatches(deps.getDb(), topLevel, byStart, ALL_MATCHES_LIMIT),
       );
-      const matches = await selectMatches(deps.getDb(), where, byStart, MATCH_LIST_LIMIT);
-      const q = filters.q ?? "";
-      return c.json({ items: matches.filter((match) => matchesQuery(match, q)) }, 200);
+      const items = matches.filter(
+        (match) =>
+          (!filters.sportId || match.sport.id === filters.sportId) &&
+          (!filters.divisionId || match.division.id === filters.divisionId) &&
+          (!filters.venueId || match.venue?.id === filters.venueId) &&
+          (!filters.status || match.status === filters.status) &&
+          (!day ||
+            (match.startAt !== null &&
+              match.startAt >= day.start.getTime() &&
+              match.startAt < day.end.getTime())) &&
+          matchesQuery(match, filters.q ?? ""),
+      );
+      return c.json({ items: items.slice(0, MATCH_LIST_LIMIT) }, 200);
     })
 
     // The live board: what is on now, what comes next, and what just ended.

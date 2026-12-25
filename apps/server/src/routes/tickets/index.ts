@@ -31,6 +31,7 @@ import {
 } from "../../middleware/current-user";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
+import { DAY_MS } from "../../rate-limit";
 import { type MailDeps, queueEmails, recipientOf } from "../../email/mailer";
 import { byRef, expectedAt } from "../events/checkins";
 import {
@@ -476,21 +477,30 @@ export const createTicketRoutes = (deps: RouteDeps & MailDeps) =>
       if (!ticket) throw new Error("Ticket vanished");
       const to = await recipientOf(db, me);
       if (to) {
-        await queueEmails(c, deps, [
-          {
-            kind: "ticket-claimed",
-            to,
-            ticket: {
-              ref: ticket.event.slug ?? ticket.event.id,
-              eventName: ticket.event.name,
-              ticketTypeName: type.name,
-              startAt: Date.parse(ticket.event.startAt),
-              endAt: Date.parse(ticket.event.endAt),
-              venue: ticket.venue?.name ?? null,
-              code: ticket.code,
+        await queueEmails(
+          c,
+          deps,
+          [
+            {
+              kind: "ticket-claimed",
+              to,
+              ticket: {
+                ref: ticket.event.slug ?? ticket.event.id,
+                eventName: ticket.event.name,
+                ticketTypeName: type.name,
+                startAt: Date.parse(ticket.event.startAt),
+                endAt: Date.parse(ticket.event.endAt),
+                venue: ticket.venue?.name ?? null,
+                code: ticket.code,
+              },
             },
+          ],
+          {
+            key: `mail:ticket:${me}:${type.id}`,
+            limit: 3,
+            windowMs: DAY_MS,
           },
-        ]);
+        );
       }
       return c.json({ ticket }, 201);
     })

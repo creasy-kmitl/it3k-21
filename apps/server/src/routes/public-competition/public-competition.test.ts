@@ -852,10 +852,13 @@ describe("live websocket", () => {
     const liveRes = await wsApp.request("/ws?room=live", { headers: { Upgrade: "websocket" } });
     expect(liveRes.status).toBe(200);
 
-    const matchRes = await wsApp.request("/ws?room=match&matchId=match-42", {
-      headers: { Upgrade: "WebSocket" },
-    });
-    expect(matchRes.status).toBe(200);
+    const joinMatch = (id: string) =>
+      wsApp.request(`/ws?room=match&matchId=${id}`, { headers: { Upgrade: "WebSocket" } });
+    expect((await joinMatch("made-up")).status).toBe(404);
+    await t.db
+      .insert(competitionMatch)
+      .values({ id: "match-42", divisionId: await t.divisionId("football"), stageName: "รอบแรก" });
+    expect((await joinMatch("match-42")).status).toBe(200);
 
     expect(connected).toEqual([
       { room: "live", upgrade: "websocket" },

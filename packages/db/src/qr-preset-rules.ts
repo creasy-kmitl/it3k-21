@@ -10,6 +10,11 @@ export const PRESET_EXPORT_SIZES = [512, 1024, 2048] as const;
 export const PRESET_NAME_MAX = 60;
 /** QR Studio redraws logos as PNGs of at most 512 px; this leaves room for any of them. */
 export const PRESET_LOGO_MAX = 1_000_000;
+/** Per person. */
+export const PRESETS_MAX = 20;
+/** Per person and for the team, logos included: the list sends every preset whole. */
+export const PRESET_BYTES_MAX = 3_000_000;
+export const TEAM_PRESET_BYTES_MAX = 20_000_000;
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 

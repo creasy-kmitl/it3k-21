@@ -30,6 +30,7 @@ import {
   requireUser,
 } from "../../middleware/current-user";
 import { limitJsonBody } from "../../middleware/json-body-limit";
+import { DAY_MS } from "../../rate-limit";
 import { type MailDeps, queueEmails, recipientOf } from "../../email/mailer";
 import { validate } from "../../middleware/validation";
 import { markPrivate } from "../../policies/files";
@@ -305,24 +306,29 @@ export const createRegistrationRoutes = (
       if (!created) throw new Error("Registration vanished");
       const to = await recipientOf(db, me.id);
       if (to) {
-        await queueEmails(c, deps, [
-          {
-            kind: "sport-registered",
-            to,
-            registration: {
-              sport: created.sport.name,
-              division: created.division.name,
-              gender: created.division.gender,
-              format: created.division.format,
-              institution: created.registration.institution,
-              status: created.registration.status,
-              shirtNumber: created.registration.shirtNumber,
-              badmintonRank: created.registration.badmintonRank,
-              ign: created.registration.ign,
-              isInstitutionRepresentative: created.registration.isInstitutionRepresentative,
+        await queueEmails(
+          c,
+          deps,
+          [
+            {
+              kind: "sport-registered",
+              to,
+              registration: {
+                sport: created.sport.name,
+                division: created.division.name,
+                gender: created.division.gender,
+                format: created.division.format,
+                institution: created.registration.institution,
+                status: created.registration.status,
+                shirtNumber: created.registration.shirtNumber,
+                badmintonRank: created.registration.badmintonRank,
+                ign: created.registration.ign,
+                isInstitutionRepresentative: created.registration.isInstitutionRepresentative,
+              },
             },
-          },
-        ]);
+          ],
+          { key: `mail:sport-registered:${me.id}`, limit: 10, windowMs: DAY_MS },
+        );
       }
       return c.json(
         {
