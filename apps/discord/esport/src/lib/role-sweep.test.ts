@@ -24,7 +24,9 @@ function guild(roles: Record<string, string[]>, infos: Record<string, MemberInfo
   const members: RoleHolder[] = [...held].map(([id, ids]) => ({
     id,
     roleIds: () => ids,
-    removeRoles: async (gone) => gone.forEach((role) => ids.delete(role)),
+    removeRoles: async (gone) => {
+      for (const role of gone) ids.delete(role);
+    },
   }));
   const lookup = async (id: string) => {
     asked.push(id);
