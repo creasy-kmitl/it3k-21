@@ -3,6 +3,7 @@ import handler from "@tanstack/react-start/server-entry";
 import { createAxiomDrain } from "evlog/axiom";
 import { initWorkersLogger, withEvlog } from "evlog/workers";
 
+import { denyFraming } from "./lib/frame-headers";
 import { setBindings } from "./lib/server-binding";
 import { answerShortLink } from "./lib/short-link-proxy";
 
@@ -27,14 +28,15 @@ export default withEvlog<WebEnv>(
     setBindings(env);
     // Short links are served on this host but answered by the API.
     if (new URL(request.url).pathname.startsWith(SHORT_LINK_PATH)) {
-      return answerShortLink(
+      const answer = await answerShortLink(
         request,
         (forwarded) => env.SERVER.fetch(forwarded),
         async (page) => handler.fetch(page),
         (error) => log.error(error instanceof Error ? error : String(error)),
       );
+      return denyFraming(answer);
     }
-    return handler.fetch(request);
+    return denyFraming(await handler.fetch(request));
   },
   {
     drain: process.env.AXIOM_API_KEY && process.env.AXIOM_DATASET ? createAxiomDrain() : undefined,
