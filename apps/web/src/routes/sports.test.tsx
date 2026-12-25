@@ -88,6 +88,8 @@ function registration(overrides: Partial<MyRegistration> = {}): MyRegistration {
     reviewNote: null,
     reviewedAt: null,
     version: 1,
+    studentId: "65070001",
+    profileChangedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
     division: {

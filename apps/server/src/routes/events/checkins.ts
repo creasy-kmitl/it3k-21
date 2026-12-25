@@ -84,13 +84,18 @@ export type Participant = Person & {
   checkin: Checkin | null;
 };
 
+/** The id staff approved, before the one the athlete last typed. */
+const reviewedStudentId = sql<
+  string | null
+>`coalesce((select ${sportRegistration.studentId} from ${sportRegistration} where ${sportRegistration.userId} = ${user.id} and ${sportRegistration.status} = 'approved' and ${sportRegistration.studentId} <> '' limit 1), ${athlete.studentId})`;
+
 function personSelect() {
   return {
     userId: user.id,
     name: user.name,
     image: user.image,
     institution: user.institution,
-    studentId: athlete.studentId,
+    studentId: reviewedStudentId,
     profile: userProfile.values,
   };
 }

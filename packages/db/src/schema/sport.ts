@@ -140,6 +140,8 @@ export const athlete = sqliteTable(
     userId: text("user_id")
       .primaryKey()
       .references(() => user.id, { onDelete: "cascade" }),
+    // What the next registration form starts with. What staff reviewed is the
+    // registration's own.
     studentId: text("student_id").notNull(),
     // The student card last attached (an uploaded_file id), offered again on the
     // next registration. No foreign key: the files route refuses to delete a
@@ -169,7 +171,7 @@ export const sportCheckinCode = sqliteTable(
   (table) => [index("sport_checkin_code_user_idx").on(table.userId)],
 );
 
-const notRejected = sql`status <> 'rejected'`;
+const approved = sql`status = 'approved'`;
 
 /** One account in one division, with the division's extra fields. */
 export const sportRegistration = sqliteTable(
@@ -201,6 +203,8 @@ export const sportRegistration = sqliteTable(
     // Null when the division does not ask (requiresRepresentativeStatus), or
     // the registration predates the question.
     isInstitutionRepresentative: integer("is_institution_representative", { mode: "boolean" }),
+    // As given on this registration; empty once retention blanks it.
+    studentId: text("student_id").notNull().default(""),
     // The student card attached to this registration (an uploaded_file id).
     // Required on every registration since 2026-11-27; older ones have none.
     studentCardFileId: text("student_card_file_id"),
@@ -208,19 +212,26 @@ export const sportRegistration = sqliteTable(
     reviewNote: text("review_note"),
     reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
     reviewedAt: integer("reviewed_at", { mode: "timestamp_ms" }),
+    // When the athlete changed their name, title or photo after the approval;
+    // any later decision clears it.
+    profileChangedAt: integer("profile_changed_at", { mode: "timestamp_ms" }),
     // Bumped by every write, so an edit based on an old read is refused.
     version: integer("version").notNull().default(1),
     ...timestamps(),
   },
   (table) => [
     uniqueIndex("sport_registration_user_division_uidx").on(table.userId, table.divisionId),
-    // One shirt number per team: a team is a division's athletes from one institution.
+    // One shirt number per team: a team is a division's athletes from one
+    // institution. Only an approval takes the number, not applying for it.
     uniqueIndex("sport_registration_shirt_uidx")
       .on(table.divisionId, table.institution, table.shirtNumber)
-      .where(sql`shirt_number IS NOT NULL AND ${notRejected}`),
+      .where(sql`shirt_number IS NOT NULL AND ${approved}`),
     uniqueIndex("sport_registration_rank_uidx")
       .on(table.divisionId, table.institution, table.badmintonRank)
-      .where(sql`badminton_rank IS NOT NULL AND ${notRejected}`),
+      .where(sql`badminton_rank IS NOT NULL AND ${approved}`),
+    index("sport_registration_student_idx")
+      .on(table.studentId)
+      .where(sql`student_id <> ''`),
     index("sport_registration_division_idx").on(table.divisionId, table.institution),
     index("sport_registration_institution_idx").on(table.institution, table.status),
     check(

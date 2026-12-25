@@ -97,6 +97,7 @@ export async function purgeExpiredPersonalData(
         facebookUrl: "",
         discordUserId: null,
         discordUsername: null,
+        studentId: "",
         studentCardFileId: null,
         reviewNote: null,
         // An edit based on a read from before the purge is refused.
@@ -108,6 +109,7 @@ export async function purgeExpiredPersonalData(
           byCutoff(sportRegistration.updatedAt),
           or(
             sql`${sportRegistration.ign} <> ''`,
+            sql`${sportRegistration.studentId} <> ''`,
             sql`${sportRegistration.ignReading} <> ''`,
             sql`${sportRegistration.facebookUrl} <> ''`,
             isNotNull(sportRegistration.discordUserId),

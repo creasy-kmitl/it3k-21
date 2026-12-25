@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { EMPTY_PROFILE } from "@it3k/db/profile";
 import { userProfile } from "@it3k/db/schema/profile";
 import { user } from "@it3k/db/schema/auth";
+import { sportRegistration, sportRegistrationChange } from "@it3k/db/schema/sport";
 import { createTestContext, defined } from "../../testing";
 import { createProfileRoutes } from ".";
 import { MAX_JSON_BODY_SIZE } from "../../middleware/json-body-limit";
@@ -143,4 +144,65 @@ test("a staff change to the institution meanwhile rolls the draft back", async (
   };
   expect((await draft({ institution: "kmitl" })).status).toBe(409);
   expect(await t.db.select().from(userProfile)).toEqual([]);
+});
+test("a new name or photo sends registrations in review back and marks approved ones", async () => {
+  await t.seedParticipant("p1", "kmutt");
+  await t.seedUpload("p1", "photo-1");
+  for (const [code, status] of [
+    ["football", "approved"],
+    ["athletics-100m-male", "review"],
+    ["athletics-4x100m-male", "rejected"],
+  ] as const) {
+    await t.db.insert(sportRegistration).values({
+      id: status,
+      userId: "p1",
+      divisionId: await t.divisionId(code),
+      institution: "kmutt",
+      status,
+    });
+  }
+  const submit = async (values: Partial<typeof EMPTY_PROFILE>, revision: number) => {
+    const res = await app.request(
+      "/api/profile/submit",
+      t.as("p1", {
+        method: "POST",
+        json: {
+          userId: "p1",
+          revision,
+          values: {
+            ...EMPTY_PROFILE,
+            prefix: "นาย",
+            firstName: "สมชาย",
+            lastName: "p1",
+            nickname: "ชาย",
+            phone: "0812345678",
+            institution: "kmutt",
+            photoFileId: "photo-1",
+            ...values,
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+  };
+  const versions = async () =>
+    Object.fromEntries(
+      (await t.db.select().from(sportRegistration)).map((row) => [
+        row.id,
+        [row.version, row.profileChangedAt !== null],
+      ]),
+    );
+  await submit({}, 0);
+  expect(await versions()).toEqual({
+    approved: [2, true],
+    review: [2, false],
+    rejected: [1, false],
+  });
+  // What reviewers do not decide on changes nothing.
+  await submit({ phone: "0899999999" }, 1);
+  expect((await versions()).review).toEqual([2, false]);
+  await submit({ phone: "0899999999", lastName: "ใหม่" }, 2);
+  expect((await versions()).review).toEqual([3, false]);
+  const log = await t.db.select().from(sportRegistrationChange);
+  expect(log.at(-1)).toMatchObject({ action: "update", changes: { lastName: ["p1", "ใหม่"] } });
 });

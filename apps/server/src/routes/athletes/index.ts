@@ -20,7 +20,7 @@ import {
   sportRegistration,
   studentIdInput,
 } from "@it3k/db/schema/sport";
-import { type SQL, and, asc, count, desc, eq, sql } from "drizzle-orm";
+import { type SQL, and, asc, count, desc, eq, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -89,7 +89,7 @@ const shownName = sql<string>`case when coalesce(json_extract(${userProfile.valu
 function where(actor: CurrentUser, query: z.infer<typeof filters>): SQL | undefined {
   return and(
     inScope(sportAccess(actor).scope, sportRegistration.institution),
-    query.q ? containsAny([user.name, athlete.studentId], query.q) : undefined,
+    query.q ? containsAny([user.name, sportRegistration.studentId], query.q) : undefined,
     query.sportId ? eq(sportDivision.sportId, query.sportId) : undefined,
     query.divisionId ? eq(sportRegistration.divisionId, query.divisionId) : undefined,
     query.status ? eq(sportRegistration.status, query.status) : undefined,
@@ -97,16 +97,24 @@ function where(actor: CurrentUser, query: z.infer<typeof filters>): SQL | undefi
   );
 }
 
-function toItem({ registration, division, sport, athlete: person, profile }: RegistrationRow) {
+function toItem({
+  registration: { studentId, ...registration },
+  division,
+  sport,
+  athlete: person,
+  profile,
+  sharedStudentId,
+}: RegistrationRow) {
   return {
     ...registration,
+    sharedStudentId,
     division,
     sport,
     athlete: {
       userId: registration.userId,
       name: person.name,
       image: person.image,
-      studentId: person.studentId,
+      studentId,
       prefix: profile?.prefix ?? "",
       firstName: profile?.firstName ?? "",
       lastName: profile?.lastName ?? "",
@@ -159,7 +167,6 @@ async function statusCounts(db: Database, actor: CurrentUser, query: z.infer<typ
     .from(sportRegistration)
     .innerJoin(sportDivision, eq(sportDivision.id, sportRegistration.divisionId))
     .innerJoin(user, eq(user.id, sportRegistration.userId))
-    .leftJoin(athlete, eq(athlete.userId, sportRegistration.userId))
     .where(where(actor, { ...query, status: undefined }))
     .groupBy(sportRegistration.status);
   const counts: Record<RegistrationStatus, number> = { review: 0, approved: 0, rejected: 0 };
@@ -277,6 +284,7 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
           reviewNote: note || null,
           reviewedBy: status === "review" ? null : actor.id,
           reviewedAt: status === "review" ? null : new Date(),
+          profileChangedAt: null,
         };
         try {
           await db.batch([
@@ -375,10 +383,11 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
         }
         const room = moving ? roomAfterMove(userId, institution) : null;
         if (room && !(await holds(db, room))) return c.json({ message: MOVE_FULL }, 409);
-        const changes = diff(
-          { ...row.registration, studentId: row.athlete.studentId },
-          { ...fields, studentId, institution },
-        );
+        const changes = diff<Record<string, unknown>>(row.registration, {
+          ...fields,
+          studentId,
+          institution,
+        });
         try {
           await db.batch([
             abortUnless(
@@ -392,8 +401,19 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
             ),
             db
               .update(sportRegistration)
-              .set({ ...fields, version: version + 1 })
+              .set({ ...fields, studentId, version: version + 1 })
               .where(eq(sportRegistration.id, id)),
+            // The id is the person's: correcting it here corrects all of theirs.
+            db
+              .update(sportRegistration)
+              .set({ studentId, version: sql`${sportRegistration.version} + 1` })
+              .where(
+                and(
+                  eq(sportRegistration.userId, userId),
+                  ne(sportRegistration.id, id),
+                  ne(sportRegistration.studentId, studentId),
+                ),
+              ),
             db
               .insert(athlete)
               .values({ userId, studentId })

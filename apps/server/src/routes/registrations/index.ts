@@ -44,6 +44,7 @@ import {
   logChange,
   registrationConflict,
   selectRegistrations,
+  takenByTeammate,
 } from "./shared";
 
 const idParam = z.strictObject({ id: z.string().min(1) });
@@ -231,6 +232,8 @@ export const createRegistrationRoutes = (
         return c.json(fieldIssues(missing), 400);
       }
       const fields = applicableFields(division, input);
+      const taken = await takenByTeammate(db, { userId: me.id, divisionId, institution }, fields);
+      if (taken) return c.json({ message: taken }, 409);
 
       let discordUserId: string | null = null;
       let discordUsername: string | null = null;
@@ -260,6 +263,7 @@ export const createRegistrationRoutes = (
         ...fields,
         discordUserId,
         discordUsername,
+        studentId,
         studentCardFileId: cardId,
       };
       try {
@@ -341,31 +345,26 @@ export const createRegistrationRoutes = (
         ...input
       } = c.req.valid("json");
       const [row] = await db
-        .select({
-          registration: sportRegistration,
-          division: sportDivision,
-          studentId: athlete.studentId,
-        })
+        .select({ registration: sportRegistration, division: sportDivision })
         .from(sportRegistration)
         .innerJoin(sportDivision, eq(sportDivision.id, sportRegistration.divisionId))
-        .leftJoin(athlete, eq(athlete.userId, sportRegistration.userId))
         .where(and(eq(sportRegistration.id, id), eq(sportRegistration.userId, me.id)));
       if (!row) return c.json({ message: "ไม่พบการสมัครนี้" }, 404);
       if (row.registration.status !== "review") {
         return c.json({ message: "แก้ไขได้เฉพาะตอนรอตรวจสอบ ติดต่อฝ่ายทะเบียนเพื่อแก้ไข" }, 409);
       }
-      const card = await studentCardFor(
-        db,
-        me.id,
-        row.studentId === null ? undefined : { studentId: row.studentId },
-        { studentId: studentIdInput, studentCardFileId },
-      );
+      const card = await studentCardFor(db, me.id, row.registration, {
+        studentId: studentIdInput,
+        studentCardFileId,
+      });
       const missing = { ...card.missing, ...missingFields(row.division, input) };
       const { studentId, cardId } = card;
       if (Object.keys(missing).length > 0 || !studentId || !cardId) {
         return c.json(fieldIssues(missing), 400);
       }
       const fields = applicableFields(row.division, input);
+      const taken = await takenByTeammate(db, row.registration, fields);
+      if (taken) return c.json({ message: taken }, 409);
       let discordUpdate = {};
       if (row.division.requiresGameProfile) {
         const discord = await linkedDiscord(db, me.id);
@@ -376,10 +375,12 @@ export const createRegistrationRoutes = (
           discordUsername: profile?.username ?? row.registration.discordUsername,
         };
       }
-      const changes = diff(
-        { ...row.registration, studentId: row.studentId },
-        { ...fields, ...discordUpdate, studentId, studentCardFileId: cardId },
-      );
+      const changes = diff<Record<string, unknown>>(row.registration, {
+        ...fields,
+        ...discordUpdate,
+        studentId,
+        studentCardFileId: cardId,
+      });
       try {
         await db.batch([
           abortUnless(
@@ -390,7 +391,13 @@ export const createRegistrationRoutes = (
           ),
           db
             .update(sportRegistration)
-            .set({ ...fields, ...discordUpdate, studentCardFileId: cardId, version: version + 1 })
+            .set({
+              ...fields,
+              ...discordUpdate,
+              studentId,
+              studentCardFileId: cardId,
+              version: version + 1,
+            })
             .where(eq(sportRegistration.id, id)),
           rememberStudentCard(db, me.id, studentId, cardId),
           // A student card is private from the moment it is attached (policies/files.ts).

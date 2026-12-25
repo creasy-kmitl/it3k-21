@@ -276,7 +276,9 @@ describe("registering", () => {
 
   test("shirt numbers and badminton ranks are unique per team, not across teams", async () => {
     await t.seedParticipant("kmitl-1", "kmitl");
+    const approve = () => t.db.update(sportRegistration).set({ status: "approved" });
     expect((await register("a1", "football", { shirtNumber: 7 })).res.status).toBe(201);
+    await approve();
     const clash = await register("a2", "football", { shirtNumber: 7 });
     expect(clash.res.status).toBe(409);
     expect(clash.body.message).toBe("เบอร์เสื้อนี้มีคนในทีมเดียวกันใช้แล้ว");
@@ -285,18 +287,34 @@ describe("registering", () => {
     expect((await register("a1", "badminton-singles-male", { badmintonRank: 1 })).res.status).toBe(
       201,
     );
+    await approve();
     expect(
       (await register("a2", "badminton-singles-male", { badmintonRank: 1 })).body.message,
-    ).toBe("มือนี้ของสถาบันมีผู้สมัครแล้ว");
+    ).toBe("มือนี้ของสถาบันมีคนที่อนุมัติแล้ว");
     expect((await register("a2", "badminton-singles-male", { badmintonRank: 2 })).res.status).toBe(
       201,
     );
   });
 
-  test("a rejected registration frees its shirt number", async () => {
-    await register("a1", "football", { shirtNumber: 7 });
-    await t.db.update(sportRegistration).set({ status: "rejected" });
-    expect((await register("a2", "football", { shirtNumber: 7 })).res.status).toBe(201);
+  test("applying does not take a shirt number, only an approval does", async () => {
+    const first = await register("a1", "football", { shirtNumber: 7 });
+    const second = await register("a2", "football", { shirtNumber: 7 });
+    expect(second.res.status).toBe(201);
+    await t.db
+      .update(sportRegistration)
+      .set({ status: "approved" })
+      .where(eq(sportRegistration.id, first.body.id as string));
+    const edited = await edit("a2", second.body.id as string, { shirtNumber: 7, version: 1 });
+    expect(edited.body.message).toBe("เบอร์เสื้อนี้มีคนในทีมเดียวกันใช้แล้ว");
+  });
+
+  test("a later student id leaves the one already reviewed", async () => {
+    const { body } = await register("a1", "football", { shirtNumber: 7 });
+    await t.db.update(sportRegistration).set({ status: "approved" });
+    await register("a1", "athletics-100m-male", { studentId: "65070999" });
+    const rows = await t.db.select().from(sportRegistration);
+    expect(rows.find((row) => row.id === body.id)?.studentId).toBe("65070001");
+    expect(rows.find((row) => row.id !== body.id)?.studentId).toBe("65070999");
   });
 
   test("closed divisions refuse, also when they close mid-request", async () => {
