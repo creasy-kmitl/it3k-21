@@ -14,10 +14,15 @@ describe("safeRedirect", () => {
     expect(safeRedirect(42)).toBe(DEFAULT_REDIRECT);
   });
 
-  test.each(["//evil.com", "https://evil.com", "/\\evil.com", "/\t/evil.com", "javascript:alert(1)"])(
-    "refuses to leave the site: %s",
-    (to) => {
-      expect(safeRedirect(to)).toBe(DEFAULT_REDIRECT);
-    },
-  );
+  test.each([
+    "//evil.com",
+    "https://evil.com",
+    "/\\evil.com",
+    "/\t/evil.com",
+    "/.//evil.com",
+    "/a/..//evil.com",
+    "javascript:alert(1)",
+  ])("refuses to leave the site: %s", (to) => {
+    expect(safeRedirect(to)).toBe(DEFAULT_REDIRECT);
+  });
 });

@@ -1,13 +1,9 @@
 import type { ProfileValues } from "@it3k/db/profile";
-import {
-  hc,
-  type ClientRequestOptions,
-  type InferRequestType,
-  type InferResponseType,
-} from "hono/client";
+import type { ClientRequestOptions, InferRequestType, InferResponseType } from "hono/client";
 import type { ProfileRoutes } from "../../../server/src/routes/profile";
 import { ENV } from "../env.public";
 import { ApiError, toApiError } from "./leadership";
+import { hc } from "./api-client";
 import { authClient } from "./auth-client";
 
 type Client = ReturnType<typeof hc<ProfileRoutes>>;

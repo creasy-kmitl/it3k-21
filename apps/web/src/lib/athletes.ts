@@ -5,7 +5,7 @@ import type {
   RegistrationStatus,
   ReviewInput,
 } from "@it3k/db/sport-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { AthleteRoutes } from "../../../server/src/routes/athletes";

@@ -1,5 +1,5 @@
 import type { ScoreEventInput } from "@it3k/db/competition-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferRequestType, InferResponseType } from "hono/client";
 
 import type { CompetitionScoreRoutes } from "../../../server/src/routes/competition-scores";

@@ -1,4 +1,4 @@
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 import type { DivisionInput, SportInput } from "@it3k/db/sport-rules";
 

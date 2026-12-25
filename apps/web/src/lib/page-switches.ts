@@ -1,7 +1,7 @@
 // The switches of the public pages (@it3k/db/public-pages): which are open,
 // and, for admins, opening and closing them.
 import type { OpenPages, PublicPageId } from "@it3k/db/public-pages";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { OpenPagesRoutes, PublicPageRoutes } from "../../../server/src/routes/public-pages";

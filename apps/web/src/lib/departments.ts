@@ -1,6 +1,7 @@
 import type { DepartmentColorKey, DepartmentIconKey } from "@/components/department-icon";
 
 import { ENV } from "../env.public";
+import { pathSegment } from "./api-client";
 import { toApiError } from "./leadership";
 
 export type Department = {
@@ -40,6 +41,6 @@ export const departmentsApi = {
   create: (input: DepartmentInput) =>
     request<Department>("", { method: "POST", body: JSON.stringify(input) }),
   update: (id: string, input: Partial<Omit<DepartmentInput, "code">>) =>
-    request<Department>(`/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
-  remove: (id: string) => request<void>(`/${id}`, { method: "DELETE" }),
+    request<Department>(`/${pathSegment(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  remove: (id: string) => request<void>(`/${pathSegment(id)}`, { method: "DELETE" }),
 };

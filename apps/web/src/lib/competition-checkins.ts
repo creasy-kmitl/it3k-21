@@ -1,6 +1,6 @@
 // Match check-in: a match's kiosk scans, and the match page's card reviews,
 // ticks and forfeits.
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { CompetitionCheckinRoutes } from "../../../server/src/routes/competition-checkins";

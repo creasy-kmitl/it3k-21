@@ -1,5 +1,5 @@
 import type { VenueCategoryInput, VenueInput } from "@it3k/db/event-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { VenueRoutes } from "../../../server/src/routes/venues";

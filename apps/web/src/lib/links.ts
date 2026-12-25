@@ -1,4 +1,4 @@
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferRequestType, InferResponseType } from "hono/client";
 
 import type { StatsRange } from "@it3k/db/short-link-rules";

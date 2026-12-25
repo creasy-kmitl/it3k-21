@@ -1,5 +1,5 @@
 import type { BotTokenInput } from "@it3k/db/bot-token-rules";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { ClientRequestOptions, InferResponseType } from "hono/client";
 
 import type { BotTokenRoutes } from "../../../server/src/routes/bot-tokens";

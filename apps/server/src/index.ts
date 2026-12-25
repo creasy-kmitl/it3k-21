@@ -89,7 +89,12 @@ const publicCors = cors({ origin: "*", allowMethods: ["GET", "HEAD", "OPTIONS"] 
 // Public files and pages are read signed out from any site, so they send no cookies.
 const isPublic = (path: string) =>
   path.startsWith("/api/files/public/") || path.startsWith("/api/public/");
-app.use("/*", (c, next) => (isPublic(c.req.path) ? publicCors : privateCors)(c, next));
+app.use("/*", (c, next) => {
+  // Browsers open short links directly or through the web worker. No page reads
+  // one from another origin, and one may redirect to any site.
+  if (c.req.path.startsWith("/l/")) return next();
+  return (isPublic(c.req.path) ? publicCors : privateCors)(c, next);
+});
 
 app.on(["POST", "GET"], "/api/auth/*", async (c) =>
   handleAuthRequest(c.req.raw, await createAuth(), c.get("log")),

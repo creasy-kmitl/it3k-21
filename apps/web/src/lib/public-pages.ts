@@ -3,7 +3,7 @@
 // document head (lib/og.ts) and the picture (routes/og.$.ts) both come from
 // here, so they always agree. Server only.
 import type { OpenPages, PublicPageId } from "@it3k/db/public-pages";
-import { hc } from "hono/client";
+import { hc } from "./api-client";
 import type { InferResponseType } from "hono/client";
 
 import { coverOf, placeLabel, roundLabel, sidesLabel } from "@/components/public/match-format";

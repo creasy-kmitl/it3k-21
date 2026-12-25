@@ -14,6 +14,8 @@ export function safeRedirect(to: unknown): string {
     // Parsed the way a browser would, which drops tabs and treats `\` as `/`.
     const url = new URL(to, BASE);
     if (url.origin !== BASE) return DEFAULT_REDIRECT;
+    // `/.//host` stays on this origin but its path is `//host`, which leaves it.
+    if (url.pathname.startsWith("//")) return DEFAULT_REDIRECT;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return DEFAULT_REDIRECT;
