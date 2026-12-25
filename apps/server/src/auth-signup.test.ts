@@ -20,7 +20,12 @@ async function departmentId(name: string) {
 async function invite(values: Partial<typeof invitation.$inferInsert> & { email: string }) {
   const [row] = await t.db
     .insert(invitation)
-    .values({ kind: "guest", expiresAt: new Date(Date.now() + DAY), ...values })
+    .values({
+      kind: "guest",
+      invitedBy: "inviter",
+      expiresAt: new Date(Date.now() + DAY),
+      ...values,
+    })
     .returning();
   if (!row) throw new Error("invite not inserted");
   return row;
@@ -36,8 +41,9 @@ async function createAccount(
   return { id, name: `Name ${id}`, email };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   t = createTestDb();
+  await createAccount("inviter", "inviter@kmitl.ac.th", "admin");
 });
 
 describe("refuseSignup", () => {
@@ -156,5 +162,42 @@ describe("invited accounts", () => {
     await expect(
       invite({ email: "b@gmail.com", kind: "guest", departmentId: art }),
     ).rejects.toThrow();
+  });
+
+  test("an invitation withdrawn while the account was made leaves an ordinary guest", async () => {
+    const pr = await departmentId("PR");
+    const sent = await invite({ email: "w@gmail.com", kind: "head", departmentId: pr });
+    const account = await createAccount("w", "w@gmail.com", "staff", pr);
+    await t.db.update(invitation).set({ revokedAt: new Date() }).where(eq(invitation.id, sent.id));
+    expect(await acceptOnSignup(t.db, account)).toBeNull();
+    const [row] = await t.db.select().from(user).where(eq(user.id, "w"));
+    expect(row).toMatchObject({ role: "guest", departmentId: null });
+    expect(await t.db.select().from(leadership).where(eq(leadership.userId, "w"))).toEqual([]);
+  });
+
+  test("an invitation is worth no more than its sender's rights now", async () => {
+    const email = "k@gmail.com";
+    const pr = await departmentId("PR");
+    await invite({ email, kind: "staff", departmentId: pr });
+    const usable = async () => (await invitedDefaults(t.db, email)) !== null;
+    expect(await usable()).toBe(true);
+    const set = (values: Partial<typeof user.$inferInsert>) =>
+      t.db.update(user).set(values).where(eq(user.id, "inviter"));
+
+    await set({ banned: true });
+    expect(await usable()).toBe(false);
+    // A ban that ran out no longer counts.
+    await set({ banExpires: new Date(Date.now() - 1000) });
+    expect(await usable()).toBe(true);
+
+    const [tech] = await t.db.select().from(department).where(eq(department.code, "tech-live"));
+    await set({ role: "staff", banned: false, departmentId: tech?.id });
+    expect(await usable()).toBe(false);
+    await t.db
+      .insert(leadership)
+      .values({ departmentId: tech?.id ?? "", role: "head", userId: "inviter", name: "I" });
+    expect(await usable()).toBe(true);
+    await set({ institution: "kmutt" });
+    expect(await usable()).toBe(false);
   });
 });

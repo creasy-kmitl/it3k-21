@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
   athlete,
+  competitionLineup,
+  competitionMatch,
+  competitionMatchParticipant,
+  competitionTeam,
+  competitionTeamMember,
+  leadership,
   sportDivision,
   sportRegistration,
   sportRegistrationChange,
@@ -363,6 +369,56 @@ describe("editing", () => {
     });
     const [account] = await t.db.select().from(user).where(eq(user.id, "kmitl-1"));
     expect(defined(account).institution).toBe("kmutt");
+  });
+
+  test("moving takes the athlete out of old teams and matches still to be played", async () => {
+    const divisionId = await t.divisionId("football");
+    const [team] = await t.db
+      .insert(competitionTeam)
+      .values({ divisionId, institution: "kmitl" })
+      .returning();
+    const teamId = defined(team).id;
+    await t.db.insert(competitionTeamMember).values({
+      teamId,
+      registrationId: "r-kmitl-1-football",
+      userId: "kmitl-1",
+      displayName: "สมชาย",
+    });
+    for (const status of ["scheduled", "finished"] as const) {
+      await t.db
+        .insert(competitionMatch)
+        .values({ id: status, divisionId, status, stageName: "รอบแรก" });
+      await t.db
+        .insert(competitionMatchParticipant)
+        .values({ id: `side-${status}`, matchId: status, slot: 1, teamId });
+      await t.db.insert(competitionLineup).values({
+        participantId: `side-${status}`,
+        matchId: status,
+        registrationId: "r-kmitl-1-football",
+        role: "starter",
+      });
+    }
+    expect((await send("reg-head", "PUT", "/r-kmitl-1-football", edit)).res.status).toBe(200);
+    expect(await t.db.select().from(competitionTeamMember)).toEqual([]);
+    expect((await t.db.select().from(competitionTeam))[0]?.version).toBe(2);
+    expect((await t.db.select().from(competitionLineup)).map((row) => row.matchId)).toEqual([
+      "finished",
+    ]);
+  });
+
+  test("an admin's or a seat holder's institution is not moved this way", async () => {
+    t.sqlite.run("update user set role = 'admin' where id = 'kmitl-1'");
+    expect((await send("reg-head", "PUT", "/r-kmitl-1-football", edit)).res.status).toBe(403);
+    t.sqlite.run("update user set role = 'staff' where id = 'kmitl-1'");
+    await t.db.insert(leadership).values({
+      departmentId: await t.departmentId("Art"),
+      role: "head",
+      userId: "kmitl-1",
+      name: "A",
+    });
+    expect((await send("reg-head", "PUT", "/r-kmitl-1-football", edit)).res.status).toBe(400);
+    const [account] = await t.db.select().from(user).where(eq(user.id, "kmitl-1"));
+    expect(defined(account).institution).toBe("kmitl");
   });
 
   test("only full managers edit", async () => {

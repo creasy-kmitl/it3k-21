@@ -105,4 +105,27 @@ describe("bot tokens", () => {
     expect(res.status).toBe(409);
     expect(await t.db.select().from(botToken)).toHaveLength(0);
   });
+
+  test("a token stops when it expires or its issuer is no longer an admin", async () => {
+    const { body } = await issue();
+    const works = async () => (await ping(body.token)).status;
+    expect(await works()).toBe(200);
+    const listed = async () =>
+      (await send<{ items: (Listed & { issuerIsAdmin: boolean })[] }>("other", "GET", "/")).body
+        .items[0];
+    await t.seedUser("other", { role: "admin" });
+
+    for (const change of ["role = 'staff'", "banned = 1"]) {
+      t.sqlite.run(`update user set ${change} where id = 'admin'`);
+      expect(await works()).toBe(401);
+      expect((await listed())?.issuerIsAdmin).toBe(false);
+      t.sqlite.run("update user set role = 'admin', banned = 0 where id = 'admin'");
+      expect(await works()).toBe(200);
+    }
+
+    for (const expiresAt of [new Date(Date.now() - 1), null]) {
+      await t.db.update(botToken).set({ expiresAt });
+      expect(await works()).toBe(401);
+    }
+  });
 });

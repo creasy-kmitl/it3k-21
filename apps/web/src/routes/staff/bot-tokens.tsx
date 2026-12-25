@@ -41,6 +41,16 @@ type Dialog =
   | { kind: "issued"; token: IssuedBotToken }
   | { kind: "revoke"; token: BotToken };
 
+/** Why a token does or does not work, as the server decides it (middleware/bot-token.ts). */
+function stateOf(token: BotToken) {
+  if (token.revokedAt) return { label: "เพิกถอนแล้ว", works: false };
+  if (!token.expiresAt || Date.parse(token.expiresAt) <= Date.now()) {
+    return { label: "หมดอายุ", works: false };
+  }
+  if (!token.issuerIsAdmin) return { label: "ใช้ไม่ได้ ผู้ออกไม่ใช่ผู้ดูแลระบบแล้ว", works: false };
+  return { label: "ใช้งานได้", works: true };
+}
+
 const when = (value: string | null) => (value ? formatBangkok(Date.parse(value), "dateTime") : "—");
 
 /**
@@ -154,18 +164,18 @@ export function BotTokensPage() {
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{token.name}</span>
-                  {token.revokedAt ? (
-                    <Badge variant="secondary">เพิกถอนแล้ว</Badge>
-                  ) : (
-                    <Badge variant="outline">ใช้งานได้</Badge>
-                  )}
+                  <Badge variant={stateOf(token).works ? "outline" : "secondary"}>
+                    {stateOf(token).label}
+                  </Badge>
                 </div>
                 <code className="text-xs text-muted-foreground">{token.prefix}…</code>
                 <p className="text-xs text-muted-foreground">
                   ออกเมื่อ {when(token.createdAt)}
                   {token.createdByName ? ` โดย ${token.createdByName}` : ""} · ใช้ล่าสุด{" "}
                   {when(token.lastUsedAt)}
-                  {token.revokedAt ? ` · เพิกถอนเมื่อ ${when(token.revokedAt)}` : ""}
+                  {token.revokedAt
+                    ? ` · เพิกถอนเมื่อ ${when(token.revokedAt)}`
+                    : ` · หมดอายุ ${when(token.expiresAt)}`}
                 </p>
               </div>
               {!token.revokedAt && (
@@ -187,7 +197,7 @@ export function BotTokensPage() {
         <FormDialog
           title="ออก token ใหม่"
           icon={KeyRound}
-          description="ตั้งชื่อให้รู้ว่า token นี้ใช้กับบอทตัวไหน เช่น esport bot"
+          description="ตั้งชื่อให้รู้ว่า token นี้ใช้กับบอทตัวไหน เช่น esport bot ใช้ได้ 1 ปี และหยุดใช้ได้ทันทีถ้าคุณไม่ได้เป็นผู้ดูแลระบบแล้ว"
           submitLabel="ออก token"
           submitIcon={KeyRound}
           pending={issue.isPending}

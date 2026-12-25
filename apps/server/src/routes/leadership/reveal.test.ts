@@ -56,6 +56,11 @@ describe("POST /:id/reveal", () => {
     expect((await reveal("art-head")).status).toBe(200);
   });
 
+  test("a leader left over from another institution may not", async () => {
+    t.sqlite.run("update user set institution = 'kmutt' where id = 'art-head'");
+    expect((await reveal("art-head")).status).toBe(403);
+  });
+
   test("returns contact details after recording who asked", async () => {
     const res = await reveal("staff");
     expect(res.status).toBe(200);

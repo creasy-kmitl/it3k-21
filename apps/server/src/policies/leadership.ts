@@ -126,8 +126,10 @@ export function canRevealContact(
   seatDepartmentId: string,
 ): boolean {
   if (!actor || actor.banned || !isMember(actor.role)) return false;
-  // Admins and every leader see every leader's details, to work together.
-  if (hasRole(actor.role, "admin") || isLeader(actor)) return true;
+  // Admins and every leader see every leader's details, to work together. A
+  // seat left over from before mayHoldSeat gives no more than being staff does.
+  if (hasRole(actor.role, "admin")) return true;
+  if (isLeader(actor) && mayHoldSeat(actor.institution ?? null)) return true;
   // Staff see the head and vicehead of their own department.
   return actor.departmentId === seatDepartmentId;
 }

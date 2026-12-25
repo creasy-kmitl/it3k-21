@@ -10,3 +10,9 @@ export const DEPARTMENT_CODE_MAX_LENGTH = 32;
 // Only a migration may give one to a department; the API refuses them.
 export const RESERVED_DEPARTMENT_CODES = ["tech-live", "registration", "sports"] as const;
 export type ReservedDepartmentCode = (typeof RESERVED_DEPARTMENT_CODES)[number];
+
+/** Whose members manage accounts: the "manageAccounts" capability, for code that cannot import it. */
+export const ACCOUNT_MANAGER_CODES = [
+  "tech-live",
+  "registration",
+] as const satisfies readonly ReservedDepartmentCode[];

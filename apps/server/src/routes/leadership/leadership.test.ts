@@ -668,8 +668,61 @@ describe("PATCH /:id", () => {
       name: "Detached",
       displayName: "Detached",
     });
-    // Omitted socials are left alone.
-    expect(await socialsOf(artHeadSeat)).toEqual([{ platform: "line", value: "old" }]);
+    // The contact details were the holder's, not the seat's.
+    expect((await stored(artHeadSeat))?.phone).toBeNull();
+    expect(await socialsOf(artHeadSeat)).toEqual([]);
+  });
+
+  test("only an admin takes, moves or deletes a seat an admin holds", async () => {
+    await seatTechHead();
+    await t.db.update(user).set({ role: "admin" }).where(eq(user.id, "art-head"));
+    for (const json of [
+      { userId: null },
+      { role: "vicehead" },
+      { departmentId: await t.departmentId("PR"), role: "vicehead" },
+    ]) {
+      expect((await send("tech-head", "PATCH", `/${artHeadSeat}`, json)).res.status).toBe(403);
+    }
+    expect((await send("tech-head", "DELETE", `/${artHeadSeat}`)).res.status).toBe(403);
+    expect((await stored(artHeadSeat))?.userId).toBe("art-head");
+    expect((await send("admin", "DELETE", `/${artHeadSeat}`)).res.status).toBe(204);
+  });
+
+  test("a holder made admin meanwhile keeps the seat", async () => {
+    await seatTechHead();
+    for (const [method, json] of [
+      ["PATCH", { userId: null }],
+      ["DELETE", undefined],
+    ] as const) {
+      t.sqlite.run("UPDATE user SET role = 'staff' WHERE id = 'art-head'");
+      t.hooks.beforeBatch = () => {
+        t.hooks.beforeBatch = undefined;
+        t.sqlite.run("UPDATE user SET role = 'admin' WHERE id = 'art-head'");
+      };
+      expect((await send("tech-head", method, `/${artHeadSeat}`, json)).res.status).toBe(409);
+      expect((await stored(artHeadSeat))?.userId).toBe("art-head");
+    }
+  });
+
+  test("an account moved to another institution meanwhile does not get the seat", async () => {
+    await t.seedUser("pr-1", { department: "PR" });
+    t.hooks.beforeBatch = () => {
+      t.hooks.beforeBatch = undefined;
+      t.sqlite.run("UPDATE user SET institution = 'kmutt' WHERE id = 'pr-1'");
+    };
+    expect((await send("admin", "PATCH", `/${prSeat}`, { userId: "pr-1" })).res.status).toBe(409);
+    expect((await stored(prSeat))?.userId).toBeNull();
+  });
+
+  test("deleting the holder's account empties the seat of their details", async () => {
+    await t.db.delete(user).where(eq(user.id, "art-head"));
+    expect(await stored(artHeadSeat)).toMatchObject({
+      userId: null,
+      name: "ตำแหน่งว่าง",
+      nickname: null,
+      phone: null,
+    });
+    expect(await socialsOf(artHeadSeat)).toEqual([]);
   });
 
   test("an attached seat can move to another department", async () => {

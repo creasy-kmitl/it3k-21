@@ -9,7 +9,7 @@ import {
   needsDepartment,
   normalizeEmail,
 } from "@it3k/db/invitation-rules";
-import { isOpen } from "@it3k/db/invitations";
+import { inviterStands, isOpen } from "@it3k/db/invitations";
 import { HOST_INSTITUTION, INSTITUTION_IDS } from "@it3k/db/profile";
 import { user } from "@it3k/db/schema/auth";
 import { department } from "@it3k/db/schema/department";
@@ -34,7 +34,14 @@ import {
   requireUser,
 } from "../../middleware/current-user";
 import { validate } from "../../middleware/validation";
-import { assignableKinds, assignerIsAsRead, canAssign, isManager } from "../../policies/leadership";
+import { hasCapability } from "../../policies/department-capabilities";
+import {
+  assignableKinds,
+  assignerIsAsRead,
+  canAssign,
+  hasFullAssignRights,
+  isManager,
+} from "../../policies/leadership";
 import { canSport, sportAccessIsAsRead } from "../../policies/sports";
 
 /** How many invitations the list shows, newest first. */
@@ -86,6 +93,7 @@ function selectInvitations(db: Database) {
       expiresAt: invitation.expiresAt,
       acceptedAt: invitation.acceptedAt,
       revokedAt: invitation.revokedAt,
+      inviterStands: sql<boolean>`${inviterStands()}`.mapWith(Boolean),
     })
     .from(invitation)
     .leftJoin(department, eq(department.id, invitation.departmentId))
@@ -94,10 +102,14 @@ function selectInvitations(db: Database) {
 
 type Row = Awaited<ReturnType<ReturnType<typeof selectInvitations>["all"]>>[number];
 
-function statusOf(row: Pick<Row, "acceptedAt" | "revokedAt" | "expiresAt">, now: number): Status {
+function statusOf(
+  row: Pick<Row, "acceptedAt" | "revokedAt" | "expiresAt" | "inviterStands">,
+  now: number,
+): Status {
   if (row.acceptedAt) return "accepted";
   if (row.revokedAt) return "revoked";
-  return row.expiresAt.getTime() > now ? "pending" : "expired";
+  // One whose sender lost the right to send it no longer works; resending renews it.
+  return row.inviterStands && row.expiresAt.getTime() > now ? "pending" : "expired";
 }
 
 function toInvitation(row: Row, actor: CurrentUser, now = Date.now()) {
@@ -117,9 +129,19 @@ function toInvitation(row: Row, actor: CurrentUser, now = Date.now()) {
     expiresAt: row.expiresAt.getTime(),
     status,
     // Resend (which also renews an expired one) and revoke.
-    canManage: open && canAssign(actor, row.kind),
+    canManage: open && canAssign(actor, row.kind) && mayGiveInstitution(actor, row),
   };
 }
+
+/** A seat's institution is fixed; any other is the sender's to give. */
+function mayGiveInstitution(actor: CurrentUser, row: Pick<Row, "kind" | "institution">) {
+  const fixed = row.kind === "head" || row.kind === "vicehead";
+  return fixed || !row.institution || canSport(actor, "users.setInstitution");
+}
+
+/** Full assigners and Tech/Live, who may email anyone, see every address; others their own. */
+const seesAllInvitations = (actor: CurrentUser) =>
+  hasFullAssignRights(actor) || hasCapability(actor.departmentCode, "sendEmail");
 
 async function findInvitation(db: Database, id: string) {
   const [row] = await selectInvitations(db).where(eq(invitation.id, id));
@@ -166,6 +188,7 @@ export const createInvitationRoutes = (deps: RouteDeps & MailDeps) =>
 
     .get("/", async (c) => {
       const rows = await selectInvitations(c.var.db)
+        .where(seesAllInvitations(c.var.user) ? undefined : eq(invitation.invitedBy, c.var.user.id))
         .orderBy(desc(invitation.createdAt), invitation.id)
         .limit(INVITATION_LIST_LIMIT);
       const now = Date.now();
@@ -254,10 +277,14 @@ export const createInvitationRoutes = (deps: RouteDeps & MailDeps) =>
           return c.json({ message: "คำเชิญนี้ปิดแล้ว" }, 409);
         }
         if (!canAssign(actor, current.kind)) return c.json(forbidden, 403);
+        if (!mayGiveInstitution(actor, current)) {
+          return c.json({ message: "คุณกำหนดสถาบันไม่ได้" }, 403);
+        }
         if (await accountExists(db, current.email)) return c.json(hasAccount, 409);
         try {
           await db.batch([
             abortUnless(db, actor.id, assignerIsAsRead(actor)),
+            ...(current.institution ? [abortUnless(db, actor.id, sportAccessIsAsRead(actor))] : []),
             // Fails the batch if the invitation was accepted or revoked meanwhile.
             abortUnless(
               db,
@@ -266,7 +293,7 @@ export const createInvitationRoutes = (deps: RouteDeps & MailDeps) =>
             ),
             db
               .update(invitation)
-              .set({ expiresAt: new Date(Date.now() + INVITATION_TTL_MS) })
+              .set({ expiresAt: new Date(Date.now() + INVITATION_TTL_MS), invitedBy: actor.id })
               .where(eq(invitation.id, id)),
           ]);
         } catch (error) {

@@ -291,6 +291,35 @@ describe("resend and revoke", () => {
     expect((await send("tech-staff", "DELETE", `/${guest}`)).res.status).toBe(200);
   });
 
+  test("an invitation stops with its sender's rights, until someone else resends it", async () => {
+    const { id } = (await invite("tech-head", { email: "b@gmail.com", kind: "athlete" })).body;
+    t.sqlite.run("delete from leadership where user_id = 'tech-head'");
+    const listed = async () =>
+      (await send<{ items: Invite[] }>("admin", "GET", "/")).body.items.find((i) => i.id === id);
+    expect(await listed()).toMatchObject({ status: "expired", canManage: true });
+
+    expect((await send("reg-vice", "POST", `/${id}/resend`, {})).res.status).toBe(200);
+    expect(await listed()).toMatchObject({ status: "pending", invitedBy: "Reg Vice" });
+  });
+
+  test("resending one that names an institution needs the right to set it", async () => {
+    const { id } = (
+      await invite("admin", { email: "c@gmail.com", kind: "guest", institution: "kmutt" })
+    ).body;
+    expect((await send("reg-staff", "POST", `/${id}/resend`, {})).res.status).toBe(403);
+    expect((await send("reg-vice", "POST", `/${id}/resend`, {})).res.status).toBe(200);
+  });
+
+  test("ทะเบียน staff see only the invitations they sent", async () => {
+    await seeded();
+    const own = (await invite("reg-staff", { email: "g@gmail.com", kind: "guest" })).body.id;
+    const seen = async (who: string) =>
+      (await send<{ items: Invite[] }>(who, "GET", "/")).body.items.map((i) => i.id);
+    expect(await seen("reg-staff")).toEqual([own]);
+    expect(await seen("reg-vice")).toHaveLength(2);
+    expect(await seen("tech-staff")).toHaveLength(2);
+  });
+
   test("an invitation accepted meanwhile is not revoked", async () => {
     const id = await seeded();
     t.hooks.beforeBatch = () => {

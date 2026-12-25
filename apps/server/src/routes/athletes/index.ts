@@ -2,7 +2,8 @@
 // export, each limited to the institutions policies/sports.ts lets them see,
 // plus every institution's athletes by name and photo.
 import type { Database } from "@it3k/db";
-import { INSTITUTION_IDS } from "@it3k/db/profile";
+import { HOST_INSTITUTION, INSTITUTION_IDS } from "@it3k/db/profile";
+import { leadership } from "@it3k/db/schema/leadership";
 import { user } from "@it3k/db/schema/auth";
 import { userProfile } from "@it3k/db/schema/profile";
 import {
@@ -38,7 +39,9 @@ import { allowSport as allow } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { type MailDeps, queueEmails, recipientOf } from "../../email/mailer";
 import { canSport, inScope, sportAccess, sportAccessIsAsRead } from "../../policies/sports";
-import { PAGE_SIZE, containsAny } from "../leadership";
+import { canChangeAccount } from "../../policies/leadership";
+import { NOT_HOST_SEAT, PAGE_SIZE, accountMayMove, containsAny } from "../leadership";
+import { moveInstitution } from "../registrations/move";
 import {
   type RegistrationRow,
   STALE,
@@ -356,6 +359,20 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
         const fields = applicableFields(row.division, input);
         const userId = row.registration.userId;
         const moving = institution !== row.registration.institution;
+        // The same limits on whose institution may change as the users route has.
+        const [account] = moving
+          ? await db
+              .select({ role: user.role, seat: leadership.id })
+              .from(user)
+              .leftJoin(leadership, eq(leadership.userId, user.id))
+              .where(eq(user.id, userId))
+          : [];
+        if (account && !canChangeAccount(actor, account.role)) {
+          return c.json({ message: "เฉพาะผู้ดูแลระบบที่แก้ไขบัญชีของผู้ดูแลระบบได้" }, 403);
+        }
+        if (account?.seat && institution !== HOST_INSTITUTION) {
+          return c.json({ message: NOT_HOST_SEAT }, 400);
+        }
         const room = moving ? roomAfterMove(userId, institution) : null;
         if (room && !(await holds(db, room))) return c.json({ message: MOVE_FULL }, 409);
         const changes = diff(
@@ -385,11 +402,8 @@ export const createAthleteRoutes = (deps: RouteDeps & MailDeps) =>
             ...(!moving
               ? []
               : [
-                  db.update(user).set({ institution }).where(eq(user.id, userId)),
-                  db
-                    .update(sportRegistration)
-                    .set({ institution, version: sql`${sportRegistration.version} + 1` })
-                    .where(eq(sportRegistration.userId, userId)),
+                  abortUnless(db, userId, accountMayMove(db, actor, userId, institution)),
+                  ...moveInstitution(db, userId, institution),
                 ]),
             logChange(db, actor, row.registration, "edit", changes),
           ]);

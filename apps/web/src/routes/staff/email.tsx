@@ -507,6 +507,8 @@ function PreviewDialog({
               : preview.tooMany
                 ? `ผู้รับ ${count.toLocaleString("th-TH")} คน เกินกว่าที่ส่งได้ครั้งละ ${MAX_EMAIL_RECIPIENTS.toLocaleString("th-TH")} คน แบ่งกลุ่มให้เล็กลง`
                 : `จะส่งถึง ${count.toLocaleString("th-TH")} คน`}
+            {preview.selfDeclared > 0 &&
+              ` ในนี้ ${preview.selfDeclared.toLocaleString("th-TH")} คนกรอกสถาบันเอง ยังไม่มีใครยืนยัน`}
           </DialogDescription>
         </DialogHeader>
         <iframe

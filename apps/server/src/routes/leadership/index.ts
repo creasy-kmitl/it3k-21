@@ -10,7 +10,17 @@ import {
   leadershipContactReveal,
   leadershipSocial,
 } from "@it3k/db/schema/leadership";
-import { type SQL, type SQLWrapper, and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
+import {
+  type SQL,
+  type SQLWrapper,
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  notExists,
+  sql,
+} from "drizzle-orm";
 import type { AuditableLogger } from "evlog";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -308,10 +318,12 @@ async function checkPlacement(
     return { message: NOT_HOST_SEAT, status: 400 };
   }
   if (!canChangeAccount(actor, account.role)) {
-    return { message: "เฉพาะผู้ดูแลระบบที่แก้ไขบัญชีของผู้ดูแลระบบได้", status: 403 };
+    return { message: ADMIN_ONLY, status: 403 };
   }
   return null;
 }
+
+const ADMIN_ONLY = "เฉพาะผู้ดูแลระบบที่แก้ไขบัญชีของผู้ดูแลระบบได้";
 
 export const NOT_HOST_SEAT = "หัวหน้าและรองหัวหน้าฝ่ายต้องเป็นบัญชีของ สจล. เท่านั้น";
 
@@ -320,6 +332,28 @@ export { mayHoldSeat };
 /** SQL on the account's own `user` row: mayHoldSeat, rechecked inside a batch. */
 export function mayHoldSeatSql(): SQL {
   return sql`(${user.institution} is null or ${user.institution} = ${HOST_INSTITUTION})`;
+}
+
+/**
+ * SQL on the account's own `user` row: `actor` may still give it this
+ * institution. Its role has not become admin, nor has it taken a seat.
+ */
+export function accountMayMove(
+  db: Database,
+  actor: CurrentUser,
+  userId: string,
+  institution: string | null,
+): SQL {
+  const seat = db
+    .select({ id: leadership.id })
+    .from(leadership)
+    .where(eq(leadership.userId, userId));
+  return (
+    and(
+      canGrantAdmin(actor) ? undefined : notAdmin(),
+      institution === HOST_INSTITUTION ? undefined : notExists(seat),
+    ) ?? sql`1`
+  );
 }
 
 /**
@@ -531,8 +565,10 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
           departmentId: leadership.departmentId,
           userId: leadership.userId,
           role: leadership.role,
+          holderRole: user.role,
         })
         .from(leadership)
+        .leftJoin(user, eq(user.id, leadership.userId))
         .where(eq(leadership.id, id));
       if (!current) {
         return c.json({ message: "ไม่พบหัวหน้าฝ่ายนี้" }, 404);
@@ -545,6 +581,12 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
         Object.keys(input).some((key) => !SELF_EDITABLE.has(key))
       ) {
         return c.json({ message: "คุณแก้ไขได้เฉพาะชื่อเล่น เบอร์โทร และโซเชียลของตัวเอง" }, 403);
+      }
+      // Taking, moving or re-ranking an admin's seat changes that admin.
+      const touchesSeat =
+        input.userId !== undefined || input.departmentId !== undefined || input.role !== undefined;
+      if (touchesSeat && !canChangeAccount(actor, current.holderRole)) {
+        return c.json({ message: ADMIN_ONLY }, 403);
       }
       if (input.departmentId !== undefined || input.userId !== undefined) {
         const problem = await checkPlacement(
@@ -563,12 +605,10 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
       const stillAllowed = hasFullAssignRights(actor)
         ? eq(leadership.id, id)
         : and(eq(leadership.id, id), eq(leadership.userId, actor.id));
-      // Handing an attached seat to another account: the previous holder's
-      // nickname, phone and socials are theirs, so they go unless replaced here.
+      // Taking an attached seat from its holder: their nickname, phone and
+      // socials are theirs, so they go unless replaced here.
       const handover =
-        typeof input.userId === "string" &&
-        current.userId !== null &&
-        input.userId !== current.userId;
+        input.userId !== undefined && current.userId !== null && input.userId !== current.userId;
       // Rechecked inside the batch whenever the request touches who holds the
       // seat or where it sits: `handover` and the admin rule were decided from
       // the holder read above, and syncAccountDepartment moves whoever holds it.
@@ -576,6 +616,7 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
       const touchesHolder = input.userId !== undefined || input.departmentId !== undefined;
       const checks: SQL[] = [];
       if (touchesHolder) checks.push(seatIsAsRead(db, { id, userId: current.userId }));
+      if (touchesHolder && holder !== null) checks.push(mayHoldSeatSql());
       if (touchesHolder && holder !== null && !canGrantAdmin(actor)) checks.push(notAdmin());
       // Always present, so the batch has a fixed first statement. notAdmin()
       // reads the row the guard updates, hence the holder's.
@@ -632,6 +673,9 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
                   ),
                 ),
               ]
+            : []),
+          ...(touchesSeat && current.userId && !canGrantAdmin(actor)
+            ? [abortUnless(db, current.userId, notAdmin())]
             : []),
         ]);
         updated = results[2] as { id: string }[];
@@ -715,11 +759,28 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
     .delete("/:id", managerOnly, validate("param", idParam), async (c) => {
       const { id } = c.req.valid("param");
       const db = c.var.db;
+      const [seat] = await db
+        .select({ userId: leadership.userId, holderRole: user.role })
+        .from(leadership)
+        .leftJoin(user, eq(user.id, leadership.userId))
+        .where(eq(leadership.id, id));
+      if (!seat) return c.json({ message: "ไม่พบหัวหน้าฝ่ายนี้" }, 404);
+      if (!canChangeAccount(c.var.user, seat.holderRole)) {
+        return c.json({ message: ADMIN_ONLY }, 403);
+      }
       let deleted: { id: string }[];
       try {
         const results = await db.batch([
-          abortUnless(db, c.var.user.id, assignerIsAsRead(c.var.user)),
+          abortUnless(
+            db,
+            c.var.user.id,
+            and(assignerIsAsRead(c.var.user), seatIsAsRead(db, { id, userId: seat.userId })) ??
+              sql`0`,
+          ),
           db.delete(leadership).where(eq(leadership.id, id)).returning({ id: leadership.id }),
+          ...(seat.userId && !canGrantAdmin(c.var.user)
+            ? [abortUnless(db, seat.userId, notAdmin())]
+            : []),
         ]);
         deleted = results[1];
       } catch (error) {

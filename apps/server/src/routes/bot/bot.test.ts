@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BOT_TOKEN_TTL_MS } from "@it3k/db/bot-token-rules";
 import { EMPTY_PROFILE } from "@it3k/db/profile";
 import {
   account,
@@ -21,8 +22,11 @@ const WEB = "https://staging.it3kings.com";
 /** Routes with TOKEN issued, as an admin would on the dashboard. */
 async function setup() {
   const t = createTestContext();
+  await t.seedUser("issuer", { role: "admin" });
   await t.db.insert(botToken).values({
     id: "tok",
+    createdBy: "issuer",
+    expiresAt: new Date(Date.now() + BOT_TOKEN_TTL_MS),
     name: "esport",
     prefix: TOKEN.slice(0, 12),
     tokenHash: await hashBotToken(TOKEN),

@@ -1,8 +1,10 @@
 import { BOT_TOKEN_PREFIX } from "@it3k/db/bot-token-rules";
 import { botToken } from "@it3k/db/schema/bot-token";
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { user } from "@it3k/db/schema/auth";
+import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 
+import { notBanned, roleIncludes } from "../policies/actor-sql";
 import type { RouteDeps } from "./current-user";
 
 /** lastUsedAt is a hint, not an audit log: write it at most this often per token. */
@@ -29,7 +31,17 @@ export const requireBotToken = (deps: Pick<RouteDeps, "getDb">) =>
     const [row] = await db
       .select({ id: botToken.id, lastUsedAt: botToken.lastUsedAt })
       .from(botToken)
-      .where(and(eq(botToken.tokenHash, tokenHash), isNull(botToken.revokedAt)));
+      // Only admins issue tokens, so one is worth no more than its issuer.
+      .innerJoin(user, eq(user.id, botToken.createdBy))
+      .where(
+        and(
+          eq(botToken.tokenHash, tokenHash),
+          isNull(botToken.revokedAt),
+          gt(botToken.expiresAt, new Date()),
+          roleIncludes("admin"),
+          notBanned(),
+        ),
+      );
     if (!row) return c.json(UNAUTHORIZED, 401);
 
     const now = Date.now();

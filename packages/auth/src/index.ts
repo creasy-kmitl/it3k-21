@@ -57,7 +57,7 @@ export const IMPERSONATION_MAX_AGE = 60 * 60;
  * admin reshape the target's identity instead -- linking the admin's Discord
  * to the target, changing their email, or signing them out everywhere.
  */
-export const IMPERSONATION_BLOCKED_PATHS: ReadonlySet<string> = new Set([
+const IMPERSONATION_BLOCKED_PATHS: ReadonlySet<string> = new Set([
   "/link-social",
   "/unlink-account",
   "/update-user",
@@ -72,6 +72,29 @@ export const IMPERSONATION_BLOCKED_PATHS: ReadonlySet<string> = new Set([
   "/get-access-token",
   "/refresh-token",
 ]);
+
+/** Endpoints nobody may call: the app has its own, with its own checks and records. */
+export const DISABLED_PATHS = [
+  // Sets any name and picture, past the profile form's rules.
+  "/update-user",
+  // Of the admin plugin, only signing in as someone and banning stay open.
+  "/admin/create-user",
+  "/admin/get-user",
+  "/admin/has-permission",
+  "/admin/list-user-sessions",
+  "/admin/list-users",
+  "/admin/remove-user",
+  "/admin/revoke-user-session",
+  "/admin/revoke-user-sessions",
+  "/admin/set-role",
+  "/admin/set-user-password",
+  "/admin/update-user",
+];
+
+/** Refused while an admin is signed in as someone else, whatever that account may do. */
+export const blockedWhileImpersonating = (path: string) =>
+  IMPERSONATION_BLOCKED_PATHS.has(path) ||
+  (path.startsWith("/admin/") && path !== "/admin/stop-impersonating");
 
 /** Where oAuthProxy opens a session from a profile that the relay encrypted. */
 const PROXY_COMPLETION_PATHS: ReadonlySet<string> = new Set([
@@ -113,6 +136,7 @@ export function createAuth(
         .map((origin) => origin.trim())
         .filter(Boolean),
     ],
+    disabledPaths: DISABLED_PATHS,
     emailAndPassword: { enabled: false },
     socialProviders: {
       google: {
@@ -157,7 +181,7 @@ export function createAuth(
             message: "เครื่องนี้เปิด kiosk อยู่ ใส่ PIN เพื่อออกก่อน",
           });
         }
-        if (!IMPERSONATION_BLOCKED_PATHS.has(ctx.path)) return;
+        if (!blockedWhileImpersonating(ctx.path)) return;
         const session = await getSessionFromCtx(ctx);
         if (session?.session.impersonatedBy) {
           throw new APIError("FORBIDDEN", {

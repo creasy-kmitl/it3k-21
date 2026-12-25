@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { leadership, leadershipSocial, user } from "@it3k/db/schema/index";
+import {
+  leadership,
+  leadershipSocial,
+  session,
+  sportRegistration,
+  sportRegistrationChange,
+  user,
+} from "@it3k/db/schema/index";
 import { eq } from "drizzle-orm";
 import { unlockDepartmentCodes } from "@it3k/db/testing";
 
@@ -389,6 +396,27 @@ describe("PUT /:id/admin", () => {
   });
 });
 
+test("losing or gaining admin ends the sign-in-as sessions it allowed", async () => {
+  await t.seedUser("boss", { role: "admin" });
+  const open = (id: string, userId: string, impersonatedBy: string | null) =>
+    t.db.insert(session).values({
+      id,
+      token: id,
+      userId,
+      impersonatedBy,
+      expiresAt: new Date(Date.now() + 60_000),
+      updatedAt: new Date(),
+    });
+  await open("as-guest", "guest", "boss");
+  await open("own", "boss", null);
+  expect((await send("admin", "PUT", "/boss/admin", { admin: false })).res.status).toBe(200);
+  expect((await t.db.select().from(session)).map((row) => row.id)).toEqual(["own"]);
+
+  await open("as-boss", "boss", "admin");
+  expect((await send("admin", "PUT", "/boss/admin", { admin: true })).res.status).toBe(200);
+  expect((await t.db.select().from(session)).map((row) => row.id)).toEqual(["own"]);
+});
+
 describe("institution", () => {
   const setInstitution = (who: string, id: string, institution: string | null) =>
     send<Record<string, unknown>>(who, "PUT", `/${id}/institution`, { institution });
@@ -423,6 +451,27 @@ describe("institution", () => {
       expect((await setInstitution(who, "guest", "kmitl")).res.status).toBe(403);
     }
     expect((await stored("guest"))?.institution).toBeNull();
+  });
+
+  test("registrations move with the account, and the move is recorded", async () => {
+    await t.seedParticipant("p1", "kmitl");
+    const id = "r-p1";
+    await t.db.insert(sportRegistration).values({
+      id,
+      userId: "p1",
+      divisionId: await t.divisionId("football"),
+      institution: "kmitl",
+    });
+    expect((await setInstitution("admin", "p1", "kmutt")).res.status).toBe(200);
+    const read = async () =>
+      (await t.db.select().from(sportRegistration).where(eq(sportRegistration.id, id)))[0];
+    expect(await read()).toMatchObject({ institution: "kmutt", version: 2 });
+    expect(await t.db.select().from(sportRegistrationChange)).toMatchObject([
+      { registrationId: id, changes: { institution: ["kmitl", "kmutt"] } },
+    ]);
+    // Clearing it leaves what they registered as.
+    expect((await setInstitution("admin", "p1", null)).res.status).toBe(200);
+    expect(await read()).toMatchObject({ institution: "kmutt", version: 2 });
   });
 
   test("only admins change an admin's institution", async () => {

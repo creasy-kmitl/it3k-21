@@ -43,7 +43,8 @@ export async function acceptOnSignup(
   account: { id: string; name: string; email: string },
 ) {
   const invite = await findUsableInvitation(db, account.email);
-  if (!invite) return null;
-  const { seat } = await acceptInvitation(db, invite, account);
+  // Run even without one: it may have been withdrawn after invitedDefaults.
+  const { accepted, seat } = await acceptInvitation(db, invite, account);
+  if (!invite || !accepted) return null;
   return { invitationId: invite.id, kind: invite.kind, seat };
 }

@@ -86,6 +86,10 @@ export const account = sqliteTable(
   (table) => [
     uniqueIndex("account_providerId_accountId_uidx").on(table.providerId, table.accountId),
     index("account_userId_idx").on(table.userId),
+    // One Discord account per person, however many link requests race.
+    uniqueIndex("account_one_discord_uidx")
+      .on(table.userId)
+      .where(sql`${table.providerId} = 'discord'`),
   ],
 );
 
