@@ -192,7 +192,7 @@ export function describeResult(outcome: CheckinOutcome | null, failure: string |
         .join(" · ")
     : "";
   const forceable = outcome && "canForce" in outcome && outcome.canForce ? outcome.person : null;
-  const forceLabel = "เช็คอินโดยไม่มีตั๋ว";
+  const forceLabel = outcome?.code === "not-allowed" ? "เช็คอินให้ทั้งที่ไม่ผ่านเงื่อนไข" : "เช็คอินโดยไม่มีตั๋ว";
   const ticket = outcome && "ticket" in outcome ? outcome.ticket : null;
   return {
     tone,

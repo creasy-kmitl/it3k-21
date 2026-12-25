@@ -35,6 +35,9 @@ export type ScanOutcome =
         | "match-closed"
         | "not-in-match"
         | "not-in-lineup"
+        | "banned"
+        | "rejected"
+        | "needs-staff"
         | "too-early"
         | "closed";
       message: string;
@@ -52,6 +55,9 @@ const OUTCOME_CODES = new Set([
   "match-closed",
   "not-in-match",
   "not-in-lineup",
+  "banned",
+  "rejected",
+  "needs-staff",
   "too-early",
   "closed",
 ]);

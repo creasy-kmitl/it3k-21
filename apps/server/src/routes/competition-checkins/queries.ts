@@ -21,6 +21,8 @@ import {
 import { type SQL, and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
+import { isBanned } from "../../policies/actor-sql";
+import { institutionOf } from "../../policies/institution";
 import { type CheckinWindow, checkinWindow, minPlayers, sideLabel } from "./rules";
 
 /** Matches athletes may still check in to; live, finished and cancelled ones are past it. */
@@ -410,6 +412,44 @@ export async function walkinSide(db: Database, matchId: string, institution: str
       ),
     );
   return rows.length === 1 ? (rows[0]?.participantId ?? null) : null;
+}
+
+/**
+ * Whether an account may still play: banned or not, and for a walk-in, its
+ * registration in the division and the institution it counts for.
+ */
+export async function standingOf(db: Database, userId: string, divisionId: string | null) {
+  const [[account], registrations] = await Promise.all([
+    db
+      .select({
+        institution: user.institution,
+        email: user.email,
+        profile: userProfile.values,
+      })
+      .from(user)
+      .leftJoin(userProfile, eq(userProfile.userId, user.id))
+      .where(eq(user.id, userId)),
+    db
+      .select({
+        divisionId: sportRegistration.divisionId,
+        institution: sportRegistration.institution,
+        status: sportRegistration.status,
+      })
+      .from(sportRegistration)
+      .where(eq(sportRegistration.userId, userId)),
+  ]);
+  if (!account) return null;
+  const approved = registrations.find((row) => row.status === "approved");
+  return {
+    banned: await isBanned(db, userId),
+    rejected: registrations.some(
+      (row) => row.divisionId === divisionId && row.status === "rejected",
+    ),
+    // Registration staff checked the student card of an approved one.
+    ...(approved
+      ? { institution: approved.institution, confirmed: true }
+      : institutionOf({ ...account, declared: account.profile?.institution })),
+  };
 }
 
 /** The athlete as the kiosk shows them: first name, shirt number and picture. */
