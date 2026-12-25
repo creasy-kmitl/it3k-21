@@ -1,6 +1,7 @@
 // An athlete's own sport registrations. Registering needs a submitted
 // participant profile, the student id and a photo of the student card. Both
 // are remembered on the athlete row and offered again on the next form.
+import { isMember } from "@it3k/auth/permissions";
 import type { Database } from "@it3k/db";
 import type { Institution } from "@it3k/db/profile";
 import { user } from "@it3k/db/schema/auth";
@@ -297,7 +298,8 @@ export const createRegistrationRoutes = (
         await db.batch([
           abortUnless(db, me.id, stillOpen ?? sql`0`),
           // The profile's institution becomes the account's on its first registration.
-          ...(me.institution
+          // Not for staff: theirs decides whose athletes they read, so a manager sets it.
+          ...(me.institution || isMember(me.role)
             ? []
             : [db.update(user).set({ institution }).where(eq(user.id, me.id))]),
           rememberStudentCard(db, me.id, studentId, cardId),

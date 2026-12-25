@@ -1,4 +1,4 @@
-import { hasRole, primaryRole } from "@it3k/auth/permissions";
+import { hasRole, isMember, primaryRole } from "@it3k/auth/permissions";
 import type { Database } from "@it3k/db";
 import { user } from "@it3k/db/schema/auth";
 import { HOST_INSTITUTION, INSTITUTION_IDS } from "@it3k/db/profile";
@@ -46,7 +46,12 @@ import { canManageBotTokens } from "../../policies/bot-tokens";
 import { canManagePublicPages } from "../../policies/public-pages";
 import { canManageDepartments } from "../../policies/departments";
 import { canSendEmail } from "../../policies/email";
-import { canSport, sportAccessIsAsRead, sportAccessJson } from "../../policies/sports";
+import {
+  canSport,
+  institutionAfterMove,
+  sportAccessIsAsRead,
+  sportAccessJson,
+} from "../../policies/sports";
 import { usedBytes } from "../files";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 
@@ -61,6 +66,8 @@ const assignmentInput = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.enum(DEPARTMENT_KINDS),
     departmentId: z.string().trim().min(1),
+    /** Confirms a staff account's institution; needs users.setInstitution. */
+    institution: z.enum(INSTITUTION_IDS).nullable().optional(),
   }),
 ]);
 
@@ -265,12 +272,18 @@ export const createUserRoutes = (deps: RouteDeps & MailDeps) =>
         }
 
         const departmentId = "departmentId" in input ? input.departmentId : null;
+        const confirmed = "institution" in input ? input.institution : undefined;
+        if (confirmed !== undefined && !canSport(actor, "users.setInstitution")) {
+          return c.json({ message: "คุณไม่มีสิทธิ์กำหนดสถาบันของบัญชี" }, 403);
+        }
+        let departmentCode: string | null = null;
         if (departmentId) {
           const [found] = await db
-            .select({ id: department.id })
+            .select({ code: department.code })
             .from(department)
             .where(eq(department.id, departmentId));
           if (!found) return c.json({ message: "ไม่พบฝ่ายนี้" }, 404);
+          departmentCode = found.code;
         }
 
         const [current] = await db
@@ -326,6 +339,9 @@ export const createUserRoutes = (deps: RouteDeps & MailDeps) =>
           // the one-seat-per-account and one-holder-per-seat indexes hold.
           await db.batch([
             abortUnless(db, actor.id, assignerIsAsRead(actor)),
+            ...(confirmed !== undefined
+              ? [abortUnless(db, actor.id, sportAccessIsAsRead(actor))]
+              : []),
             abortUnless(db, id, unchanged ?? sql`1`),
             db
               .update(user)
@@ -334,9 +350,11 @@ export const createUserRoutes = (deps: RouteDeps & MailDeps) =>
                 // Seats are not account roles: a head or vicehead is staff.
                 role: isAdmin ? target.role : roleForKind(input.kind),
                 // Seats are KMITL's; mayHoldSeat refused any other institution above.
-                ...(seatRole
-                  ? { institution: sql`coalesce(${user.institution}, ${HOST_INSTITUTION})` }
-                  : {}),
+                institution: seatRole
+                  ? sql`coalesce(${user.institution}, ${HOST_INSTITUTION})`
+                  : confirmed !== undefined
+                    ? confirmed
+                    : institutionAfterMove(departmentCode, isMember(target.role)),
               })
               .where(eq(user.id, id)),
             ...(current && !keepsSeat
