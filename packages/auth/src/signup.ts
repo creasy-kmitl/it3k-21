@@ -15,9 +15,9 @@ export async function refuseSignup(
   db: Database,
   user: NewUser,
 ): Promise<{ error: string; errorDescription: string } | null> {
-  const email = typeof user.email === "string" ? user.email : "";
-  // Google verifies Workspace addresses; an unverified one proves nothing about the domain.
-  if (user.emailVerified === true && isSelfSignupEmail(email)) return null;
+  // An unverified address proves neither its domain nor that it is the one invited.
+  const email = user.emailVerified === true && typeof user.email === "string" ? user.email : "";
+  if (isSelfSignupEmail(email)) return null;
   if (email && (await findUsableInvitation(db, email))) return null;
   return {
     error: INVITE_REQUIRED,

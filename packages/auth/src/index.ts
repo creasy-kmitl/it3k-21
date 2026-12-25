@@ -125,6 +125,9 @@ export function createAuth(
       accountLinking: {
         // A Discord account rarely uses the same address as the Google one.
         allowDifferentEmails: true,
+        // Only a signed-in person links a provider (/link-social). Signing in with
+        // one must not attach it to an account that happens to share its email.
+        disableImplicitLinking: true,
       },
     },
     hooks: {

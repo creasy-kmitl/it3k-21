@@ -61,9 +61,14 @@ describe("refuseSignup", () => {
     }
   });
 
-  test("an unverified institution address needs an invitation too", async () => {
-    const refused = await refuseSignup(t.db, { email: "a@kmitl.ac.th", emailVerified: false });
-    expect(refused?.error).toBe(INVITE_REQUIRED);
+  test("an unverified address is refused, invited or not", async () => {
+    await invite({ email: "friend@gmail.com" });
+    for (const email of ["a@kmitl.ac.th", "friend@gmail.com"]) {
+      for (const emailVerified of [false, undefined]) {
+        const refused = await refuseSignup(t.db, { email, emailVerified });
+        expect(refused?.error).toBe(INVITE_REQUIRED);
+      }
+    }
   });
 
   test("an open invitation lets the address in, whatever its case", async () => {
