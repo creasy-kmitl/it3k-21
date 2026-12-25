@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import { imageAt } from "@/lib/files";
+import { dropEmailDrafts } from "@/lib/email-draft";
 import { authClient } from "@/lib/auth-client";
 import { toastError } from "@/lib/errors";
 import { useSignOutGuard } from "@/lib/sign-out-guard";
@@ -69,6 +70,7 @@ export function useSignOut(client: SignOutClient = authClient) {
           onSuccess: () => {
             // Nothing fetched for this account should outlive its session.
             queryClient.clear();
+            dropEmailDrafts();
             navigate({ to: "/", ignoreBlocker: true });
           },
         },

@@ -172,7 +172,7 @@ async function setup(start: Scoreboard, matches: MatchListItem[] = []) {
           }),
         })}
       >
-        <ScorerPage matchId="m1" />
+        <ScorerPage userId="me" matchId="m1" />
       </ApiProvider>
     </QueryClientProvider>
   ));
@@ -250,7 +250,7 @@ describe("ScorerPage", () => {
     fireEvent.click(within(home).getByRole("button", { name: "+1" }));
     expect(scoreOf("สจล.")).toBe("3");
     expect(await screen.findByText(/รอส่ง 2/)).toBeTruthy();
-    expect(localStorage.getItem("it3k:score-queue:m1")).toContain("score");
+    expect(localStorage.getItem("it3k:score-queue:me:m1")).toContain("score");
 
     server.offline = false;
     await act(async () => {
@@ -426,7 +426,7 @@ describe("ScorerPage", () => {
     await renderAtRoot(() => (
       <QueryClientProvider client={client}>
         <ApiProvider value={fakeApis({ competitionScores: loudFake("competitionScores", api) })}>
-          <ScorerPage matchId="m1" />
+          <ScorerPage userId="me" matchId="m1" />
         </ApiProvider>
       </QueryClientProvider>
     ));

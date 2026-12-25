@@ -2,7 +2,8 @@ import { type RichTextDoc, richTextDocSchema } from "@it3k/db/rich-text";
 
 // An email being written, kept in this tab so a reload or another page does not
 // lose it. It can hold names and addresses, so it is not kept after the tab closes.
-const key = (userId: string) => `it3k:email-draft:${userId}`;
+const PREFIX = "it3k:email-draft:";
+const key = (userId: string) => PREFIX + userId;
 
 export type EmailDraft<Audience> = { subject: string; content: RichTextDoc; audience: Audience };
 
@@ -33,5 +34,17 @@ export function writeEmailDraft(userId: string, draft: EmailDraft<object> | null
     else sessionStorage.removeItem(key(userId));
   } catch {
     // Storage is full or blocked: writing goes on, only without a saved draft.
+  }
+}
+
+/** Forgets every draft in this tab, except the one of `keepUserId` when given. */
+export function dropEmailDrafts(keepUserId?: string) {
+  try {
+    const kept = keepUserId && key(keepUserId);
+    for (const name of Object.keys(sessionStorage)) {
+      if (name.startsWith(PREFIX) && name !== kept) sessionStorage.removeItem(name);
+    }
+  } catch {
+    // Storage is blocked, or this is the server: there are no drafts.
   }
 }
