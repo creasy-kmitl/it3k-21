@@ -28,6 +28,12 @@ const HEADERS: Record<Column, string[]> = {
   fallbackUrl: ["fallback_url", "fallback", "ปลายทางสำรอง"],
 };
 
+/**
+ * Columns people expect to work, which an import cannot set. Ignoring them
+ * would open links their sheet says are locked or closing.
+ */
+const REFUSED_HEADER = /pass|รหัส|expir|หมดอายุ/i;
+
 export const TEMPLATE_ROWS = [
   ["title", "destination", "slug", "tags", "fallback_url"],
   ["บูธ ROV", "https://forms.example.com/rov", "booth-rov", "booth|rov", ""],
@@ -57,6 +63,13 @@ export function parseLinkImport(text: string, shortLinkHost: string): ImportResu
   ) as Record<Column, number>;
   if (index.title < 0 || index.destination < 0) {
     return { ok: false, message: "หัวตารางต้องมีคอลัมน์ title และ destination (ดูไฟล์ตัวอย่าง)" };
+  }
+  const refused = header.filter((name) => REFUSED_HEADER.test(name)).map((name) => name.trim());
+  if (refused.length > 0) {
+    return {
+      ok: false,
+      message: `ตั้งรหัสผ่านหรือวันหมดอายุจากไฟล์ไม่ได้ ลบคอลัมน์ ${refused.join(", ")} ออก แล้วตั้งในแต่ละลิงก์หลังสร้าง`,
+    };
   }
   if (body.length === 0) return { ok: false, message: "ยังไม่มีลิงก์ใต้หัวตาราง" };
   if (body.length > IMPORT_MAX) {

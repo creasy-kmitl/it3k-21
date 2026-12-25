@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { shortLink, shortLinkUnlockAttempt, shortLinkVisitDay } from "@it3k/db/schema/index";
+import { rateLimit, shortLink, shortLinkVisitDay } from "@it3k/db/schema/index";
 import { bangkokDay } from "@it3k/db/short-link-rules";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 
 import { createTestContext } from "../../testing";
 import { createShortLinkRedirect } from "./redirect";
@@ -170,11 +170,35 @@ describe("a link with a password", () => {
     const limited = await unlock("tech2026");
     expect(limited.status).toBe(429);
     expect(limited.headers.get("x-short-link-unlock")).toBe("limited");
-    expect(limited.headers.get("retry-after")).toBe("60");
+    const wait = Number(limited.headers.get("retry-after"));
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThanOrEqual(60);
+  });
+
+  test("a link takes 30 wrong passwords an hour, however they are spread", async () => {
+    await lock();
+    const now = Date.now;
+    const hour = Math.ceil(now() / 3_600_000) * 3_600_000;
+    try {
+      for (let minute = 0; minute < 3; minute++) {
+        Date.now = () => hour + minute * 60_000;
+        for (let i = 0; i < 10; i++) {
+          expect((await unlock("nope")).headers.get("x-short-link-unlock")).toBe("wrong");
+        }
+      }
+      Date.now = () => hour + 3 * 60_000;
+      const limited = await unlock("tech2026");
+      expect(limited.status).toBe(429);
+      expect(limited.headers.get("retry-after")).toBe(String(57 * 60));
+      Date.now = () => hour + 3_600_000;
+      expect((await unlock("tech2026")).status).toBe(302);
+    } finally {
+      Date.now = now;
+    }
   });
 
   const attempts = async () => {
-    const rows = await t.db.select().from(shortLinkUnlockAttempt);
+    const rows = await t.db.select().from(rateLimit).where(like(rateLimit.key, "unlock-minute:%"));
     return rows.reduce((sum, row) => sum + row.count, 0);
   };
 

@@ -417,6 +417,28 @@ describe("passwords", () => {
     );
   });
 
+  test("a password under 8 characters is asked about, and allowed once confirmed", async () => {
+    const link = shortLink({ title: "ลับ" });
+    const { view, updated } = await setup([link]);
+    fireEvent.click(await view.findByRole("button", { name: "ลับ" }));
+    const panel = drawer();
+    fireEvent.click(await within(panel).findByRole("button", { name: "แก้ไข" }));
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "ต้องใส่รหัสผ่านก่อนเปิดลิงก์" }));
+    fireEvent.change(await within(panel).findByLabelText("รหัสผ่านของลิงก์"), {
+      target: { value: "abcd" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "บันทึก" }));
+    const alert = await view.findByRole("alertdialog");
+    expect(alert.textContent).toContain("แนะนำให้ใช้ 8 ตัวขึ้นไป");
+    fireEvent.click(within(alert).getByRole("button", { name: "แก้รหัสผ่าน" }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
+    expect(updated).toHaveLength(0);
+    fireEvent.click(within(panel).getByRole("button", { name: "บันทึก" }));
+    fireEvent.click(await view.findByRole("button", { name: "ใช้รหัสนี้" }));
+    await waitFor(() => expect(updated).toHaveLength(1));
+    expect(updated[0]?.[1]).toMatchObject({ password: "abcd" });
+  });
+
   test("a locked link says so, and its password can be removed", async () => {
     const link = shortLink({ title: "ลับ", hasPassword: true });
     const { view, updated } = await setup([link]);
