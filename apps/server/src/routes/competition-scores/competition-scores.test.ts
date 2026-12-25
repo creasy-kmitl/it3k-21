@@ -1137,4 +1137,25 @@ describe("streaming a score while it is saved", () => {
     await send("tech", "POST", `/${match.id}/events`, { events: [goal(defined(sides[0]).id, 2)] });
     expect(log).toEqual([`match v${match.version + 1}`]);
   });
+
+  test("nor is a sub-match's while its team match hides scores", async () => {
+    const log = record();
+    const { match, sides } = await seedMatch(t, "basketball-5x5-male");
+    const [parent] = await t.db
+      .insert(competitionMatch)
+      .values({
+        divisionId: match.divisionId,
+        stageName: "ทีม",
+        status: "live",
+        hideLiveScore: true,
+      })
+      .returning();
+    await t.db
+      .update(competitionMatch)
+      .set({ parentMatchId: defined(parent).id, subOrder: 1 })
+      .where(eq(competitionMatch.id, match.id));
+
+    await send("tech", "POST", `/${match.id}/events`, { events: [goal(defined(sides[0]).id, 2)] });
+    expect(log).toEqual([`match v${match.version + 1}`]);
+  });
 });

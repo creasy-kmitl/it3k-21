@@ -1,6 +1,6 @@
 // Shared public reads used by both the REST endpoints and the WebSocket
-// broadcaster, so `isScoreHidden` and `redactPublicMatch` apply identically to
-// every payload regardless of transport.
+// broadcaster, so `isScoreHidden` applies identically to every payload
+// regardless of transport.
 import type { Database } from "@it3k/db";
 import { computeMedals, divisionCountsForMedals } from "@it3k/db/medals";
 import { INSTITUTION_IDS } from "@it3k/db/profile";
@@ -24,7 +24,6 @@ import {
   isScoreHidden,
   publicTeam,
   publicTimeline,
-  redactPublicMatch,
   selectMatches,
   teamColumns,
   topLevel,
@@ -76,78 +75,84 @@ export async function readPublicMatchPage(db: Database, id: string) {
 
   const hidden = isScoreHidden(match);
   const teamIds = match.sides.flatMap((side) => (side.team ? [side.team.id] : []));
-  const [members, lineup, officials, referees, images, rules, subMatches, state] = await Promise.all([
-    teamIds.length === 0
-      ? []
-      : db
-          .select({
-            teamId: competitionTeamMember.teamId,
-            registrationId: competitionTeamMember.registrationId,
-            name: competitionTeamMember.displayName,
-            shirtNumber: sportRegistration.shirtNumber,
-          })
-          .from(competitionTeamMember)
-          .innerJoin(
-            sportRegistration,
-            eq(sportRegistration.id, competitionTeamMember.registrationId),
-          )
-          .where(inArray(competitionTeamMember.teamId, teamIds))
-          .orderBy(
-            asc(competitionTeamMember.sortOrder),
-            asc(sportRegistration.shirtNumber),
-            asc(competitionTeamMember.displayName),
-          ),
-    db
-      .select({
-        participantId: competitionLineup.participantId,
-        registrationId: competitionLineup.registrationId,
-        role: competitionLineup.role,
-      })
-      .from(competitionLineup)
-      .where(eq(competitionLineup.matchId, id)),
-    teamIds.length === 0
-      ? []
-      : db
-          .select({
-            teamId: competitionTeamOfficial.teamId,
-            name: competitionTeamOfficial.name,
-            position: competitionTeamOfficial.position,
-            description: competitionTeamOfficial.description,
-            photoUrl: competitionTeamOfficial.photoUrl,
-          })
-          .from(competitionTeamOfficial)
-          .where(inArray(competitionTeamOfficial.teamId, teamIds))
-          .orderBy(asc(competitionTeamOfficial.sortOrder), asc(competitionTeamOfficial.name)),
-    db
-      .select({ name: competitionMatchReferee.name, role: competitionMatchReferee.role })
-      .from(competitionMatchReferee)
-      .where(eq(competitionMatchReferee.matchId, id))
-      .orderBy(asc(competitionMatchReferee.sortOrder), asc(competitionMatchReferee.name)),
-    db
-      .select({
-        id: competitionMatchImage.id,
-        url: competitionMatchImage.url,
-        caption: competitionMatchImage.caption,
-        isCover: competitionMatchImage.isCover,
-      })
-      .from(competitionMatchImage)
-      .where(eq(competitionMatchImage.matchId, id))
-      .orderBy(desc(competitionMatchImage.isCover), asc(competitionMatchImage.sortOrder)),
-    // The division's own rules, else its sport's.
-    db
-      .select({ divisionId: sportRule.divisionId, markdown: sportRule.markdown })
-      .from(sportRule)
-      .where(
-        or(eq(sportRule.divisionId, match.division.id), eq(sportRule.sportId, match.sport.id)),
+  const [members, lineup, officials, referees, images, rules, subMatches, state] =
+    await Promise.all([
+      teamIds.length === 0
+        ? []
+        : db
+            .select({
+              teamId: competitionTeamMember.teamId,
+              registrationId: competitionTeamMember.registrationId,
+              name: competitionTeamMember.displayName,
+              shirtNumber: sportRegistration.shirtNumber,
+            })
+            .from(competitionTeamMember)
+            .innerJoin(
+              sportRegistration,
+              eq(sportRegistration.id, competitionTeamMember.registrationId),
+            )
+            .where(inArray(competitionTeamMember.teamId, teamIds))
+            .orderBy(
+              asc(competitionTeamMember.sortOrder),
+              asc(sportRegistration.shirtNumber),
+              asc(competitionTeamMember.displayName),
+            ),
+      db
+        .select({
+          participantId: competitionLineup.participantId,
+          registrationId: competitionLineup.registrationId,
+          role: competitionLineup.role,
+        })
+        .from(competitionLineup)
+        .where(eq(competitionLineup.matchId, id)),
+      teamIds.length === 0
+        ? []
+        : db
+            .select({
+              teamId: competitionTeamOfficial.teamId,
+              name: competitionTeamOfficial.name,
+              position: competitionTeamOfficial.position,
+              description: competitionTeamOfficial.description,
+              photoUrl: competitionTeamOfficial.photoUrl,
+            })
+            .from(competitionTeamOfficial)
+            .where(inArray(competitionTeamOfficial.teamId, teamIds))
+            .orderBy(asc(competitionTeamOfficial.sortOrder), asc(competitionTeamOfficial.name)),
+      db
+        .select({ name: competitionMatchReferee.name, role: competitionMatchReferee.role })
+        .from(competitionMatchReferee)
+        .where(eq(competitionMatchReferee.matchId, id))
+        .orderBy(asc(competitionMatchReferee.sortOrder), asc(competitionMatchReferee.name)),
+      db
+        .select({
+          id: competitionMatchImage.id,
+          url: competitionMatchImage.url,
+          caption: competitionMatchImage.caption,
+          isCover: competitionMatchImage.isCover,
+        })
+        .from(competitionMatchImage)
+        .where(eq(competitionMatchImage.matchId, id))
+        .orderBy(desc(competitionMatchImage.isCover), asc(competitionMatchImage.sortOrder)),
+      // The division's own rules, else its sport's.
+      db
+        .select({ divisionId: sportRule.divisionId, markdown: sportRule.markdown })
+        .from(sportRule)
+        .where(
+          or(eq(sportRule.divisionId, match.division.id), eq(sportRule.sportId, match.sport.id)),
+        ),
+      selectMatches(
+        db,
+        eq(competitionMatch.parentMatchId, id),
+        [asc(competitionMatch.subOrder)],
+        50,
       ),
-    selectMatches(db, eq(competitionMatch.parentMatchId, id), [asc(competitionMatch.subOrder)], 50),
-    hidden
-      ? []
-      : db
-          .select({ liveState: competitionMatch.liveState })
-          .from(competitionMatch)
-          .where(eq(competitionMatch.id, id)),
-  ]);
+      hidden
+        ? []
+        : db
+            .select({ liveState: competitionMatch.liveState })
+            .from(competitionMatch)
+            .where(eq(competitionMatch.id, id)),
+    ]);
 
   const roles = new Map(
     lineup.map((row) => [`${row.participantId}:${row.registrationId}`, row.role]),
@@ -186,7 +191,7 @@ export async function readPublicMatchPage(db: Database, id: string) {
     images,
     rules: rule?.markdown ?? null,
     timeline: hidden ? [] : publicTimeline(state[0]?.liveState ?? null, athletes),
-    subMatches: hidden ? subMatches.map(redactPublicMatch) : subMatches,
+    subMatches,
   };
 }
 

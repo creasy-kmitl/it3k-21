@@ -476,7 +476,7 @@ describe("match page", () => {
         },
       ],
     );
-    await match(
+    const rubber = await match(
       football.id,
       [kmitl, kmutt],
       {
@@ -533,6 +533,13 @@ describe("match page", () => {
     expect(detailLive.body.subMatches[0]?.outcome).toBeNull();
     expectRedactedSides(defined(detailLive.body.subMatches[0]).sides);
 
+    // Nor does the sub-match's own page give them away, though it has finished.
+    const rubberLive = await get<Match & { timeline: Json[] }>(`/matches/${rubber.id}`);
+    expect(rubberLive.body.outcome).toBeNull();
+    expect(rubberLive.body.live).toBeNull();
+    expect(rubberLive.body.timeline).toEqual([]);
+    expectRedactedSides(rubberLive.body.sides);
+
     // Once finished, every endpoint reveals the full score, detail, resultValue, rank, outcome, live and timeline.
     await t.db
       .update(competitionMatch)
@@ -585,6 +592,8 @@ describe("match page", () => {
       },
     ]);
     expect(detailDone.body.subMatches[0]?.sides[0]?.score).toBe(11);
+    const rubberDone = await get<Match>(`/matches/${rubber.id}`);
+    expect(rubberDone.body.sides.map((side) => side.score)).toEqual([11, 7]);
   });
 });
 

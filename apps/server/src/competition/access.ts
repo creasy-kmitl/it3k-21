@@ -10,6 +10,8 @@ import {
 } from "@it3k/db/schema/index";
 import { type SQL, and, asc, eq, sql } from "drizzle-orm";
 
+import { hiddenByParent } from "../routes/public-competition/queries";
+
 export type LoadedMatch = NonNullable<Awaited<ReturnType<typeof loadMatch>>>;
 
 /** A match with its division and sides in slot order; null when there is none. */
@@ -18,6 +20,7 @@ export async function loadMatch(db: Database, matchId: string) {
     db
       .select({
         match: competitionMatch,
+        hiddenByParent,
         division: {
           id: sportDivision.id,
           code: sportDivision.code,
@@ -47,6 +50,7 @@ export async function loadMatch(db: Database, matchId: string) {
   if (!row) return null;
   return {
     ...row.match,
+    hiddenByParent: row.hiddenByParent,
     division: row.division,
     participants,
     scoring: resolveScoringConfig(row.match, row.division),
