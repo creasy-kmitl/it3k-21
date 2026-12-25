@@ -28,6 +28,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { limitJsonBody } from "../../middleware/json-body-limit";
 import type { MailDeps } from "../../email/mailer";
 import { emailRoleGranted } from "../../email/role-granted";
 import {
@@ -410,6 +411,7 @@ export const createLeadershipRoutes = (deps: LeadershipDeps) =>
     .use(requireJsonPosts)
     .use(requireUser(deps))
     .use(requireMember)
+    .use(limitJsonBody)
 
     .get("/", validate("query", listQuery), async (c) => {
       const { q, departmentId, page } = c.req.valid("query");

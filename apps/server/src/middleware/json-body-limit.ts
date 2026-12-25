@@ -6,7 +6,8 @@ export const MAX_JSON_BODY_SIZE = 64 * 1024;
 export function jsonBodyLimit(maxBytes: number) {
   return createMiddleware(async (c, next) => {
     if (["GET", "HEAD", "OPTIONS"].includes(c.req.method) || !c.req.raw.body) return next();
-    const tooLarge = () => c.json({ message: `ข้อมูลที่ส่งมีขนาดเกิน ${maxBytes / 1024} KiB` }, 413);
+    const tooLarge = () =>
+      c.json({ message: `ข้อมูลที่ส่งมีขนาดเกิน ${Math.floor(maxBytes / 1024)} KiB` }, 413);
     const length = c.req.header("content-length");
     if (length && /^\d+$/.test(length) && Number(length) > maxBytes) return tooLarge();
 

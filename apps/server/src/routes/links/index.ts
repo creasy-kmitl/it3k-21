@@ -41,6 +41,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { jsonBodyLimit } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
 import {
   canCreateLinks,
@@ -136,6 +137,9 @@ const createInput = z.strictObject({
   tags: tags.default([]),
   password: password.optional(),
 });
+
+/** Room for BULK_MAX links, each with two addresses of DESTINATION_MAX. */
+const LINKS_BODY_LIMIT = 1024 * 1024;
 
 // No passwords in bulk: hashing one per row would cost a Worker a hundred
 // slow hashes in one request. A row that sends one is refused, not stripped,
@@ -371,6 +375,7 @@ export const createLinkRoutes = (deps: LinkRouteDeps) => {
       .use(requireJsonPosts)
       .use(requireUser(deps))
       .use(requireMember)
+      .use(jsonBodyLimit(LINKS_BODY_LIMIT))
 
       .get("/", validate("query", listQuery), async (c) => {
         const { q, mine, tag } = c.req.valid("query");

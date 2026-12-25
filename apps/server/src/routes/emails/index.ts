@@ -36,6 +36,7 @@ import {
   requireJsonPosts,
   requireUser,
 } from "../../middleware/current-user";
+import { jsonBodyLimit } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
 import { notBanned } from "../../policies/actor-sql";
 import { canSendEmail, canSendEmailIsAsRead } from "../../policies/email";
@@ -215,11 +216,7 @@ export const createEmailRoutes = (deps: EmailDeps) =>
     .use(requireJsonPosts)
     .use(requireUser(deps))
     .use(requireEmailAccess)
-    .use(async (c, next) => {
-      const length = Number(c.req.header("content-length") ?? 0);
-      if (length > MAX_BODY_BYTES) return c.json({ message: "เนื้อหายาวเกินไป" }, 413);
-      await next();
-    })
+    .use(jsonBodyLimit(MAX_BODY_BYTES))
 
     // Sports, divisions and events to pick an audience from.
     .get("/audiences", async (c) => {

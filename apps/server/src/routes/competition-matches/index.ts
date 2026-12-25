@@ -42,6 +42,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { canSport } from "../../policies/sports";
@@ -245,6 +246,7 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
     .use(requireJsonPosts)
     .use(requireUser(deps))
     .use(requireMember)
+    .use(limitJsonBody)
     .use(allowSport("competition.read"))
 
     .route("/groups", createGroupRoutes())
@@ -448,7 +450,9 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
         const [row] = await db
           .select({ id: competitionGroup.id, name: competitionGroup.name })
           .from(competitionGroup)
-          .where(and(eq(competitionGroup.id, groupId), eq(competitionGroup.divisionId, divisionId)));
+          .where(
+            and(eq(competitionGroup.id, groupId), eq(competitionGroup.divisionId, divisionId)),
+          );
         return row ?? null;
       };
 
@@ -1006,11 +1010,11 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
           return c.json({ message: staleOr(error) }, 409);
         }
         const created = await detailOrThrow(db, id);
-      if (deps.live) {
-        const live = deps.live;
-        await scheduleBroadcast(c, () => live.publishLive(db));
-      }
-      return c.json({ match: created }, 201);
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishLive(db));
+        }
+        return c.json({ match: created }, 201);
       },
     )
 
@@ -1114,11 +1118,11 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
           return c.json({ message: staleOr(error) }, 409);
         }
         const created = await detailOrThrow(db, id);
-      if (deps.live) {
-        const live = deps.live;
-        await scheduleBroadcast(c, () => live.publishLive(db));
-      }
-      return c.json({ match: created }, 201);
+        if (deps.live) {
+          const live = deps.live;
+          await scheduleBroadcast(c, () => live.publishLive(db));
+        }
+        return c.json({ match: created }, 201);
       },
     )
 
