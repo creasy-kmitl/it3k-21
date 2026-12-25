@@ -5,6 +5,7 @@ import { uploadedFile } from "@it3k/db/schema/profile";
 import type { ImagesBinding, ReadableStream as WorkerStream } from "@cloudflare/workers-types";
 import { and, eq } from "drizzle-orm";
 
+import { HOUR_MS, takeUse } from "../../rate-limit";
 import type { FileStore, StoredFile } from "./storage";
 
 export const VARIANT_TYPE = "image/webp";
@@ -54,6 +55,9 @@ export async function imageVariant(
   try {
     const stored = await store.download(key);
     if (stored) return stored;
+    // Only a size that keeps failing is asked for again; stop trying for a while.
+    const tries = { key: `variant:${file.id}:${width}`, limit: 5, windowMs: HOUR_MS };
+    if (!(await takeUse(db, tries)).allowed) return null;
     const source = await store.download(file.key);
     if (!source) return null;
     await store.put(key, await resize(source.body, width), VARIANT_TYPE);

@@ -3,6 +3,9 @@ import type { Database } from "@it3k/db";
 import { rateLimit } from "@it3k/db/schema/rate-limit";
 import { and, eq, lt, sql } from "drizzle-orm";
 
+export const HOUR_MS = 60 * 60 * 1000;
+export const DAY_MS = 24 * HOUR_MS;
+
 export type RateLimit = { key: string; limit: number; windowMs: number };
 
 const windowEnd = (windowMs: number, now: number) =>

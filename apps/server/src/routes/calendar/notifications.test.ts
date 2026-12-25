@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { rateLimit } from "@it3k/db/schema/rate-limit";
+
 import { createTestContext, readJson } from "../../testing";
 import { createCalendarRoutes } from ".";
 
@@ -129,6 +131,23 @@ describe("notifications", () => {
       "reschedule",
       "collaboration",
     ]);
+  });
+
+  test("changes that tell others are limited; the rest are not", async () => {
+    await create();
+    await t.db.update(rateLimit).set({ count: 200 });
+    const attempt = async (ownerId: string | null) =>
+      (
+        await send("planner", "POST", "/items", {
+          title: "x",
+          startAt: START,
+          endAt: START + HOUR,
+          ownerId,
+        })
+      ).res.status;
+    expect(await attempt("owner")).toBe(429);
+    expect(await attempt(null)).toBe(201);
+    expect((await inbox("owner")).unread).toBe(1);
   });
 
   test("an unchanged collaborator list sends nothing new", async () => {

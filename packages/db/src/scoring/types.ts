@@ -3,8 +3,9 @@
 // replay the events that are left.
 import { z } from "zod";
 
-const participantId = z.string().min(1);
-const registrationId = z.string().min(1).nullable();
+// Kept in the timeline that public pages load, so no longer than an id is.
+const participantId = z.string().min(1).max(64);
+const registrationId = z.string().min(1).max(64).nullable();
 const game = z.number().int().min(1).max(10);
 
 export const SCORE_STATS = ["foul", "timeout", "yellow", "red"] as const;

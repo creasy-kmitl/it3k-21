@@ -12,6 +12,7 @@ import {
   type EmailAudience,
   emailAudienceSchema,
   emailCampaign,
+  MAX_DAILY_EMAIL_RECIPIENTS,
   MAX_EMAIL_RECIPIENTS,
   MAX_EMAIL_SUBJECT,
 } from "@it3k/db/schema/email";
@@ -32,7 +33,8 @@ import { type SQLWrapper, and, asc, desc, eq, inArray, isNotNull, or, sql } from
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 
-import type { MailDeps } from "../../email/mailer";
+import { type MailDeps, mailName } from "../../email/mailer";
+import { DAY_MS } from "../../rate-limit";
 import {
   type CurrentUserEnv,
   type RouteDeps,
@@ -64,6 +66,8 @@ const composeInput = z.strictObject({
 
 const recipientsQuery = z.strictObject({ q: z.string().trim().min(1).max(64) });
 
+const DAILY_TOTAL = `อีเมลจากทีมงานรวมกันส่งได้ไม่เกิน ${MAX_DAILY_EMAIL_RECIPIENTS.toLocaleString("th-TH")} คนใน 24 ชั่วโมง ลองใหม่พรุ่งนี้`;
+
 type Compose = z.infer<typeof composeInput>;
 
 const personInstitution = sql<string | null>`${institutionSql()}`;
@@ -75,6 +79,10 @@ const selfDeclared = (rows: { email: string; institution: Institution | null }[]
 function institutionFilter(column: SQLWrapper, list: Institution[]) {
   return list.length ? inArray(column, list) : undefined;
 }
+
+/** Room under the daily total for `adding` more recipients. */
+const underDailyTotal = (adding: number) =>
+  sql`(select coalesce(sum(${emailCampaign.recipientCount}), 0) from ${emailCampaign} where ${emailCampaign.createdAt} > ${Date.now() - DAY_MS}) + ${adding} <= ${MAX_DAILY_EMAIL_RECIPIENTS}`;
 
 type Resolved =
   | { recipients: Recipient[]; selfDeclared: number }
@@ -164,7 +172,7 @@ async function resolveRecipients(db: Database, audience: EmailAudience): Promise
     // `abort-unless:` placeholders and other non-addresses never get mail.
     if (!key.includes("@") || key.startsWith("abort-unless:") || seen.has(key)) continue;
     seen.add(key);
-    recipients.push({ email: row.email.trim(), name: row.name || null });
+    recipients.push({ email: row.email.trim(), name: mailName(row.name) });
   }
   return { recipients, selfDeclared: declared };
 }
@@ -330,10 +338,15 @@ export const createEmailRoutes = (deps: EmailDeps) =>
           400,
         );
       }
+      const [room] = await db.all<{ ok: number }>(
+        sql`select ${underDailyTotal(recipients.length)} as ok`,
+      );
+      if (!room?.ok) return c.json({ message: DAILY_TOTAL }, 429);
       const id = crypto.randomUUID();
       try {
         await db.batch([
           abortUnless(db, actor.id, canSendEmailIsAsRead(actor)),
+          abortUnless(db, actor.id, underDailyTotal(recipients.length)),
           db.insert(emailCampaign).values({
             id,
             subject: input.subject,

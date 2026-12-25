@@ -73,6 +73,23 @@ describe("QR presets", () => {
     }
   });
 
+  test("each person keeps so many, and so much logo data", async () => {
+    const logo = (length: number) => ({
+      ...DESIGN,
+      logo: { dataUrl: `data:image/png;base64,${"A".repeat(length)}`, size: 0.2 },
+    });
+    const add = async (who: string, design: object) =>
+      (await send(who, "POST", "/", { name: "x", design })).res.status;
+    for (let i = 0; i < 3; i += 1) expect(await add("art", logo(900_000))).toBe(201);
+    expect(await add("art", logo(900_000))).toBe(409);
+    const small = await save();
+    const grown = await send("art", "PATCH", `/${small.id}`, { design: logo(900_000) });
+    expect(grown.res.status).toBe(409);
+    for (let i = 0; i < 16; i += 1) expect(await add("art", DESIGN)).toBe(201);
+    expect(await add("art", DESIGN)).toBe(409);
+    expect(await add("art-2", DESIGN)).toBe(201);
+  });
+
   test("the owner, admins and Tech/Live edit and delete; others cannot", async () => {
     const preset = await save();
     expect((await send("art-2", "PATCH", `/${preset.id}`, { name: "mine" })).res.status).toBe(403);

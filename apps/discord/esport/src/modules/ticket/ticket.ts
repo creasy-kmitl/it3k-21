@@ -13,6 +13,9 @@ import { ButtonComponent, Discord } from "discordx";
 import { store } from "../../lib/context";
 import { isTicketScope, roleStoreKey } from "../../lib/layout";
 import { notice, respond } from "../../lib/replies";
+import { createTickets } from "../../lib/tickets";
+
+const tickets = createTickets(store);
 
 /** Discord caps thread names at 100 characters. */
 const ticketName = (username: string) => `ticket-${username}`.slice(0, 100);
@@ -35,25 +38,38 @@ export class TicketButtons {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const name = ticketName(interaction.user.username);
-    const active = await channel.threads.fetchActive();
-    const open = active.threads.find(
-      (thread) => thread.name === name && thread.parentId === channel.id,
-    );
-    if (open) {
+    const answer = await tickets.open(scope, interaction.user.id, {
+      isOpen: async (id) => (await channel.threads.fetchActive()).threads.has(id),
+      create: async () => {
+        const created = await channel.threads.create({
+          name,
+          type: ChannelType.PrivateThread,
+          invitable: false,
+          autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
+          reason: `ticket ของ ${interaction.user.tag}`,
+        });
+        return created.id;
+      },
+    });
+    if (answer.kind === "open") {
       await respond(interaction, "warning", {
         title: "คุณมี ticket ที่ยังเปิดอยู่",
-        description: `คุยต่อได้ที่ <#${open.id}>`,
+        description: `คุยต่อได้ที่ <#${answer.threadId}>`,
       });
       return;
     }
-
-    const thread = await channel.threads.create({
-      name,
-      type: ChannelType.PrivateThread,
-      invitable: false,
-      autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
-      reason: `ticket ของ ${interaction.user.tag}`,
-    });
+    if (answer.kind === "busy" || answer.kind === "wait") {
+      await respond(interaction, "warning", {
+        title: "ยังเปิด ticket ใหม่ไม่ได้",
+        description:
+          answer.kind === "busy"
+            ? "กำลังเปิด ticket ให้อยู่ รอสักครู่"
+            : `เพิ่งเปิด ticket ไป ลองใหม่ในอีก ${answer.minutes} นาที`,
+      });
+      return;
+    }
+    const thread = await channel.threads.fetch(answer.threadId);
+    if (!thread) throw new Error("Ticket thread vanished");
     await thread.members.add(interaction.user.id);
 
     const staffRole = store().getId(roleStoreKey("staff"));
