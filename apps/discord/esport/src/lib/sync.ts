@@ -8,15 +8,13 @@ import { roleStoreKey } from "./layout";
 import { planRoleChange, rolesFor } from "./member-roles";
 import { nicknameFor } from "./nickname";
 import { reasonOf } from "./replies";
-import type { LinkedMember, NicknameOutcome, SyncOutcome } from "./verify-report";
+import type { NicknameOutcome, SyncOutcome } from "./verify-report";
 
 export type SyncResult = { linked: false; linkUrl: string } | ({ linked: true } & SyncOutcome);
 
 /** Throws when the API cannot be reached; everything after that is reported, not thrown. */
 export async function syncMember(member: GuildMember, reason: string): Promise<SyncResult> {
   const info = await fetchMember(currentEndpoint(), member.id);
-  if (!info.linked) return { linked: false, linkUrl: info.linkUrl };
-
   const change = planRoleChange(rolesFor(info), new Set(member.roles.cache.keys()), (key) =>
     store().getId(roleStoreKey(key)),
   );
@@ -27,10 +25,15 @@ export async function syncMember(member: GuildMember, reason: string): Promise<S
   } catch (error) {
     roleError = `บอทอาจไม่มีสิทธิ์ Manage Roles หรือยศของบอทอยู่ต่ำกว่ายศที่ต้องให้ (${reasonOf(error)})`;
   }
+  // After the role change: an account unlinked on the web keeps no managed role.
+  if (!info.linked) {
+    if (roleError) console.warn(`[esport-bot] unlinked ${member.id} keeps roles: ${roleError}`);
+    return { linked: false, linkUrl: info.linkUrl };
+  }
 
   return {
     linked: true,
-    info: info as LinkedMember,
+    info,
     keep: roleError ? [] : change.keep,
     removed: roleError ? [] : change.remove,
     roleError,

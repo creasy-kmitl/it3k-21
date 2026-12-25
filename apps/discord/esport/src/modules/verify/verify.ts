@@ -1,6 +1,7 @@
 import { type ButtonInteraction, MessageFlags } from "discord.js";
 import { type ArgsOf, ButtonComponent, Discord, On } from "discordx";
 
+import { ENV } from "../../env";
 import { store } from "../../lib/context";
 import { roleStoreKey } from "../../lib/layout";
 import { reasonOf, respond } from "../../lib/replies";
@@ -63,7 +64,8 @@ export class VerifyButton {
    */
   @On({ event: "guildMemberAdd" })
   async autoSync([member]: ArgsOf<"guildMemberAdd">) {
-    if (member.user.bot) return;
+    // Only the event's own guild: a nickname says who the member is in it3k.
+    if (member.user.bot || member.guild.id !== ENV.DISCORD_GUILD_ID) return;
     try {
       await syncMember(member, "เข้าเซิร์ฟเวอร์: ซิงก์กับระบบ IT3K");
     } catch (error) {

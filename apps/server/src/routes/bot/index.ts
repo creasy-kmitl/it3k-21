@@ -5,6 +5,7 @@
 import { DISCORD } from "@it3k/auth";
 import { account, user } from "@it3k/db/schema/auth";
 import { department } from "@it3k/db/schema/department";
+import { leadership } from "@it3k/db/schema/leadership";
 import { userProfile } from "@it3k/db/schema/profile";
 import { sport, sportDivision, sportRegistration } from "@it3k/db/schema/sport";
 import { and, eq } from "drizzle-orm";
@@ -45,12 +46,14 @@ export const createBotRoutes = (deps: BotDeps) =>
           institution: user.institution,
           department: department.name,
           departmentCode: department.code,
+          leadershipRole: leadership.role,
           profile: userProfile.values,
           draft: userProfile.draft,
         })
         .from(account)
         .innerJoin(user, eq(user.id, account.userId))
         .leftJoin(department, eq(department.id, user.departmentId))
+        .leftJoin(leadership, eq(leadership.userId, user.id))
         .leftJoin(userProfile, eq(userProfile.userId, user.id))
         .where(and(eq(account.providerId, DISCORD), eq(account.accountId, discordUserId)));
       if (!owner) {
@@ -82,6 +85,8 @@ export const createBotRoutes = (deps: BotDeps) =>
       const staff = isEsportsDiscordStaff({
         role: owner.role,
         departmentCode: owner.departmentCode,
+        leadershipRole: owner.leadershipRole,
+        institution: owner.institution,
         banned,
       });
       // The submitted profile's nickname, else what they have typed so far.

@@ -7,9 +7,12 @@ import { Events, IntentsBitField } from "discord.js";
 import { Client } from "discordx";
 
 import { ENV } from "./env";
+import { fetchMember } from "./lib/api";
+import { currentEndpoint, currentMode, store } from "./lib/context";
+import { roleStoreKey } from "./lib/layout";
 import { MODE_LABEL } from "./lib/mode";
-import { currentMode, store } from "./lib/context";
-import { respondError } from "./lib/replies";
+import { reasonOf, respondError } from "./lib/replies";
+import { sweepRoles } from "./lib/role-sweep";
 
 export const bot = new Client({
   intents: [
@@ -24,6 +27,47 @@ export const bot = new Client({
   botGuilds: [ENV.DISCORD_GUILD_ID],
 });
 
+const SWEEP_EVERY_MS = 15 * 60 * 1000;
+
+/** Takes back roles it3k no longer gives, now and then every SWEEP_EVERY_MS. */
+async function keepRolesCurrent() {
+  try {
+    const guild = await bot.guilds.fetch(ENV.DISCORD_GUILD_ID);
+    const members = await guild.members.fetch();
+    // One endpoint for the whole round, even if someone runs /mode meanwhile.
+    const endpoint = currentEndpoint();
+    const result = await sweepRoles(
+      members
+        .filter((member) => !member.user.bot)
+        .map((member) => ({
+          id: member.id,
+          roleIds: () => new Set(member.roles.cache.keys()),
+          removeRoles: (roleIds: string[]) =>
+            member.roles.remove(roleIds, "ไม่มีสิทธิ์นี้ในระบบ IT3K แล้ว"),
+        })),
+      (memberId) => fetchMember(endpoint, memberId),
+      (key) => store().getId(roleStoreKey(key)),
+    );
+    if (result.status === "stopped") {
+      console.warn(
+        `[esport-bot] role check stopped: ${result.unlinked} of ${result.checked} members are not in it3k ${MODE_LABEL[currentMode()]}; is /mode right?`,
+      );
+    }
+    if (result.status === "done") {
+      for (const { memberId, roleIds, error } of result.removals) {
+        const what = `roles ${roleIds.join(", ")} from ${memberId}`;
+        if (error) console.warn(`[esport-bot] could not remove ${what}: ${error}`);
+        else console.log(`[esport-bot] removed ${what}`);
+      }
+    }
+  } catch (error) {
+    console.warn(`[esport-bot] role check failed: ${reasonOf(error)}`);
+  } finally {
+    // After the round, so two never overlap.
+    setTimeout(() => void keepRolesCurrent(), SWEEP_EVERY_MS);
+  }
+}
+
 bot.once(Events.ClientReady, async () => {
   await bot.initApplicationCommands();
   if (store().initDone()) {
@@ -33,6 +77,7 @@ bot.once(Events.ClientReady, async () => {
     await Promise.all(commands.filter((c) => c.name === "init").map((c) => c.delete()));
   }
   console.log(`[esport-bot] ready as ${bot.user?.tag}, mode ${MODE_LABEL[currentMode()]}`);
+  void keepRolesCurrent();
 });
 
 bot.on(Events.InteractionCreate, async (interaction) => {

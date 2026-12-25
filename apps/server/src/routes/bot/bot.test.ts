@@ -167,6 +167,21 @@ describe("GET /members/:discordUserId", () => {
     });
   });
 
+  test("กีฬา staff are its staff only at the host institution", async () => {
+    const { t, app } = await setup();
+    const cases = [
+      ["kmitl", "423456789012345678", true],
+      ["kmutt", "523456789012345678", false],
+      [null, "623456789012345678", false],
+    ] as const;
+    for (const [institution, discordId, staff] of cases) {
+      const id = `sports-${institution}`;
+      await t.seedUser(id, { department: "กีฬา", ...(institution ? { institution } : {}) });
+      await link(t, id, discordId);
+      expect((await member(app, discordId)).body).toMatchObject({ staff });
+    }
+  });
+
   test("an admin counts as staff; a participant does not", async () => {
     const { t, app } = await setup();
     await t.seedUser("ad", { role: "admin" });

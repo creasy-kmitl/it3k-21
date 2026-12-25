@@ -2,23 +2,28 @@
 // and the bot (routes/bot) gives its Staff role by the same rule.
 //
 //   admin                                              staff
-//   member of a department with esportsDiscordStaff    staff (Tech/Live and กีฬา, heads included)
+//   member of a department with esportsDiscordStaff    staff (Tech/Live and กีฬา, heads included),
+//                                                      if they may keep score for every institution
 //   anyone with an esports registration not rejected   athlete
 //   everyone else                                      not shown
-import { hasRole, isMember } from "@it3k/auth/permissions";
+import { hasRole } from "@it3k/auth/permissions";
 import type { Database } from "@it3k/db";
 import { sportDivision, sportRegistration } from "@it3k/db/schema/sport";
 import { and, eq, ne } from "drizzle-orm";
 
-import type { CurrentUser } from "../middleware/current-user";
 import { hasCapability } from "./department-capabilities";
+import { type SportActor, canSport } from "./sports";
 
-export type EsportsDiscordActor = Pick<CurrentUser, "role" | "departmentCode" | "banned">;
-
-export function isEsportsDiscordStaff(actor: EsportsDiscordActor | null): boolean {
+/**
+ * The Staff role opens every institution's team rooms, so it needs the same
+ * reach on the web: กีฬา staff of another institution, or of none, have not.
+ */
+export function isEsportsDiscordStaff(actor: SportActor | null): boolean {
   if (!actor || actor.banned) return false;
   if (hasRole(actor.role, "admin")) return true;
-  return isMember(actor.role) && hasCapability(actor.departmentCode, "esportsDiscordStaff");
+  return (
+    hasCapability(actor.departmentCode, "esportsDiscordStaff") && canSport(actor, "matches.score")
+  );
 }
 
 /** Has entered an esports division (one that asks for a game profile) and was not turned down. */
