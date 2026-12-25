@@ -1,7 +1,12 @@
 // Staff emails: write a title and a rich-text body, choose who gets it, send.
 // Who may send, and to whom, is decided by policies/email.ts.
 import type { Database } from "@it3k/db";
-import { type Institution, INSTITUTION_IDS, PHOTO_TYPES } from "@it3k/db/profile";
+import {
+  type Institution,
+  INSTITUTION_IDS,
+  PHOTO_TYPES,
+  institutionsOfEmail,
+} from "@it3k/db/profile";
 import { user } from "@it3k/db/schema/auth";
 import {
   type EmailAudience,
@@ -40,6 +45,7 @@ import { jsonBodyLimit } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
 import { notBanned } from "../../policies/actor-sql";
 import { canSendEmail, canSendEmailIsAsRead } from "../../policies/email";
+import { institutionSql } from "../../policies/institution";
 import { containsAny } from "../leadership";
 
 export type EmailDeps = RouteDeps & MailDeps & { emailContext: EmailContext };
@@ -60,25 +66,29 @@ const recipientsQuery = z.strictObject({ q: z.string().trim().min(1).max(64) });
 
 type Compose = z.infer<typeof composeInput>;
 
-/** A person's institution: the account's, else the one on their submitted profile. */
-const personInstitution = sql<
-  string | null
->`coalesce(${user.institution}, nullif(json_extract(${userProfile.values}, '$.institution'), ''))`;
+const personInstitution = sql<string | null>`${institutionSql()}`;
+
+/** Whose institution, by which they were picked, is only what they wrote in their own profile. */
+const selfDeclared = (rows: { email: string; institution: Institution | null }[]) =>
+  rows.filter((row) => !row.institution && institutionsOfEmail(row.email).length === 0).length;
 
 function institutionFilter(column: SQLWrapper, list: Institution[]) {
   return list.length ? inArray(column, list) : undefined;
 }
 
-type Resolved = { recipients: Recipient[] } | { error: string; status: 400 | 403 | 404 };
+type Resolved =
+  | { recipients: Recipient[]; selfDeclared: number }
+  | { error: string; status: 400 | 403 | 404 };
 
 /** Everyone the audience names, one entry per address. */
 async function resolveRecipients(db: Database, audience: EmailAudience): Promise<Resolved> {
   let rows: Recipient[] = [];
+  let declared = 0;
   switch (audience.kind) {
     case "participants": {
       const institutions = audience.institutions;
-      rows = await db
-        .select({ email: user.email, name: user.name })
+      const people = await db
+        .select({ email: user.email, name: user.name, institution: user.institution })
         .from(user)
         .innerJoin(userProfile, eq(userProfile.userId, user.id))
         .where(
@@ -88,6 +98,8 @@ async function resolveRecipients(db: Database, audience: EmailAudience): Promise
             institutionFilter(personInstitution, institutions),
           ),
         );
+      if (institutions.length) declared = selfDeclared(people);
+      rows = people;
       break;
     }
     case "athletes": {
@@ -117,8 +129,8 @@ async function resolveRecipients(db: Database, audience: EmailAudience): Promise
         .from(event)
         .where(eq(event.id, audience.eventId));
       if (!found) return { error: "ไม่พบกิจกรรมนี้", status: 404 };
-      rows = await db
-        .select({ email: user.email, name: user.name })
+      const people = await db
+        .select({ email: user.email, name: user.name, institution: user.institution })
         .from(eventTicket)
         .innerJoin(user, eq(user.id, eventTicket.userId))
         .leftJoin(userProfile, eq(userProfile.userId, user.id))
@@ -129,6 +141,8 @@ async function resolveRecipients(db: Database, audience: EmailAudience): Promise
             institutionFilter(personInstitution, institutions),
           ),
         );
+      if (institutions.length) declared = selfDeclared(people);
+      rows = people;
       break;
     }
     case "manual": {
@@ -152,7 +166,7 @@ async function resolveRecipients(db: Database, audience: EmailAudience): Promise
     seen.add(key);
     recipients.push({ email: row.email.trim(), name: row.name || null });
   }
-  return { recipients };
+  return { recipients, selfDeclared: declared };
 }
 
 type Checked = { doc: RichTextDoc } | { error: string; status: 400 };
@@ -195,14 +209,15 @@ async function prepare(
   deps: EmailDeps,
   input: Compose,
 ): Promise<
-  { doc: RichTextDoc; recipients: Recipient[] } | { error: string; status: 400 | 403 | 404 }
+  | { doc: RichTextDoc; recipients: Recipient[]; selfDeclared: number }
+  | { error: string; status: 400 | 403 | 404 }
 > {
   if (!canSendEmail(c.var.user)) return { error: FORBIDDEN, status: 403 };
   const checked = await checkContent(c.var.db, input.content, deps.emailContext.apiOrigin);
   if ("error" in checked) return checked;
   const resolved = await resolveRecipients(c.var.db, input.audience);
   if ("error" in resolved) return resolved;
-  return { doc: checked.doc, recipients: resolved.recipients };
+  return { doc: checked.doc, ...resolved };
 }
 
 /** Only those who may send emails get past this. */
@@ -293,6 +308,7 @@ export const createEmailRoutes = (deps: EmailDeps) =>
       return c.json(
         {
           recipientCount: ready.recipients.length,
+          selfDeclared: ready.selfDeclared,
           tooMany: ready.recipients.length > MAX_EMAIL_RECIPIENTS,
           html: rendered.html,
         },

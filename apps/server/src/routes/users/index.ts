@@ -1,11 +1,12 @@
 import { hasRole, isMember, primaryRole } from "@it3k/auth/permissions";
 import type { Database } from "@it3k/db";
-import { user } from "@it3k/db/schema/auth";
+import { session, user } from "@it3k/db/schema/auth";
 import { HOST_INSTITUTION, INSTITUTION_IDS } from "@it3k/db/profile";
 import { department, departmentAppearance } from "@it3k/db/schema/department";
 import { leadership, leadershipSocial } from "@it3k/db/schema/leadership";
+import { sportRegistration } from "@it3k/db/schema/sport";
 import { DEPARTMENT_KINDS, roleForKind } from "@it3k/db/invitation-rules";
-import { type SQL, and, desc, eq, notExists, sql } from "drizzle-orm";
+import { type SQL, and, desc, eq, isNotNull, notExists, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
@@ -25,6 +26,7 @@ import { emailRoleGranted } from "../../email/role-granted";
 import {
   NOT_HOST_SEAT,
   PAGE_SIZE,
+  accountMayMove,
   containsAny,
   mayHoldSeat,
   mayHoldSeatSql,
@@ -53,6 +55,14 @@ import {
   sportAccessJson,
 } from "../../policies/sports";
 import { usedBytes } from "../files";
+import { moveInstitution } from "../registrations/move";
+import {
+  MOVE_FULL,
+  holds,
+  logChange,
+  registrationConflict,
+  roomAfterMove,
+} from "../registrations/shared";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 
 const idParam = z.strictObject({ id: z.string().min(1) });
@@ -476,27 +486,43 @@ export const createUserRoutes = (deps: RouteDeps & MailDeps) =>
         // Heads and viceheads are KMITL's; another institution would unseat them silently.
         const leavesHost = institution !== HOST_INSTITUTION;
         if (leavesHost && target.seat) return c.json({ message: NOT_HOST_SEAT }, 400);
+        // What the account registered for moves with it, so its old
+        // institution's staff stop seeing it.
+        const registrations = institution
+          ? await db
+              .select({
+                id: sportRegistration.id,
+                userId: sportRegistration.userId,
+                institution: sportRegistration.institution,
+              })
+              .from(sportRegistration)
+              .where(eq(sportRegistration.userId, id))
+          : [];
+        const moved = registrations.filter((row) => row.institution !== institution);
+        const room = institution && moved.length > 0 ? roomAfterMove(id, institution) : null;
+        if (room && !(await holds(db, room))) return c.json({ message: MOVE_FULL }, 409);
         try {
           await db.batch([
-            abortUnless(db, actor.id, sportAccessIsAsRead(actor)),
+            abortUnless(db, actor.id, and(sportAccessIsAsRead(actor), room ?? undefined) ?? sql`0`),
             abortUnless(
               db,
               id,
-              and(
-                eq(user.role, target.role),
-                leavesHost
-                  ? notExists(
-                      db
-                        .select({ id: leadership.id })
-                        .from(leadership)
-                        .where(eq(leadership.userId, id)),
-                    )
-                  : undefined,
-              ) ?? sql`0`,
+              and(eq(user.role, target.role), accountMayMove(db, actor, id, institution)) ?? sql`0`,
             ),
-            db.update(user).set({ institution }).where(eq(user.id, id)),
+            ...(institution && moved.length > 0
+              ? [
+                  ...moveInstitution(db, id, institution),
+                  ...moved.map((row) =>
+                    logChange(db, actor, row, "edit", {
+                      institution: [row.institution, institution],
+                    }),
+                  ),
+                ]
+              : [db.update(user).set({ institution }).where(eq(user.id, id))]),
           ]);
         } catch (error) {
+          const conflict = registrationConflict(error);
+          if (conflict) return c.json({ message: conflict }, 409);
           if (constraintError(error))
             return c.json({ message: "ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดใหม่" }, 409);
           throw error;
@@ -539,6 +565,15 @@ export const createUserRoutes = (deps: RouteDeps & MailDeps) =>
             ) ?? sql`0`,
           ),
           db.update(user).set({ role }).where(eq(user.id, id)),
+          // Neither side of a "sign in as" may outlast the role it was allowed by.
+          db
+            .delete(session)
+            .where(
+              or(
+                eq(session.impersonatedBy, id),
+                and(eq(session.userId, id), isNotNull(session.impersonatedBy)),
+              ),
+            ),
         ]);
       } catch (error) {
         if (constraintError(error)) return c.json({ message: "ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดใหม่" }, 409);

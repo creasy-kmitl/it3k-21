@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { BOT_TOKEN_TTL_MS } from "@it3k/db/bot-token-rules";
+import { user } from "@it3k/db/schema/auth";
 import { botToken } from "@it3k/db/schema/bot-token";
 import { createTestDb } from "@it3k/db/testing";
 import { Hono } from "hono";
@@ -14,7 +16,10 @@ const URL = "http://api.test";
 /** The server's /api/bot with TOKEN issued, as an admin would on the dashboard. */
 async function serverFetch(): Promise<typeof fetch> {
   const { db } = createTestDb();
+  await db.insert(user).values({ id: "issuer", name: "A", email: "a@kmitl.ac.th", role: "admin" });
   await db.insert(botToken).values({
+    createdBy: "issuer",
+    expiresAt: new Date(Date.now() + BOT_TOKEN_TTL_MS),
     name: "esport",
     prefix: TOKEN.slice(0, 12),
     tokenHash: await hashBotToken(TOKEN),

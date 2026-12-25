@@ -139,7 +139,7 @@ describe("EmailPage", () => {
     setup(true, {
       preview: async (json) => {
         previewed.push(json);
-        return { recipientCount: 12, tooMany: false, html: "<p>ตัวอย่าง</p>" };
+        return { recipientCount: 12, selfDeclared: 2, tooMany: false, html: "<p>ตัวอย่าง</p>" };
       },
       send: async (json) => {
         sent.push(json);
@@ -155,7 +155,7 @@ describe("EmailPage", () => {
     await typeBody("สวัสดีทุกคน");
 
     fireEvent.click(screen.getByRole("button", { name: "ดูตัวอย่างและส่ง" }));
-    expect(await screen.findByText("จะส่งถึง 12 คน")).toBeTruthy();
+    expect(await screen.findByText("จะส่งถึง 12 คน ในนี้ 2 คนกรอกสถาบันเอง ยังไม่มีใครยืนยัน")).toBeTruthy();
     expect(previewed[0]?.subject).toBe("แจ้งข่าว");
     expect(previewed[0]?.audience).toEqual({
       kind: "athletes",
@@ -211,7 +211,14 @@ describe("EmailPage", () => {
   });
 
   test("cannot send when nobody matches", async () => {
-    setup(true, { preview: async () => ({ recipientCount: 0, tooMany: false, html: "<p></p>" }) });
+    setup(true, {
+      preview: async () => ({
+        recipientCount: 0,
+        selfDeclared: 0,
+        tooMany: false,
+        html: "<p></p>",
+      }),
+    });
     fireEvent.change(await screen.findByLabelText("หัวเรื่อง"), { target: { value: "x" } });
     await typeBody("y");
     const button = screen.getByRole("button", { name: "ดูตัวอย่างและส่ง" });

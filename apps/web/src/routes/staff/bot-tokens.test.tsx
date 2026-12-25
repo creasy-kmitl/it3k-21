@@ -33,8 +33,10 @@ const token = (overrides: Partial<BotToken> = {}): BotToken => ({
   prefix: "it3kbot_AbCd",
   createdAt: "2026-11-27T10:00:00.000Z",
   lastUsedAt: null,
+  expiresAt: "2099-11-27T10:00:00.000Z",
   revokedAt: null,
   createdByName: "Admin",
+  issuerIsAdmin: true,
   ...overrides,
 });
 
@@ -66,6 +68,20 @@ describe("bot tokens page", () => {
     expect(screen.getAllByText("it3kbot_AbCd…")).toHaveLength(2);
     expect(screen.getByText("เพิกถอนแล้ว")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "เพิกถอน" })).toHaveLength(1);
+  });
+
+  test("says when a token stopped working and why", async () => {
+    render(true, {
+      list: async () => ({
+        items: [
+          token({ expiresAt: "2026-11-28T10:00:00.000Z" }),
+          token({ id: "tok-2", issuerIsAdmin: false }),
+        ],
+      }),
+    });
+    expect(await screen.findByText("หมดอายุ")).toBeTruthy();
+    expect(screen.getByText("ใช้ไม่ได้ ผู้ออกไม่ใช่ผู้ดูแลระบบแล้ว")).toBeTruthy();
+    expect(screen.queryByText("ใช้งานได้")).toBeNull();
   });
 
   test("issuing shows the token once", async () => {

@@ -1,8 +1,8 @@
 // Better Auth itself, run against the test D1: the impersonation hooks in
 // packages/auth and the audits handleAuthRequest records around them.
 import { beforeEach, describe, expect, test } from "bun:test";
-import { createAuth } from "@it3k/auth";
-import { session } from "@it3k/db/schema/auth";
+import { DISABLED_PATHS, createAuth } from "@it3k/auth";
+import { account, session } from "@it3k/db/schema/auth";
 import { eq } from "drizzle-orm";
 
 import { createTestContext } from "../testing";
@@ -128,7 +128,8 @@ describe("account endpoints while impersonating", () => {
   test("are refused, and the refusal is audited", async () => {
     const imp = await seedSession("staff", { impersonatedBy: "admin" });
     for (const [path, body] of [
-      ["/update-user", { name: "Renamed" }],
+      ["/admin/ban-user", { userId: "admin-2" }],
+      ["/admin/impersonate-user", { userId: "admin-2" }],
       ["/link-social", { provider: "discord" }],
       ["/revoke-other-sessions", {}],
       ["/get-access-token", { providerId: "google" }],
@@ -137,12 +138,17 @@ describe("account endpoints while impersonating", () => {
       expect(res.status).toBe(403);
       expect(((await res.json()) as { code: string }).code).toBe("IMPERSONATION_FORBIDDEN");
     }
-    expect(audits.filter((a) => a.kind === "deny")).toHaveLength(4);
+    expect(audits.filter((a) => a.kind === "deny")).toHaveLength(5);
+    // Named as the admin behind the session, acting on the account.
+    expect(audits[0]?.input).toMatchObject({
+      actor: { id: "admin" },
+      target: { id: "staff" },
+    });
   });
 
   test("stay open to the account's own session", async () => {
     const own = await seedSession("staff");
-    const res = await post("/update-user", own.cookie, { name: "Renamed" });
+    const res = await post("/revoke-other-sessions", own.cookie);
     expect(res.status).toBe(200);
     expect(audits).toEqual([]);
   });
@@ -212,4 +218,52 @@ describe("cleanupImpersonationSessions", () => {
     expect(left.sort()).toEqual([fresh.token, own.token].sort());
     expect(left).not.toContain(stale.token);
   });
+});
+
+describe("endpoints the app does not use", () => {
+  test("answer 404, even to an admin", async () => {
+    const admin = await seedSession("admin");
+    for (const path of DISABLED_PATHS) {
+      expect({ path, status: (await post(path, admin.cookie)).status }).toEqual({
+        path,
+        status: 404,
+      });
+    }
+  });
+
+  test("every admin endpoint is disabled or known to be used", () => {
+    const all = Object.values(auth.api).flatMap((endpoint) => {
+      const { path } = endpoint as { path?: string };
+      return path?.startsWith("/admin/") ? [path] : [];
+    });
+    expect(all.filter((path) => !DISABLED_PATHS.includes(path)).sort()).toEqual([
+      "/admin/ban-user",
+      "/admin/impersonate-user",
+      "/admin/stop-impersonating",
+      "/admin/unban-user",
+    ]);
+  });
+});
+
+test("banning an account is audited", async () => {
+  const admin = await seedSession("admin");
+  expect((await post("/admin/ban-user", admin.cookie, { userId: "staff" })).status).toBe(200);
+  expect((await post("/admin/unban-user", admin.cookie, { userId: "staff" })).status).toBe(200);
+  expect(audits.map((a) => a.input)).toMatchObject([
+    { action: "admin.user.banned", actor: { id: "admin" }, target: { id: "staff" } },
+    { action: "admin.user.unbanned", actor: { id: "admin" }, target: { id: "staff" } },
+  ]);
+});
+
+test("an account has one Discord account at most", async () => {
+  const discord = (accountId: string) =>
+    t.db.insert(account).values({
+      id: accountId,
+      accountId,
+      providerId: "discord",
+      userId: "staff",
+      updatedAt: new Date(),
+    });
+  await discord("d1");
+  expect(async () => await discord("d2")).toThrow();
 });

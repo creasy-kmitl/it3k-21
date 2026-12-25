@@ -9,7 +9,8 @@ import {
   leadership,
   user,
 } from "@it3k/db/schema/index";
-import { and, count, eq, ne, notExists } from "drizzle-orm";
+import type { Database } from "@it3k/db";
+import { and, count, eq, ne, not, notExists, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -20,11 +21,13 @@ import {
   abortUnless,
   constraintError,
   constraintMessage,
+  notAdmin,
   requireJsonPosts,
   requireUser,
 } from "../../middleware/current-user";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { canManageDepartments, departmentManagerIsAsRead } from "../../policies/departments";
+import { canChangeAccount, canGrantAdmin } from "../../policies/leadership";
 import { institutionAfterMove } from "../../policies/sports";
 
 const departmentInput = z.object({
@@ -55,6 +58,17 @@ const createInput = departmentInput.extend({
 
 const HAS_CODE = "ฝ่ายที่มีรหัสแล้วลบไม่ได้";
 const HOLDS_SEAT = "บัญชีนี้ดำรงตำแหน่งหัวหน้าหรือรองหัวหน้าฝ่าย ถอดออกจากตำแหน่งก่อน";
+
+const HAS_ADMIN = "ฝ่ายนี้มีบัญชีผู้ดูแลระบบอยู่ ให้ผู้ดูแลระบบเป็นคนลบ";
+
+/** Why `actor` may not change the department of `userId`, or null. */
+async function refuseMove(db: Database, actor: CurrentUser, userId: string) {
+  const [target] = await db.select({ role: user.role }).from(user).where(eq(user.id, userId));
+  if (!target) return { message: "ไม่พบผู้ใช้นี้", status: 404 as const };
+  return canChangeAccount(actor, target.role)
+    ? null
+    : { message: "เฉพาะผู้ดูแลระบบที่แก้ไขบัญชีของผู้ดูแลระบบได้", status: 403 as const };
+}
 
 function isUniqueViolation(error: unknown) {
   return constraintError(error) === "unique";
@@ -205,9 +219,23 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
       if (seat) {
         return c.json({ message: hasLeaders }, 409);
       }
+      // Deleting moves every member out, which only an admin may do to an admin.
+      const adminsInside = db
+        .select({ id: user.id })
+        .from(user)
+        .where(and(eq(user.departmentId, id), not(notAdmin())));
+      const mayMoveAdmins = canGrantAdmin(c.var.user);
+      if (!mayMoveAdmins && (await adminsInside).length > 0) {
+        return c.json({ message: HAS_ADMIN }, 403);
+      }
       try {
         const [, , deleted] = await db.batch([
-          abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
+          abortUnless(
+            db,
+            c.var.user.id,
+            and(stillAuthorized(c.var.user), mayMoveAdmins ? undefined : notExists(adminsInside)) ??
+              sql`0`,
+          ),
           db.update(user).set({ departmentId: null }).where(eq(user.departmentId, id)),
           db.delete(department).where(eq(department.id, id)).returning({ id: department.id }),
         ]);
@@ -238,6 +266,8 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
         return c.json({ message: "ไม่พบฝ่ายนี้" }, 404);
       }
       const userId = c.req.param("userId");
+      const refusal = await refuseMove(db, c.var.user, userId);
+      if (refusal) return c.json({ message: refusal.message }, refusal.status);
       // A seat's account must stay in the seat's department. Checked in the
       // UPDATE itself so a seat attached meanwhile is still honoured.
       const seatElsewhere = db
@@ -245,8 +275,9 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
         .from(leadership)
         .where(and(eq(leadership.userId, userId), ne(leadership.departmentId, target.id)));
       try {
-        const [, rows] = await db.batch([
+        const [, , rows] = await db.batch([
           abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
+          abortUnless(db, userId, canGrantAdmin(c.var.user) ? sql`1` : notAdmin()),
           db
             .update(user)
             .set({
@@ -276,14 +307,17 @@ export const createDepartmentRoutes = (deps: RouteDeps) =>
       }
       const db = c.var.db;
       const userId = c.req.param("userId");
+      const refusal = await refuseMove(db, c.var.user, userId);
+      if (refusal) return c.json({ message: refusal.message }, refusal.status);
       const member = and(eq(user.id, userId), eq(user.departmentId, c.req.param("id")));
       const seat = db
         .select({ id: leadership.id })
         .from(leadership)
         .where(eq(leadership.userId, userId));
       try {
-        const [, rows] = await db.batch([
+        const [, , rows] = await db.batch([
           abortUnless(db, c.var.user.id, stillAuthorized(c.var.user)),
+          abortUnless(db, userId, canGrantAdmin(c.var.user) ? sql`1` : notAdmin()),
           db
             .update(user)
             .set({ departmentId: null })

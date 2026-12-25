@@ -245,6 +245,18 @@ describe("/api/emails", () => {
     ]);
   });
 
+  test("an institution audience goes by the address, and says who only declared theirs", async () => {
+    // Their address is KMITL's, whatever they picked in the profile form.
+    t.sqlite.run(
+      "update user set email = 'x@kmitl.ac.th', institution = null where id = 'p-kmutt'",
+    );
+    t.sqlite.run("update user set institution = null where id = 'p-kmutt-2'");
+    const res = await send("tech", participants(["kmutt"]), "/preview");
+    expect(await readJson(res)).toMatchObject({ recipientCount: 1, selfDeclared: 1 });
+    const kmitl = await send("tech", participants(["kmitl"]), "/preview");
+    expect(await readJson(kmitl)).toMatchObject({ recipientCount: 2 });
+  });
+
   test("registration leaders reach everyone, typed addresses included", async () => {
     const res = await send("reg-kmitl-head", participants());
     expect((await readJson(res)).recipientCount).toBe(3);

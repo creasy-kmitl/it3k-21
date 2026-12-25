@@ -3,9 +3,9 @@
 // forwards to the auth handler records who started and stopped acting as whom.
 import {
   type Auth,
-  IMPERSONATION_BLOCKED_PATHS,
   IMPERSONATION_FORBIDDEN,
   IMPERSONATION_MAX_AGE,
+  blockedWhileImpersonating,
 } from "@it3k/auth";
 import type { Database } from "@it3k/db";
 import { session } from "@it3k/db/schema/auth";
@@ -41,11 +41,14 @@ export async function handleAuthRequest(
 ): Promise<Response> {
   const path = new URL(request.url).pathname.replace(/^\/api\/auth/, "");
 
-  if (path === "/admin/stop-impersonating") {
-    // Read who is being impersonated now: the response only carries the admin.
-    const before = await auth.api
+  const currentSession = () =>
+    auth.api
       .getSession({ headers: request.headers, query: { disableRefresh: true } })
       .catch(() => null);
+
+  if (path === "/admin/stop-impersonating") {
+    // Read who is being impersonated now: the response only carries the admin.
+    const before = await currentSession();
     const res = await auth.handler(request);
     const adminId = before?.session.impersonatedBy;
     if (res.ok && adminId && before) {
@@ -58,33 +61,47 @@ export async function handleAuthRequest(
     return res;
   }
 
+  const banning = path === "/admin/ban-user" || path === "/admin/unban-user";
+  const banner = banning ? await currentSession() : null;
+
   const res = await auth.handler(request);
 
-  if (path === "/sign-out") {
+  if (banning && res.ok && banner) {
+    log?.audit({
+      action: path === "/admin/ban-user" ? "admin.user.banned" : "admin.user.unbanned",
+      actor: { type: "user", id: banner.user.id },
+      target: { type: "user", id: field((await readJson(res))?.user, "id") ?? "" },
+    });
+  }
+
+  // Only when it did sign out: another site can send this request too.
+  if (path === "/sign-out" && request.method === "POST" && res.ok) {
     // A view chosen before signing out must not greet whoever signs in next.
     const headers = new Headers(res.headers);
     headers.append("set-cookie", CLEAR_VIEW_AS_COOKIE);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   }
 
-  if (path === "/admin/impersonate-user") {
+  if (path === "/admin/impersonate-user" && res.ok) {
     const body = await readJson(res);
     const started = body?.session;
     const adminId = field(started, "impersonatedBy");
     const targetId = field(started, "userId");
-    if (res.ok && adminId && targetId) {
+    if (adminId && targetId) {
       log?.audit({
         action: "admin.impersonation.started",
         actor: { type: "user", id: adminId },
         target: { type: "user", id: targetId, sessionId: field(started, "id") ?? "" },
       });
     }
-  } else if (res.status === 403 && IMPERSONATION_BLOCKED_PATHS.has(path)) {
+  } else if (res.status === 403 && blockedWhileImpersonating(path)) {
     const body = await readJson(res);
     if (body?.code === IMPERSONATION_FORBIDDEN) {
+      const refused = await currentSession();
       log?.audit.deny("Account endpoint called from an impersonated session", {
         action: `auth${path.replace(/\//g, ".")}`,
-        actor: { type: "user", id: "impersonated-session" },
+        actor: { type: "user", id: refused?.session.impersonatedBy ?? "impersonated-session" },
+        ...(refused ? { target: { type: "user", id: refused.user.id } } : {}),
       });
     }
   }

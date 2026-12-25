@@ -12,7 +12,7 @@
    DISCORD_GUILD_ID=...
    BOT_API_TOKEN_DEV=it3kbot_...
    ```
-4. ออก token ของบอทบนเว็บของแต่ละ stage: เข้าด้วยบัญชี admin → เมนู **เครื่องมือ → Bot token** (`/staff/bot-tokens`) → ออก token ใหม่ แล้วคัดลอกมาใส่ `BOT_API_TOKEN_DEV` / `BOT_API_TOKEN_STG` / `BOT_API_TOKEN_PROD` token แสดงครั้งเดียว server เก็บแค่ hash ถ้าหลุดให้กดเพิกถอนในหน้าเดียวกัน บอทจะโดนปฏิเสธ (401) ทันที แล้วออกอันใหม่
+4. ออก token ของบอทบนเว็บของแต่ละ stage: เข้าด้วยบัญชี admin → เมนู **เครื่องมือ → Bot token** (`/staff/bot-tokens`) → ออก token ใหม่ แล้วคัดลอกมาใส่ `BOT_API_TOKEN_DEV` / `BOT_API_TOKEN_STG` / `BOT_API_TOKEN_PROD` token แสดงครั้งเดียว server เก็บแค่ hash ถ้าหลุดให้กดเพิกถอนในหน้าเดียวกัน บอทจะโดนปฏิเสธ (401) ทันที แล้วออกอันใหม่ token ใช้ได้ 1 ปี และหยุดใช้ได้ทันทีถ้าคนที่ออกไม่ได้เป็น admin แล้ว ให้ admin คนอื่นออกอันใหม่
 
 ## รัน
 

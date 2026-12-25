@@ -1,10 +1,10 @@
 // Tokens for the Discord bots (apps/discord/*), issued and revoked by admins
 // on the staff dashboard. The plain token is returned once, by POST; the
 // table keeps only its SHA-256 (middleware/bot-token.ts checks it).
-import { BOT_TOKEN_SHOWN, botTokenInput } from "@it3k/db/bot-token-rules";
+import { BOT_TOKEN_SHOWN, BOT_TOKEN_TTL_MS, botTokenInput } from "@it3k/db/bot-token-rules";
 import { user } from "@it3k/db/schema/auth";
 import { botToken } from "@it3k/db/schema/bot-token";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
@@ -21,6 +21,7 @@ import {
 } from "../../middleware/current-user";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
+import { notBanned, roleIncludes } from "../../policies/actor-sql";
 import { botTokenManagerIsAsRead, canManageBotTokens } from "../../policies/bot-tokens";
 
 const idParam = z.strictObject({ id: z.string().min(1) });
@@ -42,6 +43,7 @@ const listed = {
   prefix: botToken.prefix,
   createdAt: botToken.createdAt,
   lastUsedAt: botToken.lastUsedAt,
+  expiresAt: botToken.expiresAt,
   revokedAt: botToken.revokedAt,
 };
 
@@ -56,7 +58,12 @@ export const createBotTokenRoutes = (deps: RouteDeps) =>
     // Newest first; revoked tokens stay listed as a record of what was issued.
     .get("/", async (c) => {
       const rows = await c.var.db
-        .select({ ...listed, createdByName: user.name })
+        .select({
+          ...listed,
+          createdByName: user.name,
+          // A token stops with its issuer's rights.
+          issuerIsAdmin: sql<boolean>`${and(roleIncludes("admin"), notBanned())}`.mapWith(Boolean),
+        })
         .from(botToken)
         .leftJoin(user, eq(user.id, botToken.createdBy))
         .orderBy(desc(botToken.createdAt));
@@ -76,6 +83,7 @@ export const createBotTokenRoutes = (deps: RouteDeps) =>
               prefix: token.slice(0, BOT_TOKEN_SHOWN),
               tokenHash: await hashBotToken(token),
               createdBy: c.var.user.id,
+              expiresAt: new Date(Date.now() + BOT_TOKEN_TTL_MS),
             })
             .returning(listed),
         ]);
@@ -87,7 +95,10 @@ export const createBotTokenRoutes = (deps: RouteDeps) =>
           outcome: "success",
         });
         // The only time the plain token leaves the server.
-        return c.json({ ...created, createdByName: c.var.user.name, token }, 201);
+        return c.json(
+          { ...created, createdByName: c.var.user.name, issuerIsAdmin: true as boolean, token },
+          201,
+        );
       } catch (error) {
         if (constraintError(error) === "stale") return c.json({ message: STALE }, 409);
         throw error;

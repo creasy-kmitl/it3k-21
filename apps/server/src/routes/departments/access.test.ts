@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { department } from "@it3k/db/schema/index";
+import { department, user } from "@it3k/db/schema/index";
 import { eq } from "drizzle-orm";
 
 import { createTestContext } from "../../testing";
@@ -57,5 +57,25 @@ describe("departments", () => {
     };
     expect((await create("reg-head", "Raced")).status).toBe(409);
     expect(await t.db.select().from(department).where(eq(department.name, "Raced"))).toEqual([]);
+  });
+
+  test("only an admin moves an admin in or out of a department", async () => {
+    const { id } = (await (await create("admin", "Extra")).json()) as { id: string };
+    await t.seedUser("boss", { role: "admin", department: "Art" });
+    const departmentOf = async () =>
+      (await t.db.select().from(user).where(eq(user.id, "boss")))[0]?.departmentId;
+    const art = await departmentOf();
+    const member = (who: string, method: string, dept = id) =>
+      app.request(`/${dept}/members/boss`, t.as(who, { method, json: {} }));
+
+    expect((await member("reg-head", "PUT")).status).toBe(403);
+    expect((await member("reg-head", "DELETE", art ?? "")).status).toBe(403);
+    expect(await departmentOf()).toBe(art);
+
+    expect((await member("admin", "PUT")).status).toBe(200);
+    // Deleting the department would move them out as well.
+    expect((await app.request(`/${id}`, t.as("reg-head", { method: "DELETE" }))).status).toBe(403);
+    expect(await departmentOf()).toBe(id);
+    expect((await app.request(`/${id}`, t.as("admin", { method: "DELETE" }))).status).toBe(204);
   });
 });
