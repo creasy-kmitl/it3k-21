@@ -120,7 +120,7 @@ async function send<T = Record<string, unknown>>(
 }
 
 const checkIn = (who: string, userId: string, extra: Record<string, unknown> = {}) =>
-  send(who, "POST", "/e-sport/checkins", { userId, method: "scan", ...extra });
+  send(who, "POST", "/e-sport/checkins", { userId, method: "manual", ...extra });
 
 describe("participants", () => {
   test("a sport event expects approved athletes of its divisions and institutions", async () => {
@@ -216,9 +216,9 @@ describe("checking in", () => {
       code: "checked-in",
       ticket: { id: "f-2", typeName: "ผู้ชม", index: 2, total: 2 },
     });
-    // The profile barcode takes the next unused one.
-    const byBarcode = await checkIn("tech", "kmutnb-1");
-    expect(byBarcode.body).toMatchObject({ code: "checked-in", ticket: { id: "f-1" } });
+    // By hand, the next unused one is taken.
+    const byHand = await checkIn("tech", "kmutnb-1");
+    expect(byHand.body).toMatchObject({ code: "checked-in", ticket: { id: "f-1" } });
     const third = await checkIn("tech", "kmutnb-1");
     expect(third.res.status).toBe(409);
     expect(third.body).toMatchObject({ code: "duplicate", message: "ใช้ตั๋วครบทุกใบแล้ว" });
@@ -239,7 +239,7 @@ describe("checking in", () => {
     expect(list.body.items.map((item) => item.userId)).toEqual(["kmitl-1", "kmutt-1"]);
     const { res, body } = await send("reg-staff", "POST", "/football-r1/checkins", {
       userId: "kmitl-1",
-      method: "scan",
+      method: "manual",
     });
     expect(res.status).toBe(201);
     const rows = await t.db.select().from(eventCheckin);
@@ -262,6 +262,12 @@ describe("checking in", () => {
       forced: false,
       person: { userId: "kmutt-1" },
     });
+  });
+
+  test("an account id is not something to scan", async () => {
+    const { res } = await checkIn("reg-staff", "kmitl-1", { method: "scan" });
+    expect(res.status).toBe(400);
+    expect(await t.db.select().from(eventCheckin)).toEqual([]);
   });
 
   test("an unknown ticket code, or a malformed one, is refused", async () => {

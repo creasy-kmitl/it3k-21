@@ -86,7 +86,6 @@ function registration(overrides: Partial<MyRegistration> = {}): MyRegistration {
     discordUsername: null,
     studentCardFileId: null,
     reviewNote: null,
-    reviewedBy: null,
     reviewedAt: null,
     version: 1,
     createdAt: NOW,

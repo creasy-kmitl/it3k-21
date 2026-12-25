@@ -42,7 +42,7 @@ export type VenueCategoryIcon = (typeof VENUE_CATEGORY_ICONS)[number];
 export const CHECKIN_METHODS = ["scan", "manual"] as const;
 export type CheckinMethod = (typeof CHECKIN_METHODS)[number];
 
-/** What a ticket's QR holds before its code, so the kiosk tells it from a profile barcode. */
+/** What a ticket's QR holds before its code, so a scan tells it from an account id. */
 export const TICKET_QR_PREFIX = "it3k-t:";
 /** A ticket code: 24 random bytes as base64url. */
 export const TICKET_CODE_PATTERN = /^[A-Za-z0-9_-]{32}$/;
@@ -70,7 +70,7 @@ export function newTicketCode(): string {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_");
 }
 
-/** What a scanned code means: a ticket's QR or a profile barcode (an account id). */
+/** What a scanned code means: a ticket's QR, or else an account id. */
 export function parseScan(raw: string): { ticketCode: string } | { userId: string } {
   const text = raw.trim();
   if (text.toLowerCase().startsWith(TICKET_QR_PREFIX)) {
@@ -246,7 +246,9 @@ const eventFields = z.strictObject({
   // A cap across all ticket types; null for none.
   ticketCapacity: ticketCount(1, MAX_TICKET_CAPACITY).nullable(),
   // In the order participants see them.
-  ticketTypes: z.array(ticketTypeInput).max(MAX_TICKET_TYPES, `มีได้ไม่เกิน ${MAX_TICKET_TYPES} ประเภท`),
+  ticketTypes: z
+    .array(ticketTypeInput)
+    .max(MAX_TICKET_TYPES, `มีได้ไม่เกิน ${MAX_TICKET_TYPES} ประเภท`),
   // Sport events only; a general event sends both empty.
   institutions: z.array(z.enum(INSTITUTION_IDS)).max(INSTITUTION_IDS.length),
   divisionIds: z.array(z.string().min(1).max(64)).max(MAX_EVENT_DIVISIONS),
@@ -259,7 +261,8 @@ type Problem = { path: (string | number)[]; message: string };
 /** What is wrong with an event's times, links and ticket types, field by field. */
 export function eventProblems(event: EventFields): Problem[] {
   const problems: Problem[] = [];
-  const push = (path: keyof EventFields, message: string) => problems.push({ path: [path], message });
+  const push = (path: keyof EventFields, message: string) =>
+    problems.push({ path: [path], message });
   if (event.endAt <= event.startAt) {
     push("endAt", "เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม");
   } else if (event.endAt - event.startAt > MAX_EVENT_MS) {

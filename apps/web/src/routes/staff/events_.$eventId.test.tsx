@@ -254,7 +254,7 @@ describe("/staff/events/$eventId", () => {
     const result = await within(drawer).findByRole("status", { name: "เช็คอินสำเร็จ" });
     expect(within(result).getByText("นายสมชาย ใจดี (ชาย)")).toBeTruthy();
     expect(within(result).getByText("สจล. · 65070001 · ฟุตบอล")).toBeTruthy();
-    expect(calls).toEqual([["e-1", { userId: "u-1", method: "scan" }]]);
+    expect(calls).toEqual([["e-1", { userId: "u-1", method: "manual" }]]);
     await waitFor(() => expect(listed).toBeGreaterThan(before));
 
     fireEvent.click(within(result).getByRole("button", { name: "สแกนคนถัดไป" }));
@@ -289,8 +289,8 @@ describe("/staff/events/$eventId", () => {
     fireEvent.click(within(result).getByRole("button", { name: "เช็คอินโดยไม่มีตั๋ว" }));
     expect(await within(drawer).findByRole("status", { name: "เช็คอินแล้ว (บังคับ)" })).toBeTruthy();
     expect(calls).toEqual([
-      { userId: "u-9", method: "scan" },
-      { userId: "u-9", force: true, method: "scan" },
+      { userId: "u-9", method: "manual" },
+      { userId: "u-9", force: true, method: "manual" },
     ]);
   });
 

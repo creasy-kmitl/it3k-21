@@ -180,6 +180,15 @@ describe("registering", () => {
     expect(defined(log[0]).changes.studentId).toEqual(["65070001", "65070999"]);
   });
 
+  test("the athlete is not told which account reviewed them", async () => {
+    await register("a1", "athletics-100m-male");
+    await t.seedUser("reviewer", { department: "ทะเบียน", institution: "kmitl" });
+    await t.db.update(sportRegistration).set({ status: "approved", reviewedBy: "reviewer" });
+    const me = await send("a1", "GET", "/me");
+    expect(me.body.registrations).toMatchObject([{ status: "approved" }]);
+    expect(JSON.stringify(me.body)).not.toContain("reviewer");
+  });
+
   test("a card deleted mid-request is refused", async () => {
     t.hooks.beforeBatch = () => {
       t.sqlite.run(`update uploaded_file set state = 'deleting' where id = 'card-a1'`);

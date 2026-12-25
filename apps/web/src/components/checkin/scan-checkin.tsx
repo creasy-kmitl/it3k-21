@@ -55,6 +55,8 @@ export function focusOnDesk(input: RefObject<HTMLInputElement | null>) {
   if (isDesk()) setTimeout(() => input.current?.focus(), 0);
 }
 
+const NOT_A_TICKET = "ใช้ QR ในหน้าตั๋วของฉันเพื่อเช็คอิน";
+
 /**
  * Scan check-in for one event: turns codes from the camera or the box into
  * check-ins, ignores the same badge twice in a row, and holds the latest
@@ -71,8 +73,9 @@ export function useScanCheckIn({ eventKey, id }: { eventKey: string; id: string 
   const [gate] = useState(() => createScanGate(SAME_CODE_MS));
 
   const checkIn = useMutation({
+    // Only a ticket counts as scanned; naming the account is a check-in by hand.
     mutationFn: (vars: ({ userId: string } | { ticketCode: string }) & { force?: boolean }) =>
-      api.checkIn(id, { ...vars, method: "scan" }),
+      api.checkIn(id, { ...vars, method: "ticketCode" in vars ? "scan" : "manual" }),
     onSuccess: (result) => {
       setFailure(null);
       setOutcome(result);
@@ -87,14 +90,21 @@ export function useScanCheckIn({ eventKey, id }: { eventKey: string; id: string 
 
   // The camera loop calls the latest version, without restarting the camera.
   const pending = checkIn.isPending;
-  const onCode = useRef<(code: string) => void>(() => {});
-  onCode.current = (raw: string) => {
+  const onCode = useRef<(code: string, byStaff: boolean) => void>(() => {});
+  onCode.current = (raw, byStaff) => {
     if (pending) return;
     const code = gate(raw);
-    // A ticket's QR, or an account id typed by hand.
-    if (code) checkIn.mutate(parseScan(code));
+    if (!code) return;
+    const scanned = parseScan(code);
+    if ("userId" in scanned && !byStaff) {
+      setOutcome(null);
+      setFailure(NOT_A_TICKET);
+    } else {
+      checkIn.mutate(scanned);
+    }
   };
-  const handleCode = useCallback((code: string) => onCode.current(code), []);
+  const handleCode = useCallback((code: string) => onCode.current(code, false), []);
+  const handleTyped = useCallback((code: string) => onCode.current(code, true), []);
 
   // Results clear themselves, except one a manager may still force through.
   useEffect(() => {
@@ -119,7 +129,10 @@ export function useScanCheckIn({ eventKey, id }: { eventKey: string; id: string 
     // Only a force in flight: a plain scan's result lands while its mutation
     // still counts as pending, which would flash a spinner on the force button.
     forcing: pending && !!checkIn.variables?.force,
+    /** What someone shows or types themselves: a ticket. */
     handleCode,
+    /** What staff type for them: a ticket, or an account id. */
+    handleTyped,
     force: (userId: string) => checkIn.mutate({ userId, force: true }),
     clear,
   };

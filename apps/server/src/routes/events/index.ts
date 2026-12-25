@@ -62,8 +62,8 @@ const listQuery = z.strictObject({
 const checkinParam = z.strictObject({ id: z.string().min(1), checkinId: z.string().min(1) });
 const checkinInput = z
   .strictObject({
-    // What the barcode on /me encodes: the account id. Also what the
-    // participant list sends for a check-in by hand.
+    // For a check-in by hand only: an account id is no secret, so a scan
+    // must show a ticket.
     userId: z.string().trim().min(1).max(128).optional(),
     // What a ticket's QR encodes after its prefix.
     ticketCode: ticketCode.optional(),
@@ -73,6 +73,9 @@ const checkinInput = z
   })
   .refine((input) => !input.userId !== !input.ticketCode, {
     message: "ส่ง userId หรือ ticketCode อย่างใดอย่างหนึ่ง",
+  })
+  .refine((input) => !(input.userId && input.method === "scan"), {
+    message: "การสแกนต้องใช้ QR ของตั๋ว",
   });
 const updateInput = eventInput.and(z.strictObject({ version: z.number().int().positive() }));
 
@@ -461,8 +464,8 @@ export const createEventRoutes = (deps: RouteDeps) =>
         const id = item.id;
         const canForce = canSport(actor, "catalog.manage");
 
-        // A ticket's QR names its holder and the ticket; the barcode on /me
-        // and the participant list name only the holder.
+        // A ticket's QR names its holder and the ticket; a check-in by hand
+        // names only the holder.
         let userId: string;
         let scannedTicketId: string | null = null;
         let otherEvent: { id: string; name: string } | null = null;

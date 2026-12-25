@@ -112,11 +112,15 @@ const failWith =
   ) =>
     c.json({ code, message, ...extra }, status);
 
-/** The athlete of a six-digit check-in code or an account id. */
+/**
+ * The athlete of a six-digit check-in code. `byStaff` also takes an account
+ * id: it is no secret, so it never checks anyone in at the kiosk.
+ */
 async function scannedAthlete(
   db: Database,
   match: MatchRow,
   code: string,
+  { byStaff }: { byStaff: boolean },
 ): Promise<{ person: Athlete } | { failure: Failure }> {
   const scanned = parseSportScan(code);
   if ("ticketCode" in scanned) return { failure: ["ticket", TICKET, 400] };
@@ -128,7 +132,9 @@ async function scannedAthlete(
             .from(athlete)
             .where(eq(athlete.checkinCode, scanned.checkinCode))
         ).at(0)?.userId
-      : scanned.userId;
+      : byStaff
+        ? scanned.userId
+        : null;
   const person = userId ? await athleteFor(db, userId, match.divisionId) : null;
   return person ? { person } : { failure: ["unknown", UNKNOWN, 404] };
 }
@@ -193,8 +199,8 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
         );
       })
 
-      // The match's kiosk: a six-digit check-in code (or an account id from
-      // the barcode on /me) checks the athlete in while the window is open.
+      // The match's kiosk: a six-digit check-in code checks the athlete in
+      // while the window is open.
       .post(
         "/matches/:matchId/scan",
         validate("param", matchParam),
@@ -208,7 +214,9 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
 
           const [found] = await selectMatches(db, eq(competitionMatch.id, matchId));
           if (!found) return c.json({ message: NOT_FOUND }, 404);
-          const scanned = await scannedAthlete(db, found, c.req.valid("json").code);
+          const scanned = await scannedAthlete(db, found, c.req.valid("json").code, {
+            byStaff: false,
+          });
           if ("failure" in scanned) return fail(...scanned.failure);
           const known = scanned.person;
           const { userId } = known;
@@ -302,7 +310,9 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
 
           const [found] = await selectMatches(db, eq(competitionMatch.id, matchId));
           if (!found) return c.json({ message: NOT_FOUND }, 404);
-          const scanned = await scannedAthlete(db, found, c.req.valid("json").code);
+          const scanned = await scannedAthlete(db, found, c.req.valid("json").code, {
+            byStaff: true,
+          });
           if ("failure" in scanned) return fail(...scanned.failure);
           const { person } = scanned;
           if (!(CHECKIN_STATUSES as readonly string[]).includes(found.status)) {

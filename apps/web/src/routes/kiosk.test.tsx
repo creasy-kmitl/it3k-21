@@ -91,9 +91,13 @@ function setup(overrides: Partial<EventsApi> = {}, canCheckIn = true, eventId = 
   ));
 }
 
+const CODE = "a".repeat(32);
+/** What the QR of someone's ticket holds. */
+const TICKET = `it3k-t:${CODE}`;
+
 async function scan(view: Awaited<ReturnType<typeof setup>>, code: string) {
-  fireEvent.change(await view.findByLabelText("รหัสตั๋วหรือรหัสผู้ใช้"), { target: { value: code } });
-  fireEvent.submit(view.getByLabelText("รหัสตั๋วหรือรหัสผู้ใช้").closest("form") as HTMLFormElement);
+  fireEvent.change(await view.findByLabelText("รหัสตั๋ว"), { target: { value: code } });
+  fireEvent.submit(view.getByLabelText("รหัสตั๋ว").closest("form") as HTMLFormElement);
 }
 
 describe("/kiosk/$eventId", () => {
@@ -146,15 +150,15 @@ describe("/kiosk/$eventId", () => {
         };
       },
     });
-    await scan(view, " u-1 ");
+    await scan(view, ` ${TICKET} `);
     expect(await view.findByRole("alertdialog", { name: "เช็คอินสำเร็จ" })).toBeTruthy();
     expect(view.getByText("นายสมชาย ใจดี (ชาย)")).toBeTruthy();
     expect(view.getByText("สจล. · 65070001 · ฟุตบอล")).toBeTruthy();
-    expect(calls).toEqual([["e-1", { userId: "u-1", method: "scan" }]]);
+    expect(calls).toEqual([["e-1", { ticketCode: CODE, method: "scan" }]]);
 
     // The same badge again right away is ignored.
     fireEvent.click(view.getByRole("alertdialog"));
-    await scan(view, "u-1");
+    await scan(view, TICKET);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls).toHaveLength(1);
   });
@@ -188,32 +192,26 @@ describe("/kiosk/$eventId", () => {
     expect(view.getByRole("button", { name: "ออก" }).getAttribute("href")).toBe(
       "/staff/events/football-r1",
     );
-    await scan(view, "u-1");
-    await waitFor(() => expect(calls).toEqual([["e-1", { userId: "u-1", method: "scan" }]]));
+    await scan(view, TICKET);
+    await waitFor(() => expect(calls).toEqual([["e-1", { ticketCode: CODE, method: "scan" }]]));
   });
 
-  test("a ticket's QR code checks in by its ticket code", async () => {
+  test("an account id is refused: at a kiosk people check themselves in", async () => {
     const calls: unknown[] = [];
     const view = await setup({
       checkIn: async (id, json) => {
         calls.push([id, json]);
-        return {
-          code: "checked-in",
-          person: PERSON,
-          checkinId: "c-9",
-          checkedInAt: NOW,
-          forced: false,
-          ticket: null,
-        };
+        throw new Error("not reached");
       },
     });
-    const code = "a".repeat(32);
-    await scan(view, `it3k-t:${code}`);
-    expect(await view.findByRole("alertdialog", { name: "เช็คอินสำเร็จ" })).toBeTruthy();
-    expect(calls).toEqual([["e-1", { ticketCode: code, method: "scan" }]]);
+    await scan(view, "u-1");
+    expect(
+      await view.findByRole("alertdialog", { name: "ใช้ QR ในหน้าตั๋วของฉันเพื่อเช็คอิน" }),
+    ).toBeTruthy();
+    expect(calls).toEqual([]);
   });
 
-  test("someone without a ticket waits for a manager to let them in", async () => {
+  test("someone with a ticket to another event waits for a manager to let them in", async () => {
     const calls: unknown[] = [];
     const view = await setup({
       checkIn: async (_, json): Promise<CheckinOutcome> => {
@@ -228,20 +226,23 @@ describe("/kiosk/$eventId", () => {
               ticket: null,
             }
           : {
-              code: "no-ticket",
+              code: "wrong-event",
               person: PERSON,
               canForce: true,
-              message: "ยังไม่ได้รับตั๋วกิจกรรมนี้",
+              message: "ตั๋วนี้เป็นของกิจกรรมอื่น (พิธีเปิด)",
+              otherEvent: { id: "e-2", name: "พิธีเปิด" },
             };
       },
     });
-    await scan(view, "u-1");
-    expect(await view.findByRole("alertdialog", { name: "ยังไม่ได้รับตั๋วกิจกรรมนี้" })).toBeTruthy();
+    await scan(view, TICKET);
+    expect(
+      await view.findByRole("alertdialog", { name: "ตั๋วนี้เป็นของกิจกรรมอื่น (พิธีเปิด)" }),
+    ).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "เช็คอินโดยไม่มีตั๋ว" }));
     expect(await view.findByRole("alertdialog", { name: "เช็คอินแล้ว (บังคับ)" })).toBeTruthy();
     expect(calls).toEqual([
-      { userId: "u-1", method: "scan" },
-      { userId: "u-1", force: true, method: "scan" },
+      { ticketCode: CODE, method: "scan" },
+      { userId: "u-1", force: true, method: "manual" },
     ]);
   });
 
@@ -272,7 +273,7 @@ describe("/kiosk/$eventId", () => {
         ticket: null,
       }),
     });
-    await scan(view, "u-1");
+    await scan(view, TICKET);
     expect(await view.findByRole("alertdialog", { name: "เช็คอินไปแล้วเมื่อ 09:15" })).toBeTruthy();
   });
 
@@ -287,7 +288,7 @@ describe("/kiosk/$eventId", () => {
         ticket: { id: "t-2", typeName: "แฟนคลับ", index: 2, total: 3 },
       }),
     });
-    await scan(view, "u-1");
+    await scan(view, TICKET);
     expect(await view.findByRole("alertdialog", { name: "เช็คอินสำเร็จ" })).toBeTruthy();
     expect(view.getByText("แฟนคลับ · ใบที่ 2/3")).toBeTruthy();
   });
