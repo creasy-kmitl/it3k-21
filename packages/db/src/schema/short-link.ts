@@ -113,6 +113,7 @@ export const shortLinkChange = sqliteTable(
  * not per visitor, so no address is stored; a link under attack locks for
  * everyone until the minute is over.
  */
+/** Unread since rate_limit counts these; a later migration may drop it. */
 export const shortLinkUnlockAttempt = sqliteTable(
   "short_link_unlock_attempt",
   {

@@ -35,6 +35,13 @@ describe("parseLinkImport", () => {
     });
   });
 
+  test("refuses a password or expiry column instead of making open links", () => {
+    for (const column of ["Password", "รหัสผ่าน", "expires_at", "วันหมดอายุ"]) {
+      const result = parseLinkImport(`title,destination,${column}\nบูธ,https://a.example,x`, HOST);
+      expect(result).toMatchObject({ ok: false, message: expect.stringContaining(column) });
+    }
+  });
+
   test("takes cells pasted from a spreadsheet, which are tab-separated", () => {
     const result = parseLinkImport("title\tdestination\nบูธ, ROV\thttps://a.example", HOST);
     expect(result.ok && result.rows[0]?.input).toEqual({

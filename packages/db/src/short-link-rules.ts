@@ -39,9 +39,17 @@ export const isUnlockFailure = (value: unknown): value is UnlockFailure =>
   (UNLOCK_FAILURES as readonly unknown[]).includes(value);
 
 export const PASSWORD_MIN = 4;
+/** Shorter than this is allowed, but the form asks first. */
+export const PASSWORD_RECOMMENDED = 8;
 export const PASSWORD_MAX = 64;
 /** Wrong passwords a link takes per minute before it stops checking them. */
 export const UNLOCK_ATTEMPTS_PER_MINUTE = 10;
+/**
+ * And per hour, so that a short password cannot be guessed over a few days.
+ * An hour, not a day: anyone can use the attempts up, which closes the link
+ * to people who do know the password.
+ */
+export const UNLOCK_ATTEMPTS_PER_HOUR = 30;
 
 /**
  * Added to the link a QR code encodes, so a visit through the QR is told apart

@@ -9,22 +9,23 @@ import {
   QR_MARKER,
   SLUG_MAX,
   SLUG_PATTERN,
+  UNLOCK_ATTEMPTS_PER_HOUR,
   UNLOCK_ATTEMPTS_PER_MINUTE,
   type UnavailableReason,
   type UnlockFailure,
   type VisitSource,
   bangkokDay,
   shortLink,
-  shortLinkUnlockAttempt,
   shortLinkVisitDay,
 } from "@it3k/db/schema/short-link";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import type { RouteDeps } from "../../middleware/current-user";
 import { linkState } from ".";
 import { verifyPassword } from "../../password-hash";
+import { type RateLimit, returnUse, takeUse } from "../../rate-limit";
 
 // Link-preview fetchers and crawlers open links nobody chose to visit.
 // Counted visits are meant to be people, so these are left out.
@@ -43,69 +44,27 @@ const UNAVAILABLE: Record<UnavailableReason, { status: 403 | 404 | 410; text: st
  * site; the plain text is only seen on the API's own host. Nothing from the
  * requested path is echoed.
  */
-function unavailable(c: Context, reason: UnavailableReason, failure?: UnlockFailure) {
+function unavailable(c: Context, reason: UnavailableReason, failure?: UnlockFailure, retryIn = 60) {
   const { status, text } = UNAVAILABLE[reason];
   c.header(LINK_UNAVAILABLE_HEADER, reason);
   c.header("Cache-Control", "no-store");
   c.header("X-Robots-Tag", "noindex");
   if (failure) c.header(LINK_UNLOCK_HEADER, failure);
   if (failure === "limited") {
-    c.header("Retry-After", "60");
+    c.header("Retry-After", String(retryIn));
     return c.text("ลองรหัสผิดหลายครั้งเกินไป รอสักครู่แล้วลองใหม่", 429);
   }
   return c.text(text, status);
 }
 
-const minuteOf = (ms: number) => Math.floor(ms / 60_000);
-
 /** Bytes an unlock form may send: one password field, with room to spare. */
 export const UNLOCK_BODY_MAX = 4 * 1024;
 
-/**
- * Takes one of the link's attempts for this minute, atomically, before the
- * password is checked, and returns how many are taken now, this one included.
- * Checking first and counting after would let many guesses sent at once all
- * be checked before any was counted.
- */
-async function reserveAttempt(db: Database, linkId: string, now: number) {
-  const [reserved] = await db.batch([
-    db
-      .insert(shortLinkUnlockAttempt)
-      .values({ linkId, minute: minuteOf(now), count: 1 })
-      .onConflictDoUpdate({
-        target: [shortLinkUnlockAttempt.linkId, shortLinkUnlockAttempt.minute],
-        set: { count: sql`${shortLinkUnlockAttempt.count} + 1` },
-      })
-      .returning({ count: shortLinkUnlockAttempt.count }),
-    // Past minutes no longer matter.
-    db
-      .delete(shortLinkUnlockAttempt)
-      .where(
-        and(
-          eq(shortLinkUnlockAttempt.linkId, linkId),
-          lt(shortLinkUnlockAttempt.minute, minuteOf(now)),
-        ),
-      ),
-  ]);
-  return reserved[0]?.count ?? UNLOCK_ATTEMPTS_PER_MINUTE + 1;
-}
-
-/**
- * Gives a reserved attempt back: after the right password, so people who
- * know it never use up the link's attempts, and after a refusal, which
- * checked nothing.
- */
-function releaseAttempt(db: Database, linkId: string, now: number) {
-  return db
-    .update(shortLinkUnlockAttempt)
-    .set({ count: sql`max(${shortLinkUnlockAttempt.count} - 1, 0)` })
-    .where(
-      and(
-        eq(shortLinkUnlockAttempt.linkId, linkId),
-        eq(shortLinkUnlockAttempt.minute, minuteOf(now)),
-      ),
-    );
-}
+/** Wrong passwords one link takes, per minute and per hour. */
+const attemptLimits = (linkId: string): RateLimit[] => [
+  { key: `unlock-minute:${linkId}`, limit: UNLOCK_ATTEMPTS_PER_MINUTE, windowMs: 60_000 },
+  { key: `unlock-hour:${linkId}`, limit: UNLOCK_ATTEMPTS_PER_HOUR, windowMs: 3_600_000 },
+];
 
 function countVisit(db: Database, linkId: string, source: VisitSource, now: number) {
   return db
@@ -216,12 +175,22 @@ export const createShortLinkRedirect = (deps: Pick<RouteDeps, "getDb">) => {
           // No password could be this, so nothing is hashed or counted.
           if (!typed || typed.length > PASSWORD_MAX) return unavailable(c, "locked", "wrong");
 
-          if ((await reserveAttempt(db, link.id, now)) > UNLOCK_ATTEMPTS_PER_MINUTE) {
-            await releaseAttempt(db, link.id, now);
-            return unavailable(c, "locked", "limited");
+          // Read now, not when the request began: a body can take minutes to
+          // arrive, and its guess belongs to the window it is checked in.
+          const at = Date.now();
+          // Taken before the password is checked, so guesses sent together
+          // each count, and given back unless the password was wrong.
+          const taken: RateLimit[] = [];
+          const giveBack = () => Promise.all(taken.map((limit) => returnUse(db, limit, at)));
+          for (const limit of attemptLimits(link.id)) {
+            taken.push(limit);
+            const { allowed, retryIn } = await takeUse(db, limit, at);
+            if (allowed) continue;
+            await giveBack();
+            return unavailable(c, "locked", "limited", retryIn);
           }
           if (await verifyPassword(typed, link.passwordHash)) {
-            await releaseAttempt(db, link.id, now);
+            await giveBack();
             return arrive(c, db, link, now);
           }
           // A wrong guess keeps its attempt.

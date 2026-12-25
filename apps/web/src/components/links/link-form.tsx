@@ -1,3 +1,13 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@it3k/ui/components/alert-dialog";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
 import { Field, FieldDescription, FieldError, FieldGroup } from "@it3k/ui/components/field";
@@ -14,6 +24,7 @@ import {
   DESTINATION_MAX,
   PASSWORD_MAX,
   PASSWORD_MIN,
+  PASSWORD_RECOMMENDED,
   SHORT_LINK_PATH,
   SLUG_MAX,
   SLUG_MIN,
@@ -125,6 +136,7 @@ export function LinkForm({
   const hadPassword = link?.hasPassword ?? false;
   const [passwordMode, setPasswordMode] = useState<PasswordMode>("keep");
   const [password, setPassword] = useState("");
+  const [confirmingShort, setConfirmingShort] = useState(false);
   const [passwordShown, setPasswordShown] = useState(false);
   const [values, setValues] = useState<LinkFormValues>({
     title: link?.title ?? "",
@@ -151,6 +163,14 @@ export function LinkForm({
     setTried(true);
     if (Object.keys(validate(values, creating, Date.now())).length > 0) return;
     if (passwordProblem(passwordMode, password)) return;
+    if (passwordMode === "set" && password.length < PASSWORD_RECOMMENDED) {
+      setConfirmingShort(true);
+      return;
+    }
+    save();
+  }
+
+  function save() {
     onSubmit({
       ...values,
       title: values.title.trim(),
@@ -356,7 +376,8 @@ export function LinkForm({
                 </InputGroupAddon>
               </InputGroup>
               <FieldDescription>
-                บอกรหัสนี้กับคนที่ควรเข้าได้ ระบบเก็บแบบเข้ารหัส จึงดูย้อนหลังไม่ได้
+                แนะนำ {PASSWORD_RECOMMENDED} ตัวขึ้นไป บอกรหัสนี้กับคนที่ควรเข้าได้ ระบบเก็บแบบเข้ารหัส
+                จึงดูย้อนหลังไม่ได้
               </FieldDescription>
             </>
           )}
@@ -395,6 +416,29 @@ export function LinkForm({
           {creating ? "สร้างลิงก์" : "บันทึก"}
         </Button>
       </div>
+
+      <AlertDialog open={confirmingShort} onOpenChange={setConfirmingShort}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>รหัสผ่านสั้นไป ใช้รหัสนี้เลยไหม?</AlertDialogTitle>
+            <AlertDialogDescription>
+              รหัสนี้มี {password.length} ตัว เดาได้ง่าย แนะนำให้ใช้ {PASSWORD_RECOMMENDED} ตัวขึ้นไป
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>แก้รหัสผ่าน</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmingShort(false);
+                save();
+              }}
+            >
+              <KeyRound data-icon="inline-start" aria-hidden />
+              ใช้รหัสนี้
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }
