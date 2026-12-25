@@ -89,6 +89,8 @@ function DivisionWhiteboard({
 
   const editableSlots = useMemo(() => collectEditableSlots(bracket), [bracket]);
   const hasEditableSlots = editableSlots.length > 0;
+  // A slot that lost its source is a later round's: never dealt a team at random.
+  const fillableSlots = editableSlots.filter((slot) => !slot.lostSource);
   const slotsByKey = useMemo(
     () => new Map(editableSlots.map((slot) => [slotKey(slot.matchId, slot.slot), slot])),
     [editableSlots],
@@ -311,11 +313,15 @@ function DivisionWhiteboard({
 
   const handleAutoFill = () => {
     if (save.isPending || teams.length === 0) return;
-    const freeTeams = teams.filter((team) => !lockedTeamIds.has(team.id));
+    const taken = new Set(lockedTeamIds);
+    for (const slot of editableSlots) {
+      if (slot.lostSource && slot.teamId) taken.add(slot.teamId);
+    }
+    const freeTeams = teams.filter((team) => !taken.has(team.id));
     const pool = freeTeams.length > 0 ? freeTeams : teams;
-    let changes = planAutoFill(editableSlots, pool);
+    let changes = planAutoFill(fillableSlots, pool);
     if (changes.length === 0 && pool.length >= 2) {
-      changes = planAutoFill(editableSlots, pool);
+      changes = planAutoFill(fillableSlots, pool);
     }
     if (changes.length === 0) {
       toast.info("ตำแหน่งทีมไม่เปลี่ยนแปลง");
@@ -424,7 +430,9 @@ function DivisionWhiteboard({
             type="button"
             variant="outline"
             size="sm"
-            disabled={save.isPending || setup.isPending || teams.length === 0}
+            disabled={
+              save.isPending || setup.isPending || teams.length === 0 || fillableSlots.length === 0
+            }
             onClick={handleAutoFill}
           >
             <Shuffle /> สุ่มวางทีมทั้งหมด

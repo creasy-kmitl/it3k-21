@@ -1239,6 +1239,57 @@ describe("whiteboard bracket slots", () => {
     expect(actions.length).toBeGreaterThanOrEqual(5);
   });
 
+  test("a side whose source was deleted remembers it until it is linked again", async () => {
+    const { divisionId, teamIds, sf1Id, sf2Id, finalId } = await seedFourTeamBracket();
+    const final = async () => {
+      const match = (await send("tech", "GET", `/${finalId}`)).body.match as Match;
+      const sides = match.participants as (Side & {
+        sourceMatchId: string | null;
+        sourceResult: string | null;
+      })[];
+      return {
+        version: match.version,
+        sides: sides.map((s) => [s.teamId, s.label, s.sourceMatchId, s.sourceResult]),
+      };
+    };
+    const winner1 = defined(defined((await final()).sides[0])[1]);
+    const linked2 = defined((await final()).sides[1]);
+    expect((await send("tech", "DELETE", `/${sf1Id}?version=1`)).res.status).toBe(200);
+    const broken = [null, winner1, null, "winner"];
+    expect((await final()).sides).toEqual([broken, linked2]);
+
+    // Editing something else about the match keeps it.
+    const save = async (first: object, overrides: object = {}) =>
+      send("tech", "PUT", `/${finalId}`, {
+        ...matchBody(
+          divisionId,
+          [
+            first,
+            { teamId: null, label: null, source: { matchId: sf2Id, result: "winner" } },
+          ] as never,
+          { stageName: "ชิงชนะเลิศ", ...overrides },
+        ),
+        version: (await final()).version,
+      });
+    expect((await save({ teamId: null, label: winner1 }, { court: "9" })).res.status).toBe(200);
+    expect((await final()).sides).toEqual([broken, linked2]);
+
+    // So does putting a team there by hand and taking it out again.
+    for (const teamId of [teamIds[0], null]) {
+      const { version } = await final();
+      const res = await send("tech", "POST", "/bracket/slots", {
+        divisionId,
+        changes: [{ matchId: finalId, version, slot: 1, teamId }],
+      });
+      expect(res.res.status).toBe(200);
+      expect((await final()).sides[0]).toEqual([teamId, winner1, null, "winner"]);
+    }
+
+    // A new name makes it an ordinary placeholder.
+    expect((await save({ teamId: null, label: "รอทีม" })).res.status).toBe(200);
+    expect((await final()).sides[0]).toEqual([null, "รอทีม", null, null]);
+  });
+
   test("rejects sourced sides, started matches, stale versions, duplicates, and non-managers", async () => {
     const { divisionId, teamIds, sf1Id, finalId } = await seedFourTeamBracket();
 

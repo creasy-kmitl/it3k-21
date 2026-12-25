@@ -263,6 +263,45 @@ describe("/staff/matches", () => {
     });
   });
 
+  test("a bracket whose rounds were deleted still shows, marked, and is not dealt teams", async () => {
+    const lost = (id: string, slot: number, sourceResult: "winner" | "loser", name: string) =>
+      side({ id, slot, teamId: null, institution: null, name, label: name, sourceResult });
+    const { view } = await setup(
+      [
+        listItem({ id: "m-1b", matchNo: 1 }),
+        listItem({
+          id: "m-final",
+          matchNo: 3,
+          stageName: "ชิงชนะเลิศ",
+          participants: [
+            lost("p-f1", 1, "winner", "ผู้ชนะ M1"),
+            lost("p-f2", 2, "winner", "ผู้ชนะ M2"),
+          ],
+        }),
+        listItem({
+          id: "m-third",
+          matchNo: 4,
+          stageName: "ชิงอันดับ 3",
+          participants: [lost("p-t1", 1, "loser", "ผู้แพ้ M1"), lost("p-t2", 2, "loser", "ผู้แพ้ M2")],
+        }),
+      ],
+      true,
+    );
+    const bracket = await view.findByRole("region", { name: /ฟุตบอล · ฟุตบอลชาย/ });
+    await view.findByText("วางแล้ว 0/4 ทีม");
+    expect(
+      within(bracket)
+        .getAllByRole("link")
+        .map((card) => card.getAttribute("href")),
+    ).toEqual(["/staff/matches/m-final", "/staff/matches/m-third"]);
+    expect(within(bracket).getAllByText("ต้องผูกใหม่")).toHaveLength(4);
+    expect(within(bracket).getAllByText(/กดแก้ไขเพื่อเลือกใหม่/)).toHaveLength(2);
+    // "+" sends the new match's winner, so it is not offered where a loser goes.
+    expect(within(bracket).getAllByRole("button", { name: /เพิ่มแมตช์ก่อนหน้า/ })).toHaveLength(2);
+    const shuffle = within(bracket).getByRole("button", { name: "สุ่มวางทีมทั้งหมด" });
+    expect((shuffle as HTMLButtonElement).disabled).toBe(true);
+  });
+
   test("staff who cannot manage matches see no add buttons", async () => {
     const { view } = await setup(knockout(), false);
     await view.findAllByText("สจล.");

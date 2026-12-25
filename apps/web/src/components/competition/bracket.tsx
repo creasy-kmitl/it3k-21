@@ -13,7 +13,7 @@ import type { Institution } from "@it3k/db/profile";
 import type { SportIcon } from "@it3k/db/sport-rules";
 import { cn } from "@it3k/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { GripVertical, Loader2, Medal, Plus } from "lucide-react";
+import { GripVertical, Loader2, Medal, Plus, Unlink } from "lucide-react";
 import type { DragEvent, PointerEvent } from "react";
 
 import { InstitutionLogo } from "@/components/institution-logo";
@@ -28,6 +28,7 @@ import {
   type WhiteboardSlot,
   isEditableBracketSlot,
   isValidSlotTarget,
+  lostSource,
   slotKey,
 } from "./bracket-whiteboard";
 
@@ -62,6 +63,9 @@ export type BracketMatch = {
   version: number;
   sides: BracketSide[];
 };
+
+/** A side that lost its source and has no team yet, so staff must link it again. */
+export const needsRelink = (side: BracketSide) => side.placeholder && lostSource(side);
 
 /** A match with the matches whose winners play in it, in side order. */
 export type BracketNode = { match: BracketMatch; feeders: BracketNode[] };
@@ -117,8 +121,9 @@ const size = (node: BracketNode): number =>
 
 /**
  * Each division's knockout trees: the matches that feed a side, or are fed
- * by one. Divisions without any link have no bracket. A match is drawn once
- * even if links loop or two matches name the same winner.
+ * by one. Divisions without any link have no bracket. A match whose source was
+ * deleted still shows, so a broken bracket does not vanish. A match is drawn
+ * once even if links loop or two matches name the same winner.
  */
 export function buildBrackets(matches: readonly BracketMatch[]): DivisionBracket[] {
   const divisions = new Map<string, BracketMatch[]>();
@@ -133,7 +138,7 @@ export function buildBrackets(matches: readonly BracketMatch[]): DivisionBracket
     const loserSourced = new Set<string>();
     for (const match of list) {
       for (const side of match.sides) {
-        if (side.sourceGroupId) linked.add(match.id);
+        if (side.sourceGroupId || lostSource(side)) linked.add(match.id);
         if (!side.sourceMatchId || !byId.has(side.sourceMatchId)) continue;
         linked.add(match.id);
         linked.add(side.sourceMatchId);
@@ -539,6 +544,18 @@ function when(match: BracketMatch) {
   return `${formatBangkok(match.startAt, "day")} ${formatBangkok(match.startAt, "time")}`;
 }
 
+/** An open side the "+" can add a match for. That match sends its winner, never its loser. */
+const canAddBefore = (side: BracketSide) =>
+  side.placeholder && !side.sourceMatchId && !side.sourceGroupId && side.sourceResult !== "loser";
+
+function RelinkBadge() {
+  return (
+    <span className="flex shrink-0 items-center gap-1 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+      <Unlink className="size-2.5" aria-hidden /> ต้องผูกใหม่
+    </span>
+  );
+}
+
 /**
  * A match card. The whole card opens the match (a stretched link), and the
  * add buttons sit above the link: a "+" on an open side adds the match
@@ -599,6 +616,7 @@ function BracketCard({
             teamId: side.teamId ?? null,
             name: side.name,
             label: `${title} ฝั่ง ${side.slot}`,
+            lostSource: lostSource(side),
           };
           const key = slotKey(match.id, side.slot);
           const activeSource = whiteboard.dragging ?? whiteboard.selected;
@@ -677,11 +695,7 @@ function BracketCard({
               )}
               {institution ? (
                 <InstitutionLogo institution={institution} />
-              ) : onAdd &&
-                open &&
-                side.placeholder &&
-                !side.sourceMatchId &&
-                !side.sourceGroupId ? (
+              ) : onAdd && open && canAddBefore(side) ? (
                 <button
                   type="button"
                   aria-label={`เพิ่มแมตช์ก่อนหน้าให้ฝั่ง ${side.slot} ของ ${title}`}
@@ -708,6 +722,7 @@ function BracketCard({
               >
                 {name}
               </button>
+              {needsRelink(side) && !incoming && <RelinkBadge />}
               {isHovered ? (
                 <span className="shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">
                   {slotInfo.teamId !== null ? "ปล่อยเพื่อสลับ" : "ปล่อยเพื่อวาง"}
@@ -730,7 +745,7 @@ function BracketCard({
           >
             {side.institution ? (
               <InstitutionLogo institution={side.institution} />
-            ) : onAdd && open && side.placeholder && !side.sourceMatchId && !side.sourceGroupId ? (
+            ) : onAdd && open && canAddBefore(side) ? (
               <button
                 type="button"
                 aria-label={`เพิ่มแมตช์ก่อนหน้าให้ฝั่ง ${side.slot} ของ ${title}`}
@@ -746,6 +761,7 @@ function BracketCard({
             <span className={cn("min-w-0 flex-1 truncate", side.placeholder && "italic")}>
               {side.name}
             </span>
+            {needsRelink(side) && <RelinkBadge />}
             {side.sourceResult === "loser" && (
               <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
                 สายล่าง
@@ -760,6 +776,11 @@ function BracketCard({
           </span>
         );
       })}
+      {onAdd && open && match.sides.some(needsRelink) && (
+        <p className="text-xs text-pretty text-muted-foreground">
+          แมตช์หรือสายที่รอผลถูกลบไปแล้ว เปิดแมตช์นี้แล้วกดแก้ไขเพื่อเลือกใหม่
+        </p>
+      )}
       {onAdd && thirdPlaceFeeders && (
         <button
           type="button"

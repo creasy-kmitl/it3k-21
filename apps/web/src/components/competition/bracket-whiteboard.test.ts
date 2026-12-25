@@ -20,6 +20,7 @@ function makeSlot(overrides: Partial<WhiteboardSlot> = {}): WhiteboardSlot {
     teamId: null,
     name: "ทีมที่ 1",
     label: "M1 · รอบรองชนะเลิศ ฝั่ง 1",
+    lostSource: false,
     ...overrides,
   };
 }
