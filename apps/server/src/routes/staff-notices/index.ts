@@ -15,6 +15,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { limitJsonBody } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
 import { canSport } from "../../policies/sports";
 import { matchesStarting } from "../competition-matches/read";
@@ -60,6 +61,7 @@ export const createStaffNoticeRoutes = (deps: RouteDeps) =>
     .use(requireJsonPosts)
     .use(requireUser(deps))
     .use(requireMember)
+    .use(limitJsonBody)
 
     .get("/", async (c) => {
       const db = c.var.db;

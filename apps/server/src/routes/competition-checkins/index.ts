@@ -41,6 +41,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { canSport, sportAccessIsAsRead } from "../../policies/sports";
@@ -159,6 +160,7 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
       .use(requireJsonPosts)
       .use(requireUser(deps))
       .use(requireMember)
+      .use(limitJsonBody)
       .use(allowSport("matches.checkin"))
 
       // One match: every side's roster with who has checked in.
@@ -370,7 +372,8 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
                     ),
                   ),
               ]);
-              const userInstitution = account?.institution ?? (account?.profile?.institution || null);
+              const userInstitution =
+                account?.institution ?? (account?.profile?.institution || null);
               walkinAllowed =
                 !!userInstitution &&
                 !!targetSide?.institution &&

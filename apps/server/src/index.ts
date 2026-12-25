@@ -8,6 +8,7 @@ import { waitUntil } from "cloudflare:workers";
 
 import { env } from "./env.server";
 import type { RouteDeps } from "./middleware/current-user";
+import { limitJsonBody } from "./middleware/json-body-limit";
 import { createCalendarRoutes } from "./routes/calendar";
 import { createDepartmentRoutes } from "./routes/departments";
 import { createLinkRoutes } from "./routes/links";
@@ -96,6 +97,7 @@ app.use("/*", (c, next) => {
   return (isPublic(c.req.path) ? publicCors : privateCors)(c, next);
 });
 
+app.use("/api/auth/*", limitJsonBody);
 app.on(["POST", "GET"], "/api/auth/*", async (c) =>
   handleAuthRequest(c.req.raw, await createAuth(), c.get("log")),
 );

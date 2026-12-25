@@ -1,5 +1,6 @@
 import type { Database } from "@it3k/db";
 import { user } from "@it3k/db/schema/auth";
+import { PRESET_LOGO_MAX } from "@it3k/db/qr-preset-rules";
 import { PRESET_NAME_MAX, presetDesign, qrPreset } from "@it3k/db/schema/qr-preset";
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -15,6 +16,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { jsonBodyLimit } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
 // Presets follow the same rule as short links: every member saves them, and
 // the owner, admins and Tech/Live edit them.
@@ -25,6 +27,9 @@ import {
   stillLinkEditor as stillPresetEditor,
 } from "../../policies/short-links";
 import { idParam } from "../calendar/shared";
+
+/** A design carries its logo as a data URL. */
+const PRESET_BODY_LIMIT = PRESET_LOGO_MAX + 64 * 1024;
 
 const name = z.string().trim().min(1).max(PRESET_NAME_MAX);
 
@@ -77,6 +82,7 @@ export const createQrPresetRoutes = (deps: RouteDeps) =>
     .use(requireJsonPosts)
     .use(requireUser(deps))
     .use(requireMember)
+    .use(jsonBodyLimit(PRESET_BODY_LIMIT))
 
     .get("/", async (c) => {
       const rows = await selectPresets(c.var.db).orderBy(asc(qrPreset.name), asc(qrPreset.id));

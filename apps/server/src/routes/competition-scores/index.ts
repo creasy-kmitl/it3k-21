@@ -48,6 +48,7 @@ import {
   requireMember,
   requireUser,
 } from "../../middleware/current-user";
+import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { canSport, sportAccessIsAsRead } from "../../policies/sports";
@@ -319,6 +320,7 @@ export const createCompetitionScoreRoutes = (deps: RouteDeps & LiveHubDeps) =>
     .use(requireJsonPosts)
     .use(requireUser(deps))
     .use(requireMember)
+    .use(limitJsonBody)
     .use(allowSport("competition.read"))
 
     .get("/:matchId", validate("param", matchParam), async (c) => {

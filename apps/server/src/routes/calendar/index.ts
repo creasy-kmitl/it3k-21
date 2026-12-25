@@ -21,6 +21,7 @@ import {
   requireUser,
   type RouteDeps,
 } from "../../middleware/current-user";
+import { limitJsonBody } from "../../middleware/json-body-limit";
 import { validate } from "../../middleware/validation";
 import {
   canCreateItems,
@@ -233,6 +234,7 @@ export const createCalendarRoutes = (deps: RouteDeps) =>
     .use(requireJsonPosts)
     .use(requireUser(deps))
     .use(requireMember)
+    .use(limitJsonBody)
 
     .get("/items", validate("query", listQuery), async (c) => {
       const query = c.req.valid("query");
