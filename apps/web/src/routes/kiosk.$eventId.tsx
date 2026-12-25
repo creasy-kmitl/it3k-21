@@ -1,9 +1,7 @@
-import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
-import { cn } from "@it3k/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Clock, History, UserCheck, UserPlus, X } from "lucide-react";
+import { Clock, History, UserCheck } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import {
@@ -15,6 +13,7 @@ import {
   kioskField,
   kioskTitle,
 } from "@/components/checkin/kiosk-frame";
+import { KioskGate } from "@/components/checkin/kiosk-lock";
 import { KioskResult } from "@/components/checkin/kiosk-result";
 import {
   CheckinCamera,
@@ -26,7 +25,6 @@ import {
   useScanCheckIn,
 } from "@/components/checkin/scan-checkin";
 import { ErrorState } from "@/components/error-state";
-import { LoadingButton } from "@/components/loading-button";
 import { Crest } from "@/components/site/arena-match";
 import { SessionBoundary } from "@/components/session-boundary";
 import { useApis } from "@/lib/api-context";
@@ -58,7 +56,9 @@ function RouteComponent() {
   const { eventId } = Route.useParams();
   return (
     <SessionBoundary key={session.data?.user.id} userId={session.data?.user.id ?? ""}>
-      <KioskPage eventId={eventId} />
+      <KioskGate kind="event" target={eventId} back={{ to: "/staff/events" }} frame={KioskFrame}>
+        <KioskPage eventId={eventId} />
+      </KioskGate>
     </SessionBoundary>
   );
 }
@@ -103,6 +103,7 @@ export function KioskPage({
     <KioskFrame>
       <KioskHeader
         exit={{ to: "/staff/events/$eventId", params: { eventId: event.data?.slug ?? eventId } }}
+        onStay={() => focusOnDesk(input)}
         title={
           event.isPending ? (
             <Skeleton className="h-8 w-48 max-w-full md:h-10 md:w-72 wide-xl:h-16" />
@@ -178,8 +179,6 @@ export function KioskPage({
           key={resultKey(scan.outcome, scan.failure)}
           outcome={scan.outcome}
           failure={scan.failure}
-          forcing={scan.forcing}
-          onForce={scan.force}
           onDismiss={() => {
             scan.clear();
             focusOnDesk(input);
@@ -254,22 +253,17 @@ function RecentCheckins({ items }: { items: Participant[] }) {
   );
 }
 
-/** A check-in's result, with a manager's choice to let someone in without a ticket. */
+/** A check-in's result. Letting someone in without a ticket is for staff on their own device. */
 function Result({
   outcome,
   failure,
-  forcing,
-  onForce,
   onDismiss,
 }: {
   outcome: CheckinOutcome | null;
   failure: string | null;
-  forcing: boolean;
-  onForce: (userId: string) => void;
   onDismiss: () => void;
 }) {
-  const { toneClass, icon, title, person, details, ticketLabel, forceable, forceLabel } =
-    describeResult(outcome, failure);
+  const { toneClass, icon, title, person, details, ticketLabel } = describeResult(outcome, failure);
   return (
     <KioskResult
       toneClass={toneClass}
@@ -284,40 +278,7 @@ function Result({
         }
       }
       stub={ticketLabel}
-      timed={!forceable}
-      // A forced check-in is still being saved, so the result stays until it answers.
-      onDismiss={() => !forcing && onDismiss()}
-      actions={
-        forceable && (
-          <div className="flex flex-col gap-4 md:flex-row">
-            <LoadingButton
-              icon={UserPlus}
-              loading={forcing}
-              className={cn(resultButton, "bg-ci-bone text-ci-ink hover:bg-white")}
-              onClick={(e) => {
-                e.stopPropagation();
-                onForce(forceable.userId);
-              }}
-            >
-              {forceLabel}
-            </LoadingButton>
-            <Button
-              variant="outline"
-              className={cn(
-                resultButton,
-                "border-2 border-current bg-transparent text-inherit hover:bg-black/15 hover:text-inherit",
-              )}
-              disabled={forcing}
-            >
-              <X data-icon="inline-start" aria-hidden />
-              ไม่เช็คอิน
-            </Button>
-          </div>
-        )
-      }
+      onDismiss={onDismiss}
     />
   );
 }
-
-const resultButton =
-  "h-14 px-8 text-lg has-data-[icon=inline-start]:pl-7 md:h-16 md:text-xl wide-xl:h-20 wide-xl:px-12 wide-xl:text-2xl wide-xl:has-data-[icon=inline-start]:pl-10";

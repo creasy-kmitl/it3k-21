@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 
 import { ApiProvider } from "@/lib/api-context";
 import type { CheckinOutcome, EventItem, EventsApi, Participant, Person } from "@/lib/events";
@@ -189,9 +189,6 @@ describe("/kiosk/$eventId", () => {
     );
     expect(await view.findByText("ฟุตบอลรอบแรก")).toBeTruthy();
     expect(asked).toEqual(["football-r1"]);
-    expect(view.getByRole("button", { name: "ออก" }).getAttribute("href")).toBe(
-      "/staff/events/football-r1",
-    );
     await scan(view, TICKET);
     await waitFor(() => expect(calls).toEqual([["e-1", { ticketCode: CODE, method: "scan" }]]));
   });
@@ -209,41 +206,6 @@ describe("/kiosk/$eventId", () => {
       await view.findByRole("alertdialog", { name: "ใช้ QR ในหน้าตั๋วของฉันเพื่อเช็คอิน" }),
     ).toBeTruthy();
     expect(calls).toEqual([]);
-  });
-
-  test("someone with a ticket to another event waits for a manager to let them in", async () => {
-    const calls: unknown[] = [];
-    const view = await setup({
-      checkIn: async (_, json): Promise<CheckinOutcome> => {
-        calls.push(json);
-        return json.force
-          ? {
-              code: "checked-in",
-              person: PERSON,
-              checkinId: "c-9",
-              checkedInAt: NOW,
-              forced: true,
-              ticket: null,
-            }
-          : {
-              code: "wrong-event",
-              person: PERSON,
-              canForce: true,
-              message: "ตั๋วนี้เป็นของกิจกรรมอื่น (พิธีเปิด)",
-              otherEvent: { id: "e-2", name: "พิธีเปิด" },
-            };
-      },
-    });
-    await scan(view, TICKET);
-    expect(
-      await view.findByRole("alertdialog", { name: "ตั๋วนี้เป็นของกิจกรรมอื่น (พิธีเปิด)" }),
-    ).toBeTruthy();
-    fireEvent.click(view.getByRole("button", { name: "เช็คอินโดยไม่มีตั๋ว" }));
-    expect(await view.findByRole("alertdialog", { name: "เช็คอินแล้ว (บังคับ)" })).toBeTruthy();
-    expect(calls).toEqual([
-      { ticketCode: CODE, method: "scan" },
-      { userId: "u-1", force: true, method: "manual" },
-    ]);
   });
 
   test("a ticket to another event says so", async () => {
@@ -296,5 +258,23 @@ describe("/kiosk/$eventId", () => {
   test("an account without kiosk rights is told so", async () => {
     const view = await setup({}, false);
     expect(await view.findByText("บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk เช็คอิน")).toBeTruthy();
+  });
+
+  test("the PIN box keeps focus from the ticket box on a desk with a scanner", async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes("fine") })) as never;
+    try {
+      const view = await setup();
+      const box = await view.findByLabelText("รหัสตั๋ว");
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      // A quick tap: focus leaves before the click that opens the dialog.
+      act(() => box.blur());
+      fireEvent.click(view.getByRole("button", { name: "ออก" }));
+      const pin = await view.findByLabelText("PIN");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(document.activeElement).toBe(pin);
+    } finally {
+      window.matchMedia = real;
+    }
   });
 });

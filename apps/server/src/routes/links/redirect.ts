@@ -24,7 +24,7 @@ import { bodyLimit } from "hono/body-limit";
 
 import type { RouteDeps } from "../../middleware/current-user";
 import { linkState } from ".";
-import { verifyLinkPassword } from "./password";
+import { verifyPassword } from "../../password-hash";
 
 // Link-preview fetchers and crawlers open links nobody chose to visit.
 // Counted visits are meant to be people, so these are left out.
@@ -220,7 +220,7 @@ export const createShortLinkRedirect = (deps: Pick<RouteDeps, "getDb">) => {
             await releaseAttempt(db, link.id, now);
             return unavailable(c, "locked", "limited");
           }
-          if (await verifyLinkPassword(typed, link.passwordHash)) {
+          if (await verifyPassword(typed, link.passwordHash)) {
             await releaseAttempt(db, link.id, now);
             return arrive(c, db, link, now);
           }

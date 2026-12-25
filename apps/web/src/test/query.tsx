@@ -119,6 +119,7 @@ export function fakeApis(
     botTokens: apis.botTokens ?? loudFake("botTokens"),
     pageSwitches: apis.pageSwitches ?? loudFake("pageSwitches"),
     staffNotices: apis.staffNotices ?? loudFake("staffNotices"),
+    kioskLock: apis.kioskLock ?? loudFake("kioskLock"),
   };
 }
 

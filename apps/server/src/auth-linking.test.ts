@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createAuth } from "@it3k/auth";
 import { account, session, user } from "@it3k/db/schema/auth";
+import { kioskLock } from "@it3k/db/schema/kiosk";
 import { eq } from "drizzle-orm";
 
 import { createTestContext } from "./testing";
@@ -124,5 +125,38 @@ describe("profiles handed over by the sign-in relay", () => {
   test.each(paths)("%s is read on a preview", async (path) => {
     const res = await complete(path, "https://relay.example");
     expect(res.headers.get("location")).toContain("error=invalid_profile");
+  });
+});
+
+describe("a session left at a kiosk", () => {
+  test("cannot sign out or sign in again until it is unlocked", async () => {
+    const { internalAdapter, authCookies } = await auth.$context;
+    const { token, id } = await internalAdapter.createSession("athlete");
+    const cookie = `${authCookies.sessionToken.name}=${await sign(token)}`;
+    const call = (path: string, body?: unknown) =>
+      auth.handler(
+        new Request(`${API}/api/auth${path}`, {
+          method: body ? "POST" : "GET",
+          headers: { "Content-Type": "application/json", Origin: WEB, Cookie: cookie },
+          body: body ? JSON.stringify(body) : undefined,
+        }),
+      );
+    await t.db.insert(kioskLock).values({
+      sessionId: id,
+      kind: "event",
+      targetId: "e-1",
+      pinHash: "x",
+    });
+
+    const google = { provider: "google", callbackURL: WEB };
+    expect((await call("/sign-out", {})).status).toBe(403);
+    expect((await call("/sign-in/social", google)).status).toBe(403);
+    expect((await call("/callback/google?code=c&state=s")).status).toBe(403);
+    expect((await call("/get-session")).status).toBe(200);
+    expect(await t.db.select().from(session)).toHaveLength(1);
+
+    await t.db.delete(kioskLock);
+    expect((await call("/sign-in/social", google)).status).toBe(200);
+    expect((await call("/sign-out", {})).status).toBe(200);
   });
 });

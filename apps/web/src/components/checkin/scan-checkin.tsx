@@ -55,6 +55,14 @@ export function focusOnDesk(input: RefObject<HTMLInputElement | null>) {
   if (isDesk()) setTimeout(() => input.current?.focus(), 0);
 }
 
+/**
+ * Takes focus back unless a dialog, such as the kiosk's PIN, has it. Asked
+ * only once the tap that took focus is over: the dialog opens on its release.
+ */
+function refocus(input: RefObject<HTMLInputElement | null>) {
+  if (!document.querySelector("[role=dialog]")) focusOnDesk(input);
+}
+
 const NOT_A_TICKET = "ใช้ QR ในหน้าตั๋วของฉันเพื่อเช็คอิน";
 
 /**
@@ -398,7 +406,7 @@ export function ScanForm({
         placeholder={placeholder}
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
-        onBlur={keepFocused ? () => focusOnDesk(input) : undefined}
+        onBlur={keepFocused ? () => setTimeout(() => refocus(input), 0) : undefined}
         className={inputClassName}
       />
       {/* An icon from the start, so the spinner swaps in without widening the button. */}

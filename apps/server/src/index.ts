@@ -11,6 +11,7 @@ import type { RouteDeps } from "./middleware/current-user";
 import { limitJsonBody } from "./middleware/json-body-limit";
 import { createCalendarRoutes } from "./routes/calendar";
 import { createDepartmentRoutes } from "./routes/departments";
+import { createKioskRoutes } from "./routes/kiosk";
 import { createLinkRoutes } from "./routes/links";
 import { createShortLinkRedirect } from "./routes/links/redirect";
 import { createQrPresetRoutes } from "./routes/qr-presets";
@@ -107,6 +108,7 @@ const deps: RouteDeps = {
     const session = await (await createAuth()).api.getSession({ headers });
     if (!session) return null;
     return {
+      sessionId: session.session.id,
       userId: session.user.id,
       impersonatedBy: session.session.impersonatedBy ?? null,
       createdAt: new Date(session.session.createdAt),
@@ -178,6 +180,7 @@ app.route("/api/competition/teams", createCompetitionTeamRoutes(deps));
 app.route("/api/competition/matches", createCompetitionMatchRoutes({ ...deps, ...liveDeps }));
 app.route("/api/competition/scores", createCompetitionScoreRoutes({ ...deps, ...liveDeps }));
 app.route("/api/competition/checkins", createCompetitionCheckinRoutes(deps));
+app.route("/api/kiosk", createKioskRoutes(deps));
 // Public: link previews (Open Graph) for event pages, fetched signed out.
 app.route("/api/public/events", createPublicEventRoutes(deps));
 // Public: which pages are open; the web asks before showing one.

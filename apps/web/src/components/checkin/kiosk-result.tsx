@@ -28,8 +28,6 @@ export function KioskResult({
   title,
   person,
   stub,
-  timed = true,
-  actions,
   onDismiss,
 }: {
   toneClass: string;
@@ -37,9 +35,6 @@ export function KioskResult({
   title: string;
   person: ResultPerson | null;
   stub: string | null;
-  /** It clears itself after RESULT_MS, so a bar runs down until then. */
-  timed?: boolean;
-  actions?: ReactNode;
   onDismiss: () => void;
 }) {
   return (
@@ -120,18 +115,15 @@ export function KioskResult({
             )}
           </div>
         )}
-
-        {actions}
       </div>
 
       <p className="text-base opacity-80 wide-xl:text-2xl">แตะเพื่อสแกนคนถัดไป</p>
-      {timed && (
-        <span
-          aria-hidden
-          style={{ "--countdown": `${RESULT_MS}ms` } as CSSProperties}
-          className="fixed inset-x-0 bottom-0 h-2 origin-left bg-current/60 motion-safe:animate-countdown motion-reduce:hidden wide-xl:h-3"
-        />
-      )}
+      {/* It clears itself after RESULT_MS, so a bar runs down until then. */}
+      <span
+        aria-hidden
+        style={{ "--countdown": `${RESULT_MS}ms` } as CSSProperties}
+        className="fixed inset-x-0 bottom-0 h-2 origin-left bg-current/60 motion-safe:animate-countdown motion-reduce:hidden wide-xl:h-3"
+      />
     </div>
   );
 }
