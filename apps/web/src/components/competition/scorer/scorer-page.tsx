@@ -43,8 +43,8 @@ import { SideControls } from "./side-controls";
 import { type Scorer, scoreboardKey, useScorer } from "./use-scorer";
 import { useWakeLock } from "./use-wake-lock";
 
-export function ScorerPage({ matchId }: { matchId: string }) {
-  const scorer = useScorer(matchId);
+export function ScorerPage({ userId, matchId }: { userId: string; matchId: string }) {
+  const scorer = useScorer(userId, matchId);
   const data = scorer.board.data;
   useWakeLock(data?.match.status === "live");
 

@@ -27,9 +27,10 @@ export const Route = createFileRoute("/score/$matchId")({
 function RouteComponent() {
   const { session } = Route.useRouteContext();
   const { matchId } = Route.useParams();
+  const userId = session.data?.user.id ?? "";
   return (
-    <SessionBoundary key={session.data?.user.id} userId={session.data?.user.id ?? ""}>
-      <ScorerPage matchId={matchId} />
+    <SessionBoundary key={userId} userId={userId}>
+      <ScorerPage userId={userId} matchId={matchId} />
     </SessionBoundary>
   );
 }

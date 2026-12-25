@@ -35,7 +35,9 @@ export function isRetryable(error: unknown) {
   );
 }
 
-export const queueKey = (matchId: string) => `it3k:score-queue:${matchId}`;
+/** Per account: the server records a tap as made by whoever sends it. */
+export const queueKey = (userId: string, matchId: string) =>
+  `it3k:score-queue:${userId}:${matchId}`;
 
 export class ScoreQueue<T> {
   private items: QueueItem[];
@@ -47,7 +49,8 @@ export class ScoreQueue<T> {
   private inFlight = new Set<QueueItem>();
 
   constructor(
-    private readonly matchId: string,
+    /** Where unsent items are kept; see queueKey. */
+    private readonly key: string,
     private readonly sender: QueueSender<T>,
     private readonly hooks: {
       onStatus?: (status: QueueStatus) => void;
@@ -186,7 +189,7 @@ export class ScoreQueue<T> {
 
   private load(): QueueItem[] {
     try {
-      const raw = this.storage?.getItem(queueKey(this.matchId));
+      const raw = this.storage?.getItem(this.key);
       const parsed: unknown = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? (parsed as QueueItem[]) : [];
     } catch {
@@ -197,9 +200,9 @@ export class ScoreQueue<T> {
   private save() {
     try {
       if (this.items.length) {
-        this.storage?.setItem(queueKey(this.matchId), JSON.stringify(this.items));
+        this.storage?.setItem(this.key, JSON.stringify(this.items));
       } else {
-        this.storage?.removeItem(queueKey(this.matchId));
+        this.storage?.removeItem(this.key);
       }
     } catch {
       // Storage full or blocked: the queue still works while the page is open.

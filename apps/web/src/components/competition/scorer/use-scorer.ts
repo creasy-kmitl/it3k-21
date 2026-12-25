@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { useApis } from "@/lib/api-context";
 import type { Scoreboard } from "@/lib/competition-scores";
 import { LIVE_HEARTBEAT_MS, useLiveSocket } from "@/lib/live-socket";
-import { type QueueStatus, ScoreQueue } from "@/lib/offline-queue";
+import { type QueueStatus, ScoreQueue, queueKey } from "@/lib/offline-queue";
 
 type Queued = {
   status: QueueStatus;
@@ -60,7 +60,7 @@ export function lastUndoable(events: readonly ScoreEventRecord[], participantId?
   return null;
 }
 
-export function useScorer(matchId: string) {
+export function useScorer(userId: string, matchId: string) {
   const { competitionScores: api } = useApis();
   const queryClient = useQueryClient();
   const key = scoreboardKey(matchId);
@@ -89,18 +89,14 @@ export function useScorer(matchId: string) {
     queryFn: () => api.get(matchId),
     // Another scorer may be keeping the same match.
     refetchInterval: (query) =>
-      query.state.data?.match.status === "live"
-        ? connected
-          ? LIVE_HEARTBEAT_MS
-          : 10_000
-        : false,
+      query.state.data?.match.status === "live" ? (connected ? LIVE_HEARTBEAT_MS : 10_000) : false,
   });
   versionRef.current = board.data?.match.version ?? versionRef.current;
   const [queued, setQueued] = useState<Queued>(EMPTY_QUEUE);
 
   useEffect(() => {
     const queue: ScoreQueue<Scoreboard> = new ScoreQueue<Scoreboard>(
-      matchId,
+      queueKey(userId, matchId),
       {
         addEvents: (events) => api.addEvents(matchId, events),
         voidEvent: (eventId) => api.voidEvent(matchId, eventId),
@@ -122,7 +118,7 @@ export function useScorer(matchId: string) {
       queue.stop();
       queueRef.current = null;
     };
-  }, [api, matchId, queryClient]);
+  }, [api, matchId, queryClient, userId]);
 
   const data = board.data;
   const { status } = queued;
