@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 
 import { ApiProvider } from "@/lib/api-context";
 import type { CheckinOutcome, EventItem, EventsApi, Participant, Person } from "@/lib/events";
@@ -258,5 +258,23 @@ describe("/kiosk/$eventId", () => {
   test("an account without kiosk rights is told so", async () => {
     const view = await setup({}, false);
     expect(await view.findByText("บัญชีนี้ไม่มีสิทธิ์ใช้ Kiosk เช็คอิน")).toBeTruthy();
+  });
+
+  test("the PIN box keeps focus from the ticket box on a desk with a scanner", async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes("fine") })) as never;
+    try {
+      const view = await setup();
+      const box = await view.findByLabelText("รหัสตั๋ว");
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      // A quick tap: focus leaves before the click that opens the dialog.
+      act(() => box.blur());
+      fireEvent.click(view.getByRole("button", { name: "ออก" }));
+      const pin = await view.findByLabelText("PIN");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(document.activeElement).toBe(pin);
+    } finally {
+      window.matchMedia = real;
+    }
   });
 });
