@@ -289,7 +289,10 @@ db.transaction((tx) => {
   // Fixed sport check-in codes, so /me and the match kiosk look the same on every run.
   Object.entries(studentIds).forEach(([userId, studentId], index) => {
     const checkinCode = String(482_150 + index * 37).padStart(6, "0");
-    tx.insert(s.athlete).values({ userId, studentId, checkinCode }).run();
+    tx.insert(s.athlete).values({ userId, studentId }).run();
+    tx.insert(s.sportCheckinCode)
+      .values({ code: checkinCode, userId, expiresAt: new Date("2100-01-01") })
+      .run();
   });
   for (const row of registrations) tx.insert(s.sportRegistration).values(row).run();
 
@@ -845,7 +848,12 @@ db.transaction((tx) => {
     tx.insert(s.competitionTeam).values({ id, divisionId: basketball, institution, seq: 1 }).run();
     return id;
   });
-  const [bbKmitl, bbKmutt, bbKmutnbBkk, bbKmutnbPrb] = bballTeams as [string, string, string, string];
+  const [bbKmitl, bbKmutt, bbKmutnbBkk, bbKmutnbPrb] = bballTeams as [
+    string,
+    string,
+    string,
+    string,
+  ];
   tx.insert(s.competitionGroup)
     .values({
       id: "demo-group-bball-a",
@@ -910,12 +918,54 @@ db.transaction((tx) => {
   bballMatch("demo-match-bball-final", 13, "ชิงชนะเลิศ", at(2, "16:00"), { roundNo: 2 });
   tx.insert(s.competitionMatchParticipant)
     .values([
-      { matchId: "demo-match-bball-g1", slot: 1, teamId: bbKmitl, score: 68, outcome: "win", rank: 1 },
-      { matchId: "demo-match-bball-g1", slot: 2, teamId: bbKmutt, score: 59, outcome: "loss", rank: 2 },
-      { matchId: "demo-match-bball-g2", slot: 1, teamId: bbKmutnbBkk, score: 62, outcome: "win", rank: 1 },
-      { matchId: "demo-match-bball-g2", slot: 2, teamId: bbKmutnbPrb, score: 51, outcome: "loss", rank: 2 },
-      { matchId: "demo-match-bball-g3", slot: 1, teamId: bbKmitl, score: 74, outcome: "win", rank: 1 },
-      { matchId: "demo-match-bball-g3", slot: 2, teamId: bbKmutnbBkk, score: 66, outcome: "loss", rank: 2 },
+      {
+        matchId: "demo-match-bball-g1",
+        slot: 1,
+        teamId: bbKmitl,
+        score: 68,
+        outcome: "win",
+        rank: 1,
+      },
+      {
+        matchId: "demo-match-bball-g1",
+        slot: 2,
+        teamId: bbKmutt,
+        score: 59,
+        outcome: "loss",
+        rank: 2,
+      },
+      {
+        matchId: "demo-match-bball-g2",
+        slot: 1,
+        teamId: bbKmutnbBkk,
+        score: 62,
+        outcome: "win",
+        rank: 1,
+      },
+      {
+        matchId: "demo-match-bball-g2",
+        slot: 2,
+        teamId: bbKmutnbPrb,
+        score: 51,
+        outcome: "loss",
+        rank: 2,
+      },
+      {
+        matchId: "demo-match-bball-g3",
+        slot: 1,
+        teamId: bbKmitl,
+        score: 74,
+        outcome: "win",
+        rank: 1,
+      },
+      {
+        matchId: "demo-match-bball-g3",
+        slot: 2,
+        teamId: bbKmutnbBkk,
+        score: 66,
+        outcome: "loss",
+        rank: 2,
+      },
       {
         matchId: "demo-match-bball-final",
         slot: 1,
@@ -1124,7 +1174,9 @@ db.transaction((tx) => {
         })
         .run();
       tx.insert(s.competitionMatchParticipant)
-        .values(teamIds.map((teamId, i) => ({ id: `${id}-${i + 1}`, matchId: id, slot: i + 1, teamId })))
+        .values(
+          teamIds.map((teamId, i) => ({ id: `${id}-${i + 1}`, matchId: id, slot: i + 1, teamId })),
+        )
         .run();
     };
     const id = `demo-score-${demo.key}`;

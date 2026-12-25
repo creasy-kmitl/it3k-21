@@ -10,6 +10,7 @@
 // app first looks up players on site, to compare their student card), and
 // once check-in has closed, forfeit a side short of the minimum.
 import { loadMatch, matchAsRead } from "../../competition/access";
+import { athleteOfCheckinCode } from "../../competition/checkin-codes";
 import { logCompetitionChange } from "../../competition/audit";
 import { groupAdvanceStatements, resultStatements } from "../../competition/results";
 import {
@@ -20,7 +21,6 @@ import {
 import type { MatchState } from "@it3k/db/competition-rules";
 import type { Database } from "@it3k/db";
 import {
-  athlete,
   competitionMatch,
   competitionMatchCheckin,
   competitionMatchParticipant,
@@ -45,6 +45,7 @@ import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { canSport, sportAccessIsAsRead } from "../../policies/sports";
+import { returnUse, takeUse } from "../../rate-limit";
 import {
   type Athlete,
   CHECKIN_STATUSES,
@@ -69,7 +70,11 @@ const NOT_FOUND = "ไม่พบแมตช์นี้";
 const STALE = "ข้อมูลแมตช์เปลี่ยนไปแล้ว โหลดใหม่แล้วลองอีกครั้ง";
 const CLOSED_MATCH = "แมตช์นี้เริ่มแข่ง จบ หรือยกเลิกแล้ว เช็คอินไม่ได้";
 const TICKET = "นี่คือ QR ตั๋วกิจกรรม ใช้รหัสเช็คอินกีฬาในหน้าโปรไฟล์ของนักกีฬาเพื่อรายงานตัวแข่งขัน";
-const UNKNOWN = "ไม่พบนักกีฬาของรหัสนี้";
+const UNKNOWN = "ไม่พบนักกีฬาของรหัสนี้ หรือรหัสหมดอายุแล้ว";
+const TOO_MANY = "สแกนรหัสที่ไม่ถูกต้องหลายครั้ง รอไม่เกิน 1 นาทีแล้วลองใหม่";
+
+/** Codes that match nobody, before a match's kiosk stops looking for the rest of the minute. */
+const UNKNOWN_PER_MINUTE = 20;
 const MANUAL = "ประเภทนี้รายงานตัวกับเจ้าหน้าที่ ไม่ใช้ kiosk";
 const NOT_IN_MATCH = "นักกีฬาคนนี้ไม่ได้อยู่ในทีมของแมตช์นี้";
 const NOT_IN_LINEUP = "ไม่อยู่ในรายชื่อผู้เล่นของแมตช์นี้ ติดต่อผู้จัดการทีม";
@@ -120,18 +125,13 @@ async function scannedAthlete(
   db: Database,
   match: MatchRow,
   code: string,
-  { byStaff }: { byStaff: boolean },
+  { byStaff, at }: { byStaff: boolean; at: number },
 ): Promise<{ person: Athlete } | { failure: Failure }> {
   const scanned = parseSportScan(code);
   if ("ticketCode" in scanned) return { failure: ["ticket", TICKET, 400] };
   const userId =
     "checkinCode" in scanned
-      ? (
-          await db
-            .select({ userId: athlete.userId })
-            .from(athlete)
-            .where(eq(athlete.checkinCode, scanned.checkinCode))
-        ).at(0)?.userId
+      ? await athleteOfCheckinCode(db, scanned.checkinCode, at)
       : byStaff
         ? scanned.userId
         : null;
@@ -214,9 +214,20 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
 
           const [found] = await selectMatches(db, eq(competitionMatch.id, matchId));
           if (!found) return c.json({ message: NOT_FOUND }, 404);
+          // Anyone may stand at a kiosk, so guessing codes has to run out.
+          const guesses = {
+            key: `scan:${actor.id}:${matchId}`,
+            limit: UNKNOWN_PER_MINUTE,
+            windowMs: 60_000,
+          };
+          if (!(await takeUse(db, guesses, at)).allowed) return c.json({ message: TOO_MANY }, 429);
           const scanned = await scannedAthlete(db, found, c.req.valid("json").code, {
             byStaff: false,
+            at,
           });
+          if (!("failure" in scanned && scanned.failure[0] === "unknown")) {
+            await returnUse(db, guesses, at);
+          }
           if ("failure" in scanned) return fail(...scanned.failure);
           const known = scanned.person;
           const { userId } = known;
@@ -312,6 +323,7 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
           if (!found) return c.json({ message: NOT_FOUND }, 404);
           const scanned = await scannedAthlete(db, found, c.req.valid("json").code, {
             byStaff: true,
+            at: now(),
           });
           if ("failure" in scanned) return fail(...scanned.failure);
           const { person } = scanned;

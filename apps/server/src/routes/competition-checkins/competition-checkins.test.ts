@@ -9,6 +9,7 @@ import {
   competitionMatchCheckin,
   competitionMatchParticipant,
   competitionTeamMember,
+  sportCheckinCode,
   sportDivision,
   sportRegistration,
   venue,
@@ -106,12 +107,17 @@ const CODES: Record<string, string> = {
   "other-uni": "000005",
 };
 
+/** Puts a code on the athlete's screen, good for the next minute. */
+const showCode = (userId: string, code: string, expiresAt = new Date(clock + 60_000)) =>
+  t.db
+    .insert(sportCheckinCode)
+    .values({ userId, code, expiresAt })
+    .onConflictDoUpdate({ target: sportCheckinCode.code, set: { expiresAt } });
+
 async function scanAs(person: string, who = "tech", matchId = match.id) {
   const checkinCode = defined(CODES[person]);
-  await t.db
-    .insert(athlete)
-    .values({ userId: person, studentId: "1", checkinCode })
-    .onConflictDoNothing();
+  await t.db.insert(athlete).values({ userId: person, studentId: "1" }).onConflictDoNothing();
+  await showCode(person, checkinCode);
   return scan(checkinCode, who, matchId);
 }
 
@@ -178,13 +184,38 @@ describe("scanning at a match's kiosk", () => {
   test("an account id checks nobody in", async () => {
     const { res, body } = await scan("p1");
     expect(res.status).toBe(404);
-    expect(body).toEqual({ code: "unknown", message: "ไม่พบนักกีฬาของรหัสนี้" });
+    expect(body).toEqual({ code: "unknown", message: "ไม่พบนักกีฬาของรหัสนี้ หรือรหัสหมดอายุแล้ว" });
     expect(await checkins()).toHaveLength(0);
+  });
+
+  test("a code counts for a moment after it changes, then no more", async () => {
+    await scanAs("p1");
+    await t.db.delete(competitionMatchCheckin);
+    clock = NOW + 70_000;
+    expect((await scan(defined(CODES.p1))).res.status).toBe(201);
+    await t.db.delete(competitionMatchCheckin);
+    clock = NOW + 80_000;
+    expect((await scan(defined(CODES.p1))).body.code).toBe("unknown");
+    expect((await lookup(defined(CODES.p1))).body.code).toBe("unknown");
+  });
+
+  test("guessing codes stops for the rest of the minute; right ones do not count", async () => {
+    clock = Math.ceil(NOW / 60_000) * 60_000;
+    for (let i = 0; i < 25; i++) expect((await scanAs("p1")).res.ok).toBe(true);
+    const guesses = await Promise.all(
+      Array.from({ length: 25 }, (_, i) => scan(String(500_000 + i))),
+    );
+    expect(guesses.filter(({ res }) => res.status === 404)).toHaveLength(20);
+    expect(guesses.filter(({ res }) => res.status === 429)).toHaveLength(5);
+    expect((await scanAs("p2")).res.status).toBe(429);
+    clock += 60_000;
+    expect((await scanAs("p2")).res.status).toBe(201);
   });
 
   test("a second scan is idempotent", async () => {
     const first = await scanAs("p1");
     clock = NOW + 5 * MIN;
+    await showCode("p1", defined(CODES.p1));
     const again = await scan(` ${CODES.p1} `);
     expect(again.res.status).toBe(200);
     expect(again.body).toMatchObject({
@@ -309,8 +340,8 @@ describe("looking an athlete up before approving them by hand", () => {
       userId: "p1",
       studentId: "66070001",
       studentCardFileId: "last-card",
-      checkinCode: "004213",
     });
+    await showCode("p1", "004213");
   });
 
   const attachCard = (userId: string, fileId: string) =>
@@ -447,6 +478,7 @@ describe("looking an athlete up before approving them by hand", () => {
     await attachCard("p1", "this-division-card");
     const answers = [await scan("004213"), await scan("004213")];
     clock = START;
+    await showCode("p1", "004213");
     answers.push(await scan("004213"));
     answers.push(await send("tech", "GET", `/matches/${match.id}`));
     expect(answers.map(({ body }) => body.code)).toEqual([

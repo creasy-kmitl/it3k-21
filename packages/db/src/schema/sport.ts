@@ -145,12 +145,28 @@ export const athlete = sqliteTable(
     // next registration. No foreign key: the files route refuses to delete a
     // card still named here or on a registration.
     studentCardFileId: text("student_card_file_id"),
-    // Six digits the athlete shows at a match's kiosk (SPORT_CHECKIN_CODE_PATTERN).
-    // Handed out the first time /me asks for it, so older rows start null.
+    // The lasting code athletes had before sport_checkin_code. Nothing reads it:
+    // it stays until every stage runs without it, then a migration may drop it.
     checkinCode: text("checkin_code"),
     ...timestamps(),
   },
   (table) => [uniqueIndex("athlete_checkin_code_uidx").on(table.checkinCode)],
+);
+
+/**
+ * The six digits an athlete shows at a match's kiosk (SPORT_CHECKIN_CODE_PATTERN),
+ * each good for a minute (apps/server/src/competition/checkin-codes.ts).
+ */
+export const sportCheckinCode = sqliteTable(
+  "sport_checkin_code",
+  {
+    code: text("code").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => athlete.userId, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("sport_checkin_code_user_idx").on(table.userId)],
 );
 
 const notRejected = sql`status <> 'rejected'`;
