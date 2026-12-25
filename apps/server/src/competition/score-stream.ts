@@ -42,7 +42,7 @@ export function openScoreStream(
 
   return {
     async send(match, state, startedAt) {
-      if (isScoreHidden({ hideLiveScore: match.hideLiveScore, status: "live" })) return;
+      if (isScoreHidden({ ...match, status: "live" })) return;
       unsavedSince = match.version;
       await queue(() =>
         live.publishScore({

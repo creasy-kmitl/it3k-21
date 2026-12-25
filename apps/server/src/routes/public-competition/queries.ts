@@ -72,6 +72,12 @@ export function publicTeam(row: TeamRow) {
   };
 }
 
+/** A team match that hides its live scores hides those of its rubbers until it ends. */
+export const hiddenByParent =
+  sql`exists (select 1 from ${competitionMatch} as parent where parent.id = ${competitionMatch.parentMatchId} and parent.hide_live_score = 1 and parent.status <> 'finished')`.mapWith(
+    Boolean,
+  );
+
 const matchColumns = {
   id: competitionMatch.id,
   version: competitionMatch.version,
@@ -86,6 +92,7 @@ const matchColumns = {
   outcome: competitionMatch.outcome,
   friendly: competitionMatch.friendly,
   hideLiveScore: competitionMatch.hideLiveScore,
+  hiddenByParent,
   matchScoring: competitionMatch.scoringConfig,
   liveState: competitionMatch.liveState,
   coverImageUrl: competitionMatch.coverImageUrl,
@@ -187,8 +194,12 @@ export function publicLive(liveState: Record<string, unknown> | null) {
 }
 
 /** Public endpoints hide live scores, ranks, live state and timeline until a match finishes. */
-export function isScoreHidden(match: { hideLiveScore: boolean; status: MatchStatus }): boolean {
-  return match.hideLiveScore && match.status !== "finished";
+export function isScoreHidden(match: {
+  hideLiveScore: boolean;
+  hiddenByParent: boolean;
+  status: MatchStatus;
+}): boolean {
+  return match.hiddenByParent || (match.hideLiveScore && match.status !== "finished");
 }
 
 function redactSide(side: PublicSide): PublicSide {
@@ -199,16 +210,6 @@ function redactSide(side: PublicSide): PublicSide {
     resultValue: null,
     rank: null,
     outcome: null,
-  };
-}
-
-/** Strips every score, rank, outcome and live field from a public match payload. */
-export function redactPublicMatch(match: PublicMatch): PublicMatch {
-  return {
-    ...match,
-    outcome: null,
-    live: null,
-    sides: match.sides.map(redactSide),
   };
 }
 
@@ -244,6 +245,7 @@ function publicMatch(row: MatchRow, sides: PublicSide[]) {
     outcome: hidden ? null : row.outcome,
     friendly: row.friendly,
     hideLiveScore: row.hideLiveScore,
+    hiddenByParent: row.hiddenByParent,
     coverImageUrl: row.coverImageUrl,
     scoring: resolveScoringConfig(
       { scoringConfig: row.matchScoring },

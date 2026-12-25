@@ -21,8 +21,10 @@ export function roundLabel(
 }
 
 /** Whether the organisers hold this match's score back until the final whistle. */
-export function scoreHidden(match: Pick<PublicMatch, "hideLiveScore" | "status">) {
-  return match.hideLiveScore && match.status !== "finished";
+export function scoreHidden(
+  match: Pick<PublicMatch, "hideLiveScore" | "hiddenByParent" | "status">,
+) {
+  return match.hiddenByParent || (match.hideLiveScore && match.status !== "finished");
 }
 
 /** "สจล. พบ มจธ.", or the sides in order for races. */
