@@ -1,3 +1,4 @@
+import { SPORT_CHECKIN_CODE_MS } from "@it3k/db/competition-rules";
 import { INSTITUTIONS } from "@it3k/db/profile";
 import { Button } from "@it3k/ui/components/button";
 import { Skeleton } from "@it3k/ui/components/skeleton";
@@ -46,6 +47,7 @@ import { ciButton } from "@/components/site/site-header";
 import { Perforation, TicketMasthead } from "@/components/site/ticket-parts";
 import { RegistrationRow, RegistrationRows } from "@/components/sport-registration-row";
 import { Barcode } from "@/components/user-barcode";
+import { useNow } from "@/hooks/use-now";
 import { useApis } from "@/lib/api-context";
 import { publicFileUrl } from "@/lib/files";
 import { requireParticipantSession } from "@/lib/participant-auth";
@@ -288,25 +290,29 @@ function MePage() {
   );
 }
 
+const CODE_RETRY_MS = 5_000;
+
 /**
  * The six digits an athlete shows at a match's kiosk, as a barcode short
- * enough for any camera. Hidden until the account has registered for a sport.
+ * enough for any camera. They change every minute, with a countdown to the
+ * next. Hidden until the account has registered for a sport.
  */
 export function SportCheckinCard() {
   const { registrations } = useApis();
   const code = useQuery({
     queryKey: ["registrations", "me", "checkin-code"],
-    queryFn: () => registrations.checkinCode(),
+    queryFn: async () => {
+      const { code, expiresIn } = await registrations.checkinCode();
+      return { code, endsAt: Date.now() + expiresIn };
+    },
+    refetchInterval: ({ state }) => {
+      if (state.status === "error") return CODE_RETRY_MS;
+      return state.data?.code ? Math.max(1_000, state.data.endsAt - Date.now()) : false;
+    },
   });
-  if (code.isPending)
-    return (
-      <div role="status" aria-label="กำลังโหลดรหัสเช็คอิน" className={cn(panelBox, "items-center")}>
-        <Skeleton className="h-9 w-44 self-start" />
-        <Skeleton className="h-24 w-full rounded-xl" />
-        <Skeleton className="h-12 w-48" />
-      </div>
-    );
-  if (code.isError)
+  const now = useNow(1_000);
+  const left = Math.max(0, (code.data?.endsAt ?? 0) - now);
+  if (code.isError && left === 0)
     return (
       <div className={panelBox}>
         <ErrorState
@@ -317,16 +323,42 @@ export function SportCheckinCard() {
         />
       </div>
     );
+  if (!code.data)
+    return (
+      <div role="status" aria-label="กำลังโหลดรหัสเช็คอิน" className={cn(panelBox, "items-center")}>
+        <Skeleton className="h-9 w-44 self-start" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-12 w-48" />
+      </div>
+    );
   const value = code.data.code;
   if (!value) return null;
+  const seconds = Math.min(SPORT_CHECKIN_CODE_MS / 1000, Math.round(left / 1000));
   return (
     <Panel icon={ScanBarcode} title="รหัสเช็คอินกีฬา" description="ใช้รายงานตัวก่อนแข่งที่ kiosk ของแมตช์">
-      <div className="flex flex-col items-center gap-3">
+      {/* Faded while the next code is on its way: this one is about to stop working. */}
+      <div
+        className={cn(
+          "flex flex-col items-center gap-3 transition-opacity",
+          seconds === 0 && "opacity-20",
+        )}
+      >
         <Barcode value={value} label={`บาร์โค้ดรหัสเช็คอินกีฬา ${value}`} height={72} width={3} />
         {/* The padding evens out the space the tracking leaves after the last digit. */}
         <p className="pl-[0.2em] font-display text-5xl leading-none font-black tracking-[0.2em] tabular-nums">
           {value}
         </p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <p role="timer" className="text-center text-sm text-ci-bone/70 tabular-nums">
+          {seconds > 0 ? `เปลี่ยนรหัสใหม่ใน ${seconds} วินาที` : "กำลังขอรหัสใหม่"}
+        </p>
+        <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-ci-bone/10">
+          <div
+            className="h-full origin-left rounded-full bg-ci-scarlet transition-transform duration-1000 ease-linear motion-reduce:transition-none"
+            style={{ transform: `scaleX(${(seconds * 1000) / SPORT_CHECKIN_CODE_MS})` }}
+          />
+        </div>
       </div>
     </Panel>
   );

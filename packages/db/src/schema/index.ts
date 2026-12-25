@@ -14,3 +14,4 @@ export * from "./bot-token";
 export * from "./staff-notice";
 export * from "./public-page";
 export * from "./kiosk";
+export * from "./rate-limit";

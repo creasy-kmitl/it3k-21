@@ -3,6 +3,7 @@ import {
   account,
   athlete,
   sport,
+  sportCheckinCode,
   sportDivision,
   sportRegistration,
   sportRegistrationChange,
@@ -415,17 +416,21 @@ describe("GET /me/checkin-code", () => {
   test("is null for an account that never registered for a sport", async () => {
     const { res, body } = await send("a1", "GET", "/me/checkin-code");
     expect(res.status).toBe(200);
-    expect(body).toEqual({ code: null });
+    expect(body).toEqual({ code: null, expiresIn: 0 });
   });
 
-  test("hands out six digits once and keeps them", async () => {
+  test("keeps the six digits for a minute, then hands out others", async () => {
     await t.db.insert(athlete).values({ userId: "a1", studentId: "65070001" });
     const first = await send("a1", "GET", "/me/checkin-code");
-    expect(first.body.code).toMatch(/^\d{6}$/);
+    expect(first.body).toEqual({ code: expect.stringMatching(/^\d{6}$/), expiresIn: 60_000 });
     const again = await send("a1", "GET", "/me/checkin-code");
     expect(again.body.code).toBe(first.body.code);
-    const [row] = await t.db.select().from(athlete).where(eq(athlete.userId, "a1"));
-    expect(row?.checkinCode).toBe(first.body.code as string);
+    expect(again.body.expiresIn as number).toBeLessThanOrEqual(60_000);
+
+    await t.db.update(sportCheckinCode).set({ expiresAt: new Date() });
+    const next = await send("a1", "GET", "/me/checkin-code");
+    expect(next.body.code).not.toBe(first.body.code);
+    expect(next.body.expiresIn).toBe(60_000);
   });
 
   test("draws again when a code is taken", async () => {
@@ -442,5 +447,10 @@ describe("GET /me/checkin-code", () => {
     ]);
     expect((await send("a1", "GET", "/me/checkin-code")).body.code).toBe("123456");
     expect((await send("a2", "GET", "/me/checkin-code")).body.code).toBe("000042");
+
+    // Free again once it no longer counts at any kiosk.
+    await t.db.update(sportCheckinCode).set({ expiresAt: new Date(0) });
+    codes.unshift("123456");
+    expect((await send("a2", "GET", "/me/checkin-code")).body.code).toBe("123456");
   });
 });

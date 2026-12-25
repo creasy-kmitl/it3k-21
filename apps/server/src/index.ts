@@ -52,6 +52,8 @@ import { createInvitationRoutes } from "./routes/invitations";
 import { createQueueMailer, type MailDeps } from "./email/mailer";
 import { handleEmailBatch, type JobMessage } from "./email/consumer";
 import { createLiveBroadcaster, type LiveHubDeps } from "./competition/live-broadcast";
+import { cleanupCheckinCodes } from "./competition/checkin-codes";
+import { cleanupRateLimits } from "./rate-limit";
 import type { EmailJob } from "@it3k/email/jobs";
 import { createLogger } from "evlog";
 
@@ -216,6 +218,8 @@ export default {
     await purgeExpiredPersonalData(getDb());
     await cleanupFiles(getDb(), createFileStore(env.UPLOADS));
     await cleanupExpiredSessions(getDb());
+    await cleanupCheckinCodes(getDb());
+    await cleanupRateLimits(getDb());
     await cleanupImpersonationSessions(getDb());
   },
   async queue(batch: MessageBatch<EmailJob>) {

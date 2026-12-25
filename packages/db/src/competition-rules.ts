@@ -73,6 +73,12 @@ export type CheckinMethod = (typeof CHECKIN_METHODS)[number];
  */
 export const SPORT_CHECKIN_CODE_PATTERN = /^\d{6}$/;
 
+/** How long a check-in code is shown before the next one replaces it. */
+export const SPORT_CHECKIN_CODE_MS = 60_000;
+
+/** How much longer it still counts, for one held up as it changed. */
+export const SPORT_CHECKIN_CODE_GRACE_MS = 15_000;
+
 /** A new random check-in code, 000000 to 999999, every value equally likely. */
 export function newSportCheckinCode(): string {
   // 2^32 is not a multiple of a million: redraw the top sliver so no code is likelier.
@@ -264,8 +270,7 @@ export const matchParticipantInput = z
     message: "เลือกแหล่งที่มาได้เพียงแบบเดียว",
   })
   .refine(
-    (p) =>
-      p.teamId !== null || (p.label ?? "") !== "" || p.source != null || p.groupSource != null,
+    (p) => p.teamId !== null || (p.label ?? "") !== "" || p.source != null || p.groupSource != null,
     {
       message: "เลือกทีมหรือใส่ชื่อชั่วคราว",
     },
