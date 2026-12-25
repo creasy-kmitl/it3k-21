@@ -97,6 +97,24 @@ async function send(userId: string, method: string, path: string, json?: unknown
   return { res, body: await readJson(res) };
 }
 
+/** Everyone's sport check-in code; `scanAs` shows it at the kiosk. */
+const CODES: Record<string, string> = {
+  p1: "004213",
+  p2: "000002",
+  p3: "000003",
+  outsider: "000004",
+  "other-uni": "000005",
+};
+
+async function scanAs(person: string, who = "tech", matchId = match.id) {
+  const checkinCode = defined(CODES[person]);
+  await t.db
+    .insert(athlete)
+    .values({ userId: person, studentId: "1", checkinCode })
+    .onConflictDoNothing();
+  return scan(checkinCode, who, matchId);
+}
+
 const scan = (code: string, who = "tech", matchId = match.id) =>
   send(who, "POST", `/matches/${matchId}/scan`, { code });
 
@@ -134,7 +152,7 @@ describe("rules", () => {
 
 describe("scanning at a match's kiosk", () => {
   test("checks a team member in for the match and counts the side", async () => {
-    const { res, body } = await scan("p1");
+    const { res, body } = await scanAs("p1");
     expect(res.status).toBe(201);
     expect(body).toMatchObject({
       code: "checked-in",
@@ -148,8 +166,8 @@ describe("scanning at a match's kiosk", () => {
   });
 
   test("takes the six-digit sport check-in code", async () => {
-    await t.db.insert(athlete).values({ userId: "p3", studentId: "1", checkinCode: "004213" });
-    const { res, body } = await scan(" 004213 ");
+    await scanAs("p3", "tech", "nope");
+    const { res, body } = await scan(` ${CODES.p3} `);
     expect(res.status).toBe(201);
     expect(body).toMatchObject({ person: { userId: "p3" }, side: { participantId: match.away } });
     const unknown = await scan("999999");
@@ -157,10 +175,17 @@ describe("scanning at a match's kiosk", () => {
     expect(unknown.body.code).toBe("unknown");
   });
 
+  test("an account id checks nobody in", async () => {
+    const { res, body } = await scan("p1");
+    expect(res.status).toBe(404);
+    expect(body).toEqual({ code: "unknown", message: "ไม่พบนักกีฬาของรหัสนี้" });
+    expect(await checkins()).toHaveLength(0);
+  });
+
   test("a second scan is idempotent", async () => {
-    const first = await scan("p1");
+    const first = await scanAs("p1");
     clock = NOW + 5 * MIN;
-    const again = await scan("  p1 ");
+    const again = await scan(` ${CODES.p1} `);
     expect(again.res.status).toBe(200);
     expect(again.body).toMatchObject({
       code: "duplicate",
@@ -172,7 +197,7 @@ describe("scanning at a match's kiosk", () => {
 
   test("opens 40 minutes before the start and closes 10 minutes before", async () => {
     clock = START - 40 * MIN - 1;
-    const early = await scan("p1");
+    const early = await scanAs("p1");
     expect(early.res.status).toBe(409);
     expect(early.body).toMatchObject({
       code: "too-early",
@@ -181,15 +206,15 @@ describe("scanning at a match's kiosk", () => {
     });
 
     clock = START - 10 * MIN + 1;
-    const late = await scan("p1");
+    const late = await scanAs("p1");
     expect(late.res.status).toBe(409);
     expect(late.body.code).toBe("closed");
     expect(await checkins()).toHaveLength(0);
 
     clock = START - 40 * MIN;
-    expect((await scan("p1")).res.status).toBe(201);
+    expect((await scanAs("p1")).res.status).toBe(201);
     clock = START - 10 * MIN;
-    expect((await scan("p2")).res.status).toBe(201);
+    expect((await scanAs("p2")).res.status).toBe(201);
   });
 
   test("a match without a time takes ticks only", async () => {
@@ -197,7 +222,7 @@ describe("scanning at a match's kiosk", () => {
       .update(competitionMatch)
       .set({ startAt: null })
       .where(eq(competitionMatch.id, match.id));
-    expect((await scan("p1")).body.code).toBe("closed");
+    expect((await scanAs("p1")).body.code).toBe("closed");
   });
 
   test("a side with a lineup takes only its players; one without takes its team", async () => {
@@ -212,12 +237,12 @@ describe("scanning at a match's kiosk", () => {
       role: "starter",
     });
 
-    const benched = await scan("p2");
+    const benched = await scanAs("p2");
     expect(benched.res.status).toBe(409);
     expect(benched.body).toMatchObject({ code: "not-in-lineup", match: { id: match.id } });
 
-    expect((await scan("p1")).res.status).toBe(201);
-    const away = await scan("p3");
+    expect((await scanAs("p1")).res.status).toBe(201);
+    const away = await scanAs("p3");
     expect(away.res.status).toBe(201);
     expect(away.body).toMatchObject({ side: { participantId: match.away, label: "มจธ." } });
   });
@@ -232,12 +257,12 @@ describe("scanning at a match's kiosk", () => {
     expect(unknown.res.status).toBe(404);
     expect(unknown.body.code).toBe("unknown");
 
-    const outsider = await scan("outsider");
+    const outsider = await scanAs("outsider");
     expect(outsider.res.status).toBe(409);
     expect(outsider.body).toMatchObject({ code: "not-in-match", person: { userId: "outsider" } });
     expect(await checkins()).toHaveLength(0);
 
-    expect((await scan("p1", "tech", "nope")).res.status).toBe(404);
+    expect((await scanAs("p1", "tech", "nope")).res.status).toBe(404);
   });
 
   test("refuses started matches and divisions checked in by staff", async () => {
@@ -245,19 +270,19 @@ describe("scanning at a match's kiosk", () => {
       .update(competitionMatch)
       .set({ status: "live" })
       .where(eq(competitionMatch.id, match.id));
-    expect((await scan("p1")).body.code).toBe("match-closed");
+    expect((await scanAs("p1")).body.code).toBe("match-closed");
 
     await t.db
       .update(competitionMatch)
       .set({ status: "checkin" })
       .where(eq(competitionMatch.id, match.id));
-    expect((await scan("p1")).res.status).toBe(201);
+    expect((await scanAs("p1")).res.status).toBe(201);
 
     await t.db
       .update(sportDivision)
       .set({ checkinMode: "manual" })
       .where(eq(sportDivision.id, match.divisionId));
-    expect((await scan("p2")).body.code).toBe("manual");
+    expect((await scanAs("p2")).body.code).toBe("manual");
   });
 
   test("a match that starts between the read and the write takes no check-in", async () => {
@@ -265,16 +290,16 @@ describe("scanning at a match's kiosk", () => {
       t.sqlite.run(`update competition_match set status = 'live' where id = '${match.id}'`);
       t.hooks.beforeBatch = undefined;
     };
-    const { res, body } = await scan("p1");
+    const { res, body } = await scanAs("p1");
     expect(res.status).toBe(409);
     expect(body.code).toBe("match-closed");
     expect(await checkins()).toHaveLength(0);
   });
 
   test("needs the match check-in permission", async () => {
-    expect((await scan("p1", "sports-staff")).res.status).toBe(403);
-    expect((await scan("p1", "athlete")).res.status).toBe(403);
-    expect((await scan("p1", "reg")).res.status).toBe(201);
+    expect((await scanAs("p1", "sports-staff")).res.status).toBe(403);
+    expect((await scanAs("p1", "athlete")).res.status).toBe(403);
+    expect((await scanAs("p1", "reg")).res.status).toBe(201);
   });
 });
 
@@ -335,7 +360,7 @@ describe("looking an athlete up before approving them by hand", () => {
   });
 
   test("says how someone already in was checked in, on the side they checked in to", async () => {
-    await scan("p1");
+    await scanAs("p1");
     const [registration] = await t.db
       .select({ id: sportRegistration.id })
       .from(sportRegistration)
@@ -438,7 +463,7 @@ describe("looking an athlete up before approving them by hand", () => {
 
 describe("reading check-in state", () => {
   test("a match lists each side's roster with ticks", async () => {
-    await scan("p1");
+    await scanAs("p1");
     const { res, body } = await send("tech", "GET", `/matches/${match.id}`);
     expect(res.status).toBe(200);
     const detail = body.match as {
@@ -516,8 +541,8 @@ describe("forfeit", () => {
   const closed = START - 10 * MIN + 1;
 
   async function checkInHome() {
-    await scan("p1");
-    await scan("p2");
+    await scanAs("p1");
+    await scanAs("p2");
   }
 
   test("a side short of the minimum loses once check-in has closed", async () => {
@@ -617,10 +642,7 @@ describe("forfeit", () => {
       { groupId, teamId: homeTeam, seed: 1 },
       { groupId, teamId: awayTeam, seed: 2 },
     ]);
-    await t.db
-      .update(competitionMatch)
-      .set({ groupId })
-      .where(eq(competitionMatch.id, match.id));
+    await t.db.update(competitionMatch).set({ groupId }).where(eq(competitionMatch.id, match.id));
     const [final] = await t.db
       .insert(competitionMatch)
       .values({ divisionId: match.divisionId, stageName: "ชิงชนะเลิศ" })
@@ -657,7 +679,7 @@ describe("walk-in check-in", () => {
     await t.seedParticipant("walkin-kmitl-manual", "kmitl");
 
     // Disabled by default: outsider from matching institution is rejected.
-    expect((await scan("outsider")).res.status).toBe(409);
+    expect((await scanAs("outsider")).res.status).toBe(409);
     expect(
       (
         await send("tech", "POST", `/matches/${match.id}/checkins`, {
@@ -673,7 +695,7 @@ describe("walk-in check-in", () => {
       .where(eq(sportDivision.id, match.divisionId));
 
     // Scan succeeds for matching institution (kmitl -> home side).
-    const scanned = await scan("outsider");
+    const scanned = await scanAs("outsider");
     expect(scanned.res.status).toBe(201);
     expect(scanned.body).toMatchObject({
       code: "checked-in",
@@ -682,7 +704,7 @@ describe("walk-in check-in", () => {
     });
 
     // Scan rejected for institution not in this match.
-    const wrongUni = await scan("other-uni");
+    const wrongUni = await scanAs("other-uni");
     expect(wrongUni.res.status).toBe(409);
     expect(wrongUni.body.code).toBe("not-in-match");
 
@@ -716,7 +738,9 @@ describe("walk-in check-in", () => {
     ).sides[0];
     expect((detail.body.match as { allowWalkin: boolean }).allowWalkin).toBe(true);
     expect(
-      defined(homeSide).roster.filter((r) => !r.listed).map((r) => [r.userId, r.checkin !== null]),
+      defined(homeSide)
+        .roster.filter((r) => !r.listed)
+        .map((r) => [r.userId, r.checkin !== null]),
     ).toEqual([
       ["outsider", true],
       ["walkin-kmitl-manual", true],

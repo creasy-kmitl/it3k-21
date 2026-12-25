@@ -39,6 +39,14 @@ export async function linkedDiscord(db: Database, userId: string) {
   return row ?? null;
 }
 
+/** A registration as its athlete sees it: who reviewed it stays with staff. */
+export function ownRegistration({
+  reviewedBy: _,
+  ...registration
+}: typeof sportRegistration.$inferSelect) {
+  return registration;
+}
+
 /** Registrations joined with what lists and exports show about them. */
 export function selectRegistrations(db: Database) {
   return db

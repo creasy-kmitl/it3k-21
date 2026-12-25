@@ -142,7 +142,8 @@ export function KioskPage({
             pending={scan.pending}
             input={input}
             keepFocused
-            placeholder="สแกนหรือพิมพ์รหัส"
+            label="รหัสตั๋ว"
+            placeholder="สแกนหรือพิมพ์รหัสตั๋ว"
             inputClassName={kioskField.input}
             buttonClassName={kioskField.button}
           />

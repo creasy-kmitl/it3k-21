@@ -40,6 +40,7 @@ import {
   STALE,
   diff,
   linkedDiscord,
+  ownRegistration,
   logChange,
   registrationConflict,
   selectRegistrations,
@@ -220,7 +221,7 @@ export const createRegistrationRoutes = (
               : null,
           },
           registrations: rows.map(({ registration, division, sport }) => ({
-            ...registration,
+            ...ownRegistration(registration),
             division,
             sport,
           })),
@@ -353,7 +354,11 @@ export const createRegistrationRoutes = (
         ]);
       }
       return c.json(
-        { ...created.registration, division: created.division, sport: created.sport },
+        {
+          ...ownRegistration(created.registration),
+          division: created.division,
+          sport: created.sport,
+        },
         201,
       );
     })
@@ -439,7 +444,11 @@ export const createRegistrationRoutes = (
       const [updated] = await selectRegistrations(db).where(eq(sportRegistration.id, id));
       if (!updated) return c.json({ message: "ไม่พบการสมัครนี้" }, 404);
       return c.json(
-        { ...updated.registration, division: updated.division, sport: updated.sport },
+        {
+          ...ownRegistration(updated.registration),
+          division: updated.division,
+          sport: updated.sport,
+        },
         200,
       );
     })
