@@ -40,9 +40,14 @@ async function registration(
   extra: Partial<typeof sportRegistration.$inferInsert> = {},
 ) {
   const id = `r-${userId}-${code}`;
-  await t.db
-    .insert(sportRegistration)
-    .values({ id, userId, divisionId: await t.divisionId(code), institution, ...extra });
+  await t.db.insert(sportRegistration).values({
+    id,
+    userId,
+    divisionId: await t.divisionId(code),
+    institution,
+    studentId: `id-${userId}`,
+    ...extra,
+  });
   return id;
 }
 
@@ -327,17 +332,38 @@ describe("reviewing", () => {
     expect(defined(row).status).toBe("review");
   });
 
-  test("reopening a rejected registration whose shirt number was taken is refused", async () => {
+  test("accounts sharing a student id are flagged, within one institution", async () => {
+    await t.db.update(sportRegistration).set({ studentId: "65070001" });
+    const { body } = await send<{ items: (Item & { sharedStudentId: boolean })[] }>(
+      "tech",
+      "GET",
+      "/",
+    );
+    expect(
+      Object.fromEntries(body.items.map((item) => [item.athlete.userId, item.sharedStudentId])),
+    ).toEqual({ "kmitl-1": false, "kmutt-1": true, "kmutt-2": true });
+  });
+
+  test("any decision clears the mark of a profile changed since the approval", async () => {
     await t.db
       .update(sportRegistration)
-      .set({ status: "rejected" })
-      .where(eq(sportRegistration.id, "r-kmutt-2-football"));
+      .set({ status: "approved", profileChangedAt: new Date() })
+      .where(eq(sportRegistration.id, "r-kmutt-1-football"));
+    const { body } = await review("tech", "r-kmutt-1-football", {
+      status: "approved",
+      note: "",
+      version: 1,
+    });
+    expect(body).toMatchObject({ status: "approved", profileChangedAt: null });
+  });
+
+  test("approving a second one with the same shirt number is refused", async () => {
     await t.db
       .update(sportRegistration)
-      .set({ shirtNumber: 9 })
+      .set({ status: "approved", shirtNumber: 9 })
       .where(eq(sportRegistration.id, "r-kmutt-1-football"));
     const { res, body } = await review("tech", "r-kmutt-2-football", {
-      status: "review",
+      status: "approved",
       note: "",
       version: 1,
     });
@@ -428,6 +454,7 @@ describe("editing", () => {
   });
 
   test("moving into a team that already has the shirt number is refused", async () => {
+    await t.db.update(sportRegistration).set({ status: "approved" });
     const { res } = await send("tech", "PUT", "/r-kmitl-1-football", { ...edit, shirtNumber: 9 });
     expect(res.status).toBe(409);
     const [account] = await t.db.select().from(user).where(eq(user.id, "kmitl-1"));

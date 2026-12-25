@@ -37,7 +37,18 @@ import {
   teamLabel,
   teamRenameInput,
 } from "@it3k/db/team-rules";
-import { type SQL, and, asc, count, eq, inArray, notInArray, sql } from "drizzle-orm";
+import {
+  type SQL,
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
@@ -56,7 +67,7 @@ import {
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
-import { canSport, sportAccessIsAsRead } from "../../policies/sports";
+import { canSport, inScope, sportAccess, sportAccessIsAsRead } from "../../policies/sports";
 
 const DIVISION_NOT_FOUND = "ไม่พบประเภทนี้";
 const TEAM_NOT_FOUND = "ไม่พบทีมนี้";
@@ -288,6 +299,7 @@ export const createCompetitionTeamRoutes = (deps: RouteDeps) =>
         const db = c.var.db;
         const { divisionId } = c.req.valid("param");
         const { institution } = c.req.valid("query");
+        const actor = c.var.user;
         const division = await loadDivision(db, divisionId);
         if (!division) return c.json({ message: DIVISION_NOT_FOUND }, 404);
         const scoped = (
@@ -323,6 +335,17 @@ export const createCompetitionTeamRoutes = (deps: RouteDeps) =>
               and(
                 eq(sportRegistration.divisionId, divisionId),
                 scoped(sportRegistration.institution),
+                // Who is in a team is no secret. The rest applied: for whoever
+                // builds teams once approved, or may read registrations.
+                or(
+                  isNotNull(competitionTeamMember.teamId),
+                  canSport(actor, "teams.manage")
+                    ? eq(sportRegistration.status, "approved")
+                    : undefined,
+                  canSport(actor, "athletes.read")
+                    ? inScope(sportAccess(actor).scope, sportRegistration.institution)
+                    : undefined,
+                ),
               ),
             )
             .orderBy(

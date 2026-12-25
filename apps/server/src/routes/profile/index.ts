@@ -10,7 +10,8 @@ import {
   PHOTO_TYPES,
   MAX_PHOTO_SIZE,
 } from "@it3k/db/profile";
-import { and, eq, or, sql } from "drizzle-orm";
+import { sportRegistration } from "@it3k/db/schema/sport";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import {
   type CurrentUserEnv,
@@ -24,7 +25,7 @@ import { validate } from "../../middleware/validation";
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { type MailDeps, queueEmails } from "../../email/mailer";
 import { isEsportsDiscordStaff, isEsportsEntrant } from "../../policies/esports-discord";
-import { type DiscordDeps, linkedDiscord } from "../registrations/shared";
+import { type DiscordDeps, diff, linkedDiscord, logChange } from "../registrations/shared";
 
 export function activeAccount() {
   return sql`(coalesce(${user.banned}, 0) = 0 or (${user.banExpires} is not null and ${user.banExpires} <= ${Date.now()}))`;
@@ -232,6 +233,36 @@ export const createProfileRoutes = (deps: RouteDeps & MailDeps & Partial<Discord
         photo.size > MAX_PHOTO_SIZE
       )
         return c.json({ message: "เลือกรูปภาพของคุณที่อัปโหลดสำเร็จและมีขนาดไม่เกิน 10 MB" }, 400);
+      // What reviewers saw beside each registration. A change sends those in
+      // review back as edited, and marks approved ones for another look.
+      const seen = diff<Record<string, unknown>>(
+        before.values
+          ? {
+              prefix: before.values.prefix,
+              firstName: before.values.firstName,
+              lastName: before.values.lastName,
+              photoFileId: before.values.photoFileId,
+            }
+          : {},
+        {
+          prefix: values.prefix,
+          firstName: values.firstName,
+          lastName: values.lastName,
+          photoFileId: values.photoFileId,
+        },
+      );
+      const affected =
+        Object.keys(seen).length > 0
+          ? await db
+              .select({ id: sportRegistration.id, userId: sportRegistration.userId })
+              .from(sportRegistration)
+              .where(
+                and(
+                  eq(sportRegistration.userId, actor.id),
+                  ne(sportRegistration.status, "rejected"),
+                ),
+              )
+          : [];
       const roles = parseRoles(actor.role);
       const role = roles.length === 1 && roles[0] === "guest" ? "participant" : actor.role;
       const now = new Date();
@@ -277,6 +308,23 @@ export const createProfileRoutes = (deps: RouteDeps & MailDeps & Partial<Discord
               image: new URL(`/api/files/public/${photo.id}`, c.req.url).href,
             })
             .where(eq(user.id, actor.id)),
+          ...(affected.length > 0
+            ? [
+                db
+                  .update(sportRegistration)
+                  .set({
+                    version: sql`${sportRegistration.version} + 1`,
+                    profileChangedAt: sql`case when ${sportRegistration.status} = 'approved' then ${now.getTime()} end`,
+                  })
+                  .where(
+                    and(
+                      eq(sportRegistration.userId, actor.id),
+                      ne(sportRegistration.status, "rejected"),
+                    ),
+                  ),
+                ...affected.map((row) => logChange(db, actor, row, "update", seen)),
+              ]
+            : []),
         ]);
       } catch (error) {
         if (constraintError(error))

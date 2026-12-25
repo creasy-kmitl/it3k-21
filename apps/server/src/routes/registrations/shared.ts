@@ -4,13 +4,12 @@ import { account, user } from "@it3k/db/schema/auth";
 import { userProfile } from "@it3k/db/schema/profile";
 import {
   type RegistrationChangeAction,
-  athlete,
   sport,
   sportDivision,
   sportRegistration,
   sportRegistrationChange,
 } from "@it3k/db/schema/sport";
-import { type AnyColumn, type SQL, and, eq, sql } from "drizzle-orm";
+import { type AnyColumn, type SQL, and, eq, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { type CurrentUser, constraintMessage } from "../../middleware/current-user";
@@ -47,6 +46,9 @@ export function ownRegistration({
   return registration;
 }
 
+const twin = alias(sportRegistration, "twin");
+const sharesStudentId = sql`(${sportRegistration.studentId} <> '' and exists (select 1 from ${sportRegistration} as "twin" where ${twin.studentId} = ${sportRegistration.studentId} and ${twin.institution} = ${sportRegistration.institution} and ${twin.userId} <> ${sportRegistration.userId}))`;
+
 /** Registrations joined with what lists and exports show about them. */
 export function selectRegistrations(db: Database) {
   return db
@@ -70,14 +72,15 @@ export function selectRegistrations(db: Database) {
         icon: sport.icon,
         thumbnailUrl: sport.thumbnailUrl,
       },
-      athlete: { name: user.name, image: user.image, studentId: athlete.studentId },
+      athlete: { name: user.name, image: user.image },
+      // Another account gave the same student id: a typo, or one person twice.
+      sharedStudentId: sql<boolean>`${sharesStudentId}`.mapWith(Boolean),
       profile: userProfile.values,
     })
     .from(sportRegistration)
     .innerJoin(sportDivision, eq(sportDivision.id, sportRegistration.divisionId))
     .innerJoin(sport, eq(sport.id, sportDivision.sportId))
     .innerJoin(user, eq(user.id, sportRegistration.userId))
-    .leftJoin(athlete, eq(athlete.userId, sportRegistration.userId))
     .leftJoin(userProfile, eq(userProfile.userId, sportRegistration.userId));
 }
 
@@ -113,12 +116,49 @@ export function logChange(
   });
 }
 
+const SHIRT_TAKEN = "เบอร์เสื้อนี้มีคนในทีมเดียวกันใช้แล้ว";
+const RANK_TAKEN = "มือนี้ของสถาบันมีคนที่อนุมัติแล้ว";
+
+/**
+ * Tells an athlete at once that an approved teammate has the shirt number or
+ * rank they ask for. Two still in review may ask for the same one: approving
+ * settles it, by the unique indexes.
+ */
+export async function takenByTeammate(
+  db: Database,
+  { userId, divisionId, institution }: { userId: string; divisionId: string; institution: string },
+  fields: { shirtNumber?: number | null; badmintonRank?: number | null },
+): Promise<string | null> {
+  const rows = await db
+    .select({
+      shirtNumber: sportRegistration.shirtNumber,
+      badmintonRank: sportRegistration.badmintonRank,
+    })
+    .from(sportRegistration)
+    .where(
+      and(
+        eq(sportRegistration.divisionId, divisionId),
+        sql`${sportRegistration.institution} = ${institution}`,
+        eq(sportRegistration.status, "approved"),
+        ne(sportRegistration.userId, userId),
+      ),
+    );
+  const { shirtNumber, badmintonRank } = fields;
+  if (shirtNumber != null && rows.some((row) => row.shirtNumber === shirtNumber)) {
+    return SHIRT_TAKEN;
+  }
+  if (badmintonRank != null && rows.some((row) => row.badmintonRank === badmintonRank)) {
+    return RANK_TAKEN;
+  }
+  return null;
+}
+
 /** The message for a unique index a registration write ran into, if any. */
 export function registrationConflict(error: unknown): string | null {
   const message = constraintMessage(error) ?? "";
   if (!message.includes("UNIQUE constraint failed: sport_registration.")) return null;
-  if (message.includes("shirt_number")) return "เบอร์เสื้อนี้มีคนในทีมเดียวกันใช้แล้ว";
-  if (message.includes("badminton_rank")) return "มือนี้ของสถาบันมีผู้สมัครแล้ว";
+  if (message.includes("shirt_number")) return SHIRT_TAKEN;
+  if (message.includes("badminton_rank")) return RANK_TAKEN;
   return "สมัครประเภทนี้ไว้แล้ว";
 }
 

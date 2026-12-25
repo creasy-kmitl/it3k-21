@@ -501,7 +501,8 @@ export type Athlete = NonNullable<Awaited<ReturnType<typeof athleteFor>>>;
 export async function studentCardFor(db: Database, userId: string, divisionId: string) {
   const [row] = await db
     .select({
-      studentId: athlete.studentId,
+      studentId: sportRegistration.studentId,
+      lastStudentId: athlete.studentId,
       lastFileId: athlete.studentCardFileId,
       fileId: sportRegistration.studentCardFileId,
     })
@@ -514,7 +515,10 @@ export async function studentCardFor(db: Database, userId: string, divisionId: s
       ),
     )
     .where(eq(athlete.userId, userId));
-  return { studentId: row?.studentId || null, fileId: row?.fileId ?? row?.lastFileId ?? null };
+  return {
+    studentId: row?.studentId || row?.lastStudentId || null,
+    fileId: row?.fileId ?? row?.lastFileId ?? null,
+  };
 }
 
 /** An athlete's check-in to a match and the side it counts for, or null. */

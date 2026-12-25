@@ -10,6 +10,7 @@ import {
   studentIdInput,
 } from "@it3k/db/sport-rules";
 import { Avatar, AvatarFallback, AvatarImage } from "@it3k/ui/components/avatar";
+import { Badge } from "@it3k/ui/components/badge";
 import { Button } from "@it3k/ui/components/button";
 import { Checkbox } from "@it3k/ui/components/checkbox";
 import {
@@ -64,6 +65,7 @@ import {
   Search,
   SearchX,
   Shirt,
+  TriangleAlert,
   Trophy,
   X,
 } from "lucide-react";
@@ -464,10 +466,21 @@ export function AthletesPage({
 
   const items = data?.items ?? [];
   const selectable = !!(data?.canReview || data?.canExport);
-  // Rows on screen may be newer than when they were ticked.
-  const chosen = [...selected.values()].map(
-    (picked) => items.find((item) => item.id === picked.id) ?? picked,
-  );
+  // As they were when ticked: the API then refuses any that changed since.
+  const chosen = [...selected.values()];
+  // One already on screen in a newer version is unticked, to be looked at again.
+  const outdated = items.filter((item) => {
+    const picked = selected.get(item.id);
+    return picked && picked.version !== item.version;
+  });
+  const outdatedKey = outdated.map((item) => item.id).join();
+  const busyApproving = bulkApprove.isPending;
+  useEffect(() => {
+    if (!outdatedKey || busyApproving) return;
+    const ids = outdatedKey.split(",");
+    setSelected((previous) => new Map([...previous].filter(([id]) => !ids.includes(id))));
+    toast.info(`${ids.length} คนที่เลือกไว้มีข้อมูลเปลี่ยน ดูใหม่แล้วเลือกอีกครั้ง`);
+  }, [outdatedKey, busyApproving]);
   const chosenHere = items.filter((item) => selected.has(item.id)).length;
   const allChosen = items.length > 0 && chosenHere === items.length;
   // The dialog follows the row on screen, so it always shows the latest version
@@ -716,6 +729,12 @@ export function AthletesPage({
                           institution={item.institution}
                           className="rounded-md border px-1.5 py-0.5 text-foreground"
                         />
+                        {(item.sharedStudentId || item.profileChangedAt) && (
+                          <Badge variant="outline">
+                            <TriangleAlert aria-hidden className="text-amber-500" />
+                            ควรตรวจอีกครั้ง
+                          </Badge>
+                        )}
                       </span>
                     </span>
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -895,6 +914,15 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 
 const registeredAt = new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short" });
 
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
+      <div className="flex flex-1 flex-col items-start gap-2">{children}</div>
+    </div>
+  );
+}
+
 /** One registration in full, with the review buttons the viewer may use. */
 function AthleteDialog({
   item,
@@ -985,6 +1013,30 @@ function AthleteDialog({
           <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
             เหตุผล: {item.reviewNote}
           </p>
+        )}
+
+        {item.sharedStudentId && (
+          <Notice>มีบัญชีอื่นของสถาบันนี้ใช้รหัสนักศึกษาเดียวกัน ตรวจกับรูปบัตรก่อนตัดสิน</Notice>
+        )}
+        {item.profileChangedAt && (
+          <Notice>
+            <span>
+              นักกีฬาเปลี่ยนชื่อ คำนำหน้า หรือรูปหลังได้รับอนุมัติ เมื่อ{" "}
+              {registeredAt.format(new Date(item.profileChangedAt))}
+            </span>
+            {canReview && item.status === "approved" && (
+              <LoadingButton
+                variant="outline"
+                size="sm"
+                icon={Check}
+                loading={reviewing("approved")}
+                disabled={locked}
+                onClick={() => onReview("approved")}
+              >
+                ตรวจแล้ว ยังอนุมัติ
+              </LoadingButton>
+            )}
+          </Notice>
         )}
 
         <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">

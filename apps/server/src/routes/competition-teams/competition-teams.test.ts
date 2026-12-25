@@ -319,6 +319,26 @@ describe("division page", () => {
     expect(kmutt.body.teams as Team[]).toHaveLength(1);
     expect((await send("tech", "GET", "/division/nope")).res.status).toBe(404);
   });
+
+  test("whoever may only see competitions gets team members, not who applied", async () => {
+    const member = await register("a", "football", "kmutt");
+    await register("b", "football", "kmutt");
+    await register("c", "football", "kmutt", { status: "review" });
+    const { team } = (await createTeam("football")).body as { team: Team };
+    await t.db.insert(competitionTeamMember).values({
+      teamId: team.id,
+      registrationId: member,
+      userId: "a",
+      displayName: "สมชาย",
+    });
+    const seen = async (who: string) => {
+      const { body } = await send(who, "GET", `/division/${await t.divisionId("football")}`);
+      return (body.athletes as { userId: string }[]).map((row) => row.userId).sort();
+    };
+    await t.seedUser("scorer", { department: "กีฬา", institution: "kmitl" });
+    expect(await seen("scorer")).toEqual(["a"]);
+    expect(await seen("tech")).toEqual(["a", "b", "c"]);
+  });
 });
 
 describe("auto", () => {

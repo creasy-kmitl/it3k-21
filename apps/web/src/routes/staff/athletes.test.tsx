@@ -30,6 +30,8 @@ function item(overrides: Partial<AthleteItem> = {}): AthleteItem {
     reviewNote: null,
     reviewedBy: null,
     reviewedAt: null,
+    profileChangedAt: null,
+    sharedStudentId: false,
     version: 3,
     createdAt: NOW,
     updatedAt: NOW,
@@ -426,6 +428,57 @@ describe("/staff/athletes lists", () => {
     expect(view.getByText("เลือก 2 คน")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "อนุมัติที่เลือก" }));
     await waitFor(() => expect(reviewed).toEqual(["r-1", "r-2"]));
+  });
+
+  test("a ticked row that changed meanwhile is unticked, not approved", async () => {
+    let version = 3;
+    const reviewed: number[] = [];
+    const other = () =>
+      item({
+        id: "r-2",
+        userId: "u-2",
+        athlete: { ...item().athlete, userId: "u-2", name: "Somsri K" },
+      });
+    const view = setup(listPage(), {
+      list: async () => listPage({ items: [item({ version }), other()] }),
+      review: async (id, input) => {
+        reviewed.push(input.version);
+        return item({ id, status: "rejected", version: input.version + 1 });
+      },
+    });
+    fireEvent.click(await view.findByRole("checkbox", { name: "เลือก Somchai G ฟุตบอลชาย" }));
+    // The athlete edits theirs; deciding on someone else reloads the list.
+    version = 4;
+    fireEvent.click(view.getByRole("button", { name: /ดูข้อมูล Somsri K/ }));
+    fireEvent.click(await view.findByRole("button", { name: "อนุมัติ" }));
+    await waitFor(() =>
+      expect(
+        view.getByRole("checkbox", { name: "เลือก Somchai G ฟุตบอลชาย", hidden: true }).ariaChecked,
+      ).toBe("false"),
+    );
+    expect(reviewed).toEqual([3]);
+  });
+
+  test("a changed profile or a shared student id asks for another look", async () => {
+    const reviewed: unknown[] = [];
+    const view = setup(
+      listPage({
+        items: [item({ status: "approved", profileChangedAt: NOW, sharedStudentId: true })],
+      }),
+      {
+        review: async (id, input) => {
+          reviewed.push([id, input]);
+          return item({ status: "approved" });
+        },
+      },
+    );
+    expect(await view.findByText("ควรตรวจอีกครั้ง")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /^ดูข้อมูล/ }));
+    expect(await view.findByText(/ใช้รหัสนักศึกษาเดียวกัน/)).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "ตรวจแล้ว ยังอนุมัติ" }));
+    await waitFor(() =>
+      expect(reviewed).toEqual([["r-1", { status: "approved", note: "", version: 3 }]]),
+    );
   });
 
   test("a selection survives another page and covers both, until the filter changes", async () => {
