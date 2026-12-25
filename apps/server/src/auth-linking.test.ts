@@ -9,6 +9,16 @@ import { createTestContext } from "./testing";
 const SECRET = "test-secret-test-secret-test-secret";
 const API = "http://localhost:3000";
 const WEB = "http://localhost:3001";
+const ENV = {
+  BETTER_AUTH_URL: API,
+  BETTER_AUTH_SECRET: SECRET,
+  CORS_ORIGIN: WEB,
+  GOOGLE_CLIENT_ID: "test",
+  GOOGLE_SECRET_ID: "test",
+  DISCORD_CLIENT_ID: "test",
+  DISCORD_CLIENT_SECRET: "test",
+  AUTH_PROXY_URL: API,
+};
 const realFetch = globalThis.fetch;
 
 let t: ReturnType<typeof createTestContext>;
@@ -16,19 +26,7 @@ let auth: ReturnType<typeof createAuth>;
 
 beforeEach(async () => {
   t = createTestContext();
-  auth = createAuth(
-    {
-      BETTER_AUTH_URL: API,
-      BETTER_AUTH_SECRET: SECRET,
-      CORS_ORIGIN: WEB,
-      GOOGLE_CLIENT_ID: "test",
-      GOOGLE_SECRET_ID: "test",
-      DISCORD_CLIENT_ID: "test",
-      DISCORD_CLIENT_SECRET: "test",
-      AUTH_PROXY_URL: API,
-    },
-    t.db,
-  );
+  auth = createAuth(ENV, t.db);
   await t.seedUser("athlete", { role: "participant" });
   await t.db
     .update(user)
@@ -107,5 +105,24 @@ describe("Discord accounts", () => {
     expect(await t.db.select().from(account)).toMatchObject([
       { providerId: "discord", accountId: "80351110224678912", userId: "athlete" },
     ]);
+  });
+});
+
+describe("profiles handed over by the sign-in relay", () => {
+  const complete = (path: string, relay: string) =>
+    createAuth({ ...ENV, OAUTH_PROXY_SECRET: SECRET, AUTH_PROXY_URL: relay }, t.db).handler(
+      new Request(
+        `${API}/api/auth${path}?${new URLSearchParams({ callbackURL: WEB, profile: "x" })}`,
+      ),
+    );
+  const paths = ["/callback/google/oauth-proxy", "/oauth-proxy-callback"];
+
+  test.each(paths)("%s is closed on a stage that signs in by itself", async (path) => {
+    expect((await complete(path, API)).status).toBe(404);
+  });
+
+  test.each(paths)("%s is read on a preview", async (path) => {
+    const res = await complete(path, "https://relay.example");
+    expect(res.headers.get("location")).toContain("error=invalid_profile");
   });
 });

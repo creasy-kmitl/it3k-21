@@ -72,6 +72,12 @@ export const IMPERSONATION_BLOCKED_PATHS: ReadonlySet<string> = new Set([
   "/refresh-token",
 ]);
 
+/** Where oAuthProxy opens a session from a profile that the relay encrypted. */
+const PROXY_COMPLETION_PATHS: ReadonlySet<string> = new Set([
+  "/callback/:id/oauth-proxy",
+  "/oauth-proxy-callback",
+]);
+
 export const IMPERSONATION_FORBIDDEN = "IMPERSONATION_FORBIDDEN";
 
 /** Discord is only ever linked to an account that signed in with Google. */
@@ -132,6 +138,11 @@ export function createAuth(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Only a preview is handed a profile by the relay. Anywhere else the
+        // shared key must not be enough to sign someone in.
+        if (PROXY_COMPLETION_PATHS.has(ctx.path) && env.AUTH_PROXY_URL === env.BETTER_AUTH_URL) {
+          throw new APIError("NOT_FOUND");
+        }
         if (!IMPERSONATION_BLOCKED_PATHS.has(ctx.path)) return;
         const session = await getSessionFromCtx(ctx);
         if (session?.session.impersonatedBy) {
