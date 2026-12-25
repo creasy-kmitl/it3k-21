@@ -41,7 +41,7 @@ export type CheckinOutcome =
       message: string;
       ticket: CheckinTicket | null;
     }
-  | { code: "no-ticket"; person: Person; canForce: boolean; message: string }
+  | { code: "no-ticket" | "not-allowed"; person: Person; canForce: boolean; message: string }
   | {
       code: "wrong-event";
       person: Person;
@@ -54,7 +54,14 @@ export type CheckinOutcome =
 /** The refusals a catalog manager may check someone in through anyway. */
 export type ForceableOutcome = Extract<CheckinOutcome, { canForce: boolean }>;
 
-const OUTCOME_CODES = new Set(["checked-in", "duplicate", "no-ticket", "wrong-event", "unknown"]);
+const OUTCOME_CODES = new Set([
+  "checked-in",
+  "duplicate",
+  "no-ticket",
+  "not-allowed",
+  "wrong-event",
+  "unknown",
+]);
 const isOutcome = (body: unknown): body is CheckinOutcome =>
   !!body &&
   typeof body === "object" &&

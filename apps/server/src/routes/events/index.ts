@@ -40,6 +40,8 @@ import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
 import { canSport, sportAccess, sportAccessIsAsRead } from "../../policies/sports";
+import { accountActive, isBanned } from "../../policies/actor-sql";
+import { loadClaimer, passesRulesSql, ruleRefusal } from "../tickets/eligibility";
 import {
   byRef,
   checkinsOf,
@@ -88,6 +90,8 @@ const ALREADY_IN = "เช็คอินไปแล้ว";
 const ALL_USED = "ใช้ตั๋วครบทุกใบแล้ว";
 const KIOSK_TICKETS_ONLY = "Kiosk รับเฉพาะตั๋ว ใช้หน้ากิจกรรมบนเครื่องของสตาฟเพื่อเช็คอินให้";
 const UNKNOWN_TICKET = "ไม่พบตั๋วจากรหัสนี้";
+const NOT_ALLOWED = "ไม่ผ่านเงื่อนไขของตั๋วนี้แล้ว ติดต่อเจ้าหน้าที่";
+const BANNED = "บัญชีนี้ถูกระงับ เช็คอินไม่ได้";
 const NO_TICKET = "ยังไม่ได้รับตั๋วกิจกรรมนี้";
 const WRONG_EVENT = "ตั๋วนี้เป็นของกิจกรรมอื่น";
 const MISSING_LINK = "ไม่พบสถานที่หรือประเภทกีฬาที่เลือก กรุณาโหลดใหม่";
@@ -493,8 +497,28 @@ export const createEventRoutes = (deps: RouteDeps) =>
         } else {
           userId = input.userId ?? "";
         }
-        const person = await findPerson(db, id, userId);
-        if (!person) return c.json({ code: "unknown" as const, message: UNKNOWN_PERSON }, 404);
+        const found = await findPerson(db, id, userId);
+        if (!found) return c.json({ code: "unknown" as const, message: UNKNOWN_PERSON }, 404);
+        // Everyone around a kiosk sees its answers.
+        const person = c.var.kiosk ? { ...found, studentId: null } : found;
+        if (otherEvent) {
+          return c.json(
+            {
+              code: "wrong-event" as const,
+              message: `${WRONG_EVENT} (${otherEvent.name})`,
+              person,
+              canForce,
+              otherEvent,
+            },
+            409,
+          );
+        }
+        if (await isBanned(db, userId)) {
+          return c.json(
+            { code: "not-allowed" as const, message: BANNED, person, canForce: false },
+            409,
+          );
+        }
 
         const tickets = await ticketsOf(db, id, userId);
         const checkins = await checkinsOf(db, id, userId);
@@ -517,46 +541,56 @@ export const createEventRoutes = (deps: RouteDeps) =>
             409,
           );
 
-        // The scanned ticket, or else their first ticket not used yet. A
-        // ticket from another event still lets its holder in when they hold
-        // an unused one to this event too.
+        // What let them claim a ticket may be gone since: a role, an approval
+        // or an institution.
+        const claimer = await loadClaimer(db, userId);
+        const passes = (ticket: (typeof tickets)[number]) =>
+          !ticket.typeId ||
+          !ticket.rules ||
+          ruleRefusal(ticket.rules, claimer, found.divisions.length > 0) === null;
+
+        // The scanned ticket, or else their first one that is unused and
+        // still lets them in, or else their first unused one.
         const scanned = scannedTicketId
           ? tickets.find((ticket) => ticket.id === scannedTicketId)
           : undefined;
         if (scanned?.checkinId) return duplicate(scanned.checkedInAt, ALREADY_IN, scanned.id);
-        const target = scanned ?? tickets.find((ticket) => !ticket.checkinId) ?? null;
+        const unused = tickets.filter((ticket) => !ticket.checkinId);
+        const target = scanned ?? unused.find(passes) ?? unused[0] ?? null;
+        const barred = !!target && !passes(target);
+        if (barred && !(force && canForce)) {
+          return c.json(
+            { code: "not-allowed" as const, message: NOT_ALLOWED, person, canForce },
+            409,
+          );
+        }
         if (!target) {
           const last = checkins.at(-1);
           if (tickets.length > 0)
             return duplicate(last?.createdAt, ALL_USED, last?.ticketId ?? undefined);
           if (checkins.some((row) => !row.ticketId)) return duplicate(last?.createdAt, ALREADY_IN);
           if (!(force && canForce)) {
-            if (otherEvent) {
-              return c.json(
-                {
-                  code: "wrong-event" as const,
-                  message: `${WRONG_EVENT} (${otherEvent.name})`,
-                  person,
-                  canForce,
-                  otherEvent,
-                },
-                409,
-              );
-            }
             return c.json(
               { code: "no-ticket" as const, message: NO_TICKET, person, canForce },
               409,
             );
           }
         }
-        const forced = !target;
+        const forced = !target || barred;
         const checkinId = crypto.randomUUID();
         try {
           await db.batch([
             abortUnless(
               db,
               actor.id,
-              and(sportAccessIsAsRead(actor), target ? ticketUnused(target.id) : sql`1`) ?? sql`0`,
+              and(
+                sportAccessIsAsRead(actor),
+                accountActive(userId),
+                target ? ticketUnused(target.id) : undefined,
+                target?.typeId && !barred
+                  ? sql`exists (select 1 from ${eventTicketType} where ${eventTicketType.id} = ${target.typeId} and ${passesRulesSql(id, userId)})`
+                  : undefined,
+              ) ?? sql`0`,
             ),
             db.insert(eventCheckin).values({
               id: checkinId,

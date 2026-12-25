@@ -70,6 +70,17 @@ export function isSelfSignupEmail(email: string) {
   return SELF_SIGNUP_DOMAINS.some((base) => onDomain(domain, base));
 }
 
+/** The institutions an address's domain can belong to; none for any other address. */
+export function institutionsOfEmail(email: string): Institution[] {
+  const domain = emailDomain(email);
+  const base = SELF_SIGNUP_DOMAINS.find((item) => onDomain(domain, item));
+  // KMUTNB's campuses share one domain.
+  const prefix = base?.split(".", 1)[0];
+  return prefix
+    ? INSTITUTIONS.map(({ id }) => id).filter((id) => id === prefix || id.startsWith(`${prefix}-`))
+    : [];
+}
+
 export function suggestedInstitution(email: string) {
   const domain = emailDomain(email);
   if (onDomain(domain, "kmitl.ac.th")) return "kmitl";

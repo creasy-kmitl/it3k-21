@@ -12,6 +12,7 @@ import {
   sportCheckinCode,
   sportDivision,
   sportRegistration,
+  user,
   venue,
 } from "@it3k/db/schema/index";
 import type { Institution } from "@it3k/db/profile";
@@ -726,6 +727,10 @@ describe("walk-in check-in", () => {
       .set({ allowWalkin: true })
       .where(eq(sportDivision.id, match.divisionId));
 
+    // Only their own word for their institution: staff compare the card.
+    expect((await scanAs("outsider")).body.code).toBe("needs-staff");
+    await t.db.update(user).set({ institution: "kmitl" }).where(eq(user.id, "outsider"));
+
     // Scan succeeds for matching institution (kmitl -> home side).
     const scanned = await scanAs("outsider");
     expect(scanned.res.status).toBe(201);
@@ -777,6 +782,60 @@ describe("walk-in check-in", () => {
       ["outsider", true],
       ["walkin-kmitl-manual", true],
     ]);
+  });
+});
+
+describe("who may still play", () => {
+  const manual = (userId: string, participantId = match.home) =>
+    send("tech", "POST", `/matches/${match.id}/checkins`, { participantId, userId });
+  const allowWalkin = () =>
+    t.db
+      .update(sportDivision)
+      .set({ allowWalkin: true })
+      .where(eq(sportDivision.id, match.divisionId));
+
+  test("a banned athlete is refused at the kiosk and by hand", async () => {
+    await t.db.update(user).set({ banned: true }).where(eq(user.id, "p1"));
+    expect((await scanAs("p1")).body.code).toBe("banned");
+    expect((await manual("p1")).res.status).toBe(400);
+    expect(await checkins()).toHaveLength(0);
+  });
+
+  test("a ban between the read and the write is refused", async () => {
+    t.hooks.beforeBatch = () => {
+      t.sqlite.run(`update user set banned = 1 where id = 'p1'`);
+    };
+    expect((await manual("p1")).res.status).toBe(409);
+    expect(await checkins()).toHaveLength(0);
+  });
+
+  test("a rejected registration is no walk-in", async () => {
+    await allowWalkin();
+    await t.db.update(user).set({ institution: "kmitl" }).where(eq(user.id, "outsider"));
+    await t.db.insert(sportRegistration).values({
+      userId: "outsider",
+      divisionId: match.divisionId,
+      institution: "kmitl",
+      status: "rejected",
+    });
+    expect((await scanAs("outsider")).body.code).toBe("rejected");
+    expect((await manual("outsider")).res.status).toBe(400);
+  });
+
+  test("a team member left out of the lineup is no walk-in", async () => {
+    await allowWalkin();
+    const [registration] = await t.db
+      .select({ id: sportRegistration.id })
+      .from(sportRegistration)
+      .where(eq(sportRegistration.userId, "p1"));
+    await t.db.insert(competitionLineup).values({
+      participantId: match.home,
+      matchId: match.id,
+      registrationId: defined(registration).id,
+      role: "starter",
+    });
+    expect((await manual("p2")).res.status).toBe(400);
+    expect((await manual("p1")).res.status).toBe(201);
   });
 });
 

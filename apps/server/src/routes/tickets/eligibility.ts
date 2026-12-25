@@ -10,6 +10,7 @@ import { userProfile } from "@it3k/db/schema/profile";
 import { sportDivision, sportRegistration } from "@it3k/db/schema/sport";
 import { type SQL, and, eq, sql } from "drizzle-orm";
 
+import { institutionOf, institutionSql } from "../../policies/institution";
 import { expectedAt } from "../events/checkins";
 
 export type TicketTypeRow = typeof eventTicketType.$inferSelect;
@@ -27,7 +28,12 @@ export const SIGNED_OUT: Claimer = { roles: ["guest"], institution: null, sportI
 
 export async function loadClaimer(db: Database, userId: string): Promise<Claimer> {
   const [row] = await db
-    .select({ role: user.role, institution: user.institution, profile: userProfile.values })
+    .select({
+      role: user.role,
+      institution: user.institution,
+      email: user.email,
+      profile: userProfile.values,
+    })
     .from(user)
     .leftJoin(userProfile, eq(userProfile.userId, user.id))
     .where(eq(user.id, userId));
@@ -38,7 +44,9 @@ export async function loadClaimer(db: Database, userId: string): Promise<Claimer
     .where(and(eq(sportRegistration.userId, userId), eq(sportRegistration.status, "approved")));
   return {
     roles: parseRoles(row?.role),
-    institution: row?.institution ?? (row?.profile?.institution || null),
+    institution: row
+      ? institutionOf({ ...row, declared: row.profile?.institution }).institution
+      : null,
     sportIds: new Set(sports.map((sport) => sport.id)),
   };
 }
@@ -103,7 +111,6 @@ export const eventCountOf = (eventId: string | SQL) =>
  * read earlier can have changed.
  */
 export function claimableSql(eventId: string, typeId: string, userId: string, now: Date): SQL {
-  const roleList = sql`',' || replace(coalesce(${user.role}, 'guest'), ' ', '') || ','`;
   return sql`exists (
     select 1 from ${event}
     join ${eventTicketType} on ${eventTicketType.eventId} = ${event.id}
@@ -114,7 +121,15 @@ export function claimableSql(eventId: string, typeId: string, userId: string, no
       and (${event.ticketCapacity} is null or ${eventCountOf(eventId)} < ${event.ticketCapacity})
       and (${eventTicketType.capacity} is null or ${typeCountOf(typeId)} < ${eventTicketType.capacity})
       and (select count(*) from ${eventTicket} where ${eventTicket.ticketTypeId} = ${typeId} and ${eventTicket.userId} = ${userId}) < ${eventTicketType.maxPerUser}
-      and (${eventTicketType.listedOnly} = 0 or ${expectedAt(eventId, userId)})
+      and ${passesRulesSql(eventId, userId)}
+  )`;
+}
+
+/** SQL on an event_ticket_type row: `userId` passes its rules, as `ruleRefusal` checks them. */
+export function passesRulesSql(eventId: string, userId: string): SQL {
+  const roleList = sql`',' || replace(coalesce(${user.role}, 'guest'), ' ', '') || ','`;
+  return sql`(
+      (${eventTicketType.listedOnly} = 0 or ${expectedAt(eventId, userId)})
       and (json_array_length(${eventTicketType.allowedRoles}) = 0 or exists (
         select 1 from json_each(${eventTicketType.allowedRoles}) as allowed, ${user}
         where ${user.id} = ${userId} and instr(${roleList}, ',' || allowed.value || ',') > 0
@@ -123,7 +138,7 @@ export function claimableSql(eventId: string, typeId: string, userId: string, no
         select 1 from json_each(${eventTicketType.allowedInstitutions}) as allowed, ${user}
         left join ${userProfile} on ${userProfile.userId} = ${user.id}
         where ${user.id} = ${userId}
-          and allowed.value = coalesce(${user.institution}, nullif(json_extract(${userProfile.values}, '$.institution'), ''))
+          and allowed.value = ${institutionSql()}
       ))
       and (json_array_length(${eventTicketType.allowedSportIds}) = 0 or exists (
         select 1 from ${sportRegistration}

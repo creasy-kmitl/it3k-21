@@ -182,6 +182,13 @@ export async function ticketsOf(db: Database, eventId: string, userId: string) {
     .select({
       id: eventTicket.id,
       typeName: sql<string>`coalesce(${eventTicketType.name}, '')`,
+      typeId: eventTicketType.id,
+      rules: {
+        listedOnly: eventTicketType.listedOnly,
+        allowedRoles: eventTicketType.allowedRoles,
+        allowedInstitutions: eventTicketType.allowedInstitutions,
+        allowedSportIds: eventTicketType.allowedSportIds,
+      },
       checkinId: eventCheckin.id,
       checkedInAt: eventCheckin.createdAt,
     })

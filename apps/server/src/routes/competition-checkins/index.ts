@@ -20,14 +20,7 @@ import {
 } from "@it3k/db/competition-rules";
 import type { MatchState } from "@it3k/db/competition-rules";
 import type { Database } from "@it3k/db";
-import {
-  competitionMatch,
-  competitionMatchCheckin,
-  competitionMatchParticipant,
-  competitionTeam,
-  user,
-  userProfile,
-} from "@it3k/db/schema/index";
+import { competitionMatch, competitionMatchCheckin } from "@it3k/db/schema/index";
 import { and, eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
@@ -44,6 +37,7 @@ import {
 import { limitJsonBody } from "../../middleware/json-body-limit";
 import { allowSport } from "../../middleware/sport-permission";
 import { validate } from "../../middleware/validation";
+import { accountActive } from "../../policies/actor-sql";
 import { canSport, sportAccessIsAsRead } from "../../policies/sports";
 import { returnUse, takeUse } from "../../rate-limit";
 import {
@@ -58,6 +52,7 @@ import {
   selectMatches,
   selectSides,
   sideShort,
+  standingOf,
   stillChecksIn,
   studentCardFor,
   summarize,
@@ -78,6 +73,9 @@ const UNKNOWN_PER_MINUTE = 20;
 const MANUAL = "ประเภทนี้รายงานตัวกับเจ้าหน้าที่ ไม่ใช้ kiosk";
 const NOT_IN_MATCH = "นักกีฬาคนนี้ไม่ได้อยู่ในทีมของแมตช์นี้";
 const NOT_IN_LINEUP = "ไม่อยู่ในรายชื่อผู้เล่นของแมตช์นี้ ติดต่อผู้จัดการทีม";
+const BANNED = "บัญชีนี้ถูกระงับ รายงานตัวไม่ได้";
+const REJECTED = "ใบสมัครประเภทนี้ไม่ผ่านการอนุมัติ ติดต่อเจ้าหน้าที่";
+const NEEDS_STAFF = "ให้เจ้าหน้าที่ตรวจบัตรนักศึกษา แล้วเช็คอินให้";
 const TOO_EARLY = "ยังไม่เปิดรายงานตัว";
 const CLOSED = "ปิดรายงานตัวแล้ว ติดต่อเจ้าหน้าที่สนาม";
 const NOT_ELIGIBLE = "นักกีฬาคนนี้ไม่อยู่ในรายชื่อของฝั่งนี้";
@@ -101,6 +99,9 @@ export type ScanFailureCode =
   | "match-closed"
   | "not-in-match"
   | "not-in-lineup"
+  | "banned"
+  | "rejected"
+  | "needs-staff"
   | "too-early"
   | "closed";
 
@@ -139,24 +140,34 @@ async function scannedAthlete(
   return person ? { person } : { failure: ["unknown", UNKNOWN, 404] };
 }
 
-/** The side an athlete checks in to: their lineup's or team's, else a walk-in's. */
+/**
+ * The side an athlete checks in to: their lineup's or team's, else a
+ * walk-in's. Only staff, who compare the student card, may take a walk-in
+ * whose institution nobody has confirmed.
+ */
 async function sideToCheckIn(
   db: Database,
   match: MatchRow,
-  person: Athlete,
+  userId: string,
+  { byStaff }: { byStaff: boolean },
 ): Promise<{ participantId: string } | { failure: Failure }> {
-  const [eligible, onTeam] = await Promise.all([
-    eligibleSides(db, person.userId, [match.id]),
-    teamMatches(db, person.userId, [match.id]),
+  const [eligible, onTeam, standing] = await Promise.all([
+    eligibleSides(db, userId, [match.id]),
+    teamMatches(db, userId, [match.id]),
+    standingOf(db, userId, match.divisionId),
   ]);
+  if (standing?.banned) return { failure: ["banned", BANNED, 409] };
   const own = eligible.get(match.id);
   if (own) return { participantId: own };
   if (onTeam.has(match.id)) return { failure: ["not-in-lineup", NOT_IN_LINEUP, 409] };
   const walkin =
-    match.allowWalkin && person.institution
-      ? await walkinSide(db, match.id, person.institution)
+    match.allowWalkin && standing?.institution
+      ? await walkinSide(db, match.id, standing.institution)
       : null;
-  return walkin ? { participantId: walkin } : { failure: ["not-in-match", NOT_IN_MATCH, 409] };
+  if (!walkin) return { failure: ["not-in-match", NOT_IN_MATCH, 409] };
+  if (standing?.rejected) return { failure: ["rejected", REJECTED, 409] };
+  if (!standing?.confirmed && !byStaff) return { failure: ["needs-staff", NEEDS_STAFF, 409] };
+  return { participantId: walkin };
 }
 
 export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => number }) => {
@@ -239,7 +250,7 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
           if (!(CHECKIN_STATUSES as readonly string[]).includes(found.status)) {
             return fail("match-closed", CLOSED_MATCH, 409, told);
           }
-          const eligible = await sideToCheckIn(db, found, known);
+          const eligible = await sideToCheckIn(db, found, userId, { byStaff: false });
           if ("failure" in eligible) return fail(...eligible.failure, told);
           const { participantId } = eligible;
           const window = found.startAt ? checkinWindow(found.startAt.getTime(), found, at) : null;
@@ -258,7 +269,8 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
               abortUnless(
                 db,
                 actor.id,
-                and(sportAccessIsAsRead(actor), stillChecksIn(matchId)) ?? sql`0`,
+                and(sportAccessIsAsRead(actor), stillChecksIn(matchId), accountActive(userId)) ??
+                  sql`0`,
               ),
               db
                 .insert(competitionMatchCheckin)
@@ -331,7 +343,8 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
             return fail("match-closed", CLOSED_MATCH, 409, { person });
           }
           const existing = await checkinFor(db, matchId, person.userId);
-          const side = existing ?? (await sideToCheckIn(db, found, person));
+          const side =
+            existing ?? (await sideToCheckIn(db, found, person.userId, { byStaff: true }));
           if ("failure" in side) return fail(...side.failure, { person });
 
           const [sides, card] = await Promise.all([
@@ -370,39 +383,12 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
           if (!(CHECKIN_STATUSES as readonly string[]).includes(found.status)) {
             return c.json({ message: CLOSED_MATCH }, 409);
           }
-          const sides = await eligibleSides(db, userId, [matchId]);
-          if (sides.get(matchId) !== participantId) {
-            let walkinAllowed = false;
-            if (found.allowWalkin) {
-              const [[account], [targetSide]] = await Promise.all([
-                db
-                  .select({ institution: user.institution, profile: userProfile.values })
-                  .from(user)
-                  .leftJoin(userProfile, eq(userProfile.userId, user.id))
-                  .where(eq(user.id, userId)),
-                db
-                  .select({ institution: competitionTeam.institution })
-                  .from(competitionMatchParticipant)
-                  .innerJoin(
-                    competitionTeam,
-                    eq(competitionTeam.id, competitionMatchParticipant.teamId),
-                  )
-                  .where(
-                    and(
-                      eq(competitionMatchParticipant.id, participantId),
-                      eq(competitionMatchParticipant.matchId, matchId),
-                    ),
-                  ),
-              ]);
-              const userInstitution =
-                account?.institution ?? (account?.profile?.institution || null);
-              walkinAllowed =
-                !!userInstitution &&
-                !!targetSide?.institution &&
-                userInstitution === targetSide.institution;
-            }
-            if (!walkinAllowed) return c.json({ message: NOT_ELIGIBLE }, 400);
+          const side = await sideToCheckIn(db, found, userId, { byStaff: true });
+          if ("failure" in side) {
+            const [code, message] = side.failure;
+            return c.json({ message: code === "not-in-match" ? NOT_ELIGIBLE : message }, 400);
           }
+          if (side.participantId !== participantId) return c.json({ message: NOT_ELIGIBLE }, 400);
           const [existing] = await db
             .select()
             .from(competitionMatchCheckin)
@@ -429,7 +415,8 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
               abortUnless(
                 db,
                 actor.id,
-                and(sportAccessIsAsRead(actor), stillChecksIn(matchId)) ?? sql`0`,
+                and(sportAccessIsAsRead(actor), stillChecksIn(matchId), accountActive(userId)) ??
+                  sql`0`,
               ),
               db
                 .insert(competitionMatchCheckin)

@@ -20,7 +20,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@it3k/ui/components/dropdown-menu";
-import { Field, FieldDescription, FieldError, FieldLabel, FieldSet } from "@it3k/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldSet,
+} from "@it3k/ui/components/field";
 import { cn } from "@it3k/ui/lib/utils";
 import {
   ArrowDown,
@@ -312,11 +318,7 @@ export function TicketTypesEditor({
                       <FieldError>{at("listedOnly") ?? "ใช้ได้เฉพาะกิจกรรมกีฬา"}</FieldError>
                     )
                   )}
-                  <ChoiceGroup
-                    legend="บทบาท"
-                    icon={ShieldCheck}
-                    error={at("allowedRoles")}
-                  >
+                  <ChoiceGroup legend="บทบาท" icon={ShieldCheck} error={at("allowedRoles")}>
                     {TICKET_ROLES.map((role: TicketRole) => {
                       const RoleIcon = ROLE_BADGES[role].icon;
                       return (
@@ -340,7 +342,12 @@ export function TicketTypesEditor({
                       );
                     })}
                   </ChoiceGroup>
-                  <ChoiceGroup legend="สถาบัน" icon={School} error={at("allowedInstitutions")}>
+                  <ChoiceGroup
+                    legend="สถาบัน"
+                    icon={School}
+                    hint="บัญชีที่ไม่ได้ใช้อีเมลสถาบันเลือกสถาบันเองในโปรไฟล์ ถ้าต้องการให้แน่ใจ ตรวจบัตรนักศึกษาที่หน้างาน"
+                    error={at("allowedInstitutions")}
+                  >
                     {INSTITUTIONS.map((institution) => (
                       <CheckRow
                         key={institution.id}
@@ -367,7 +374,10 @@ export function TicketTypesEditor({
                     hint="ผู้ที่สมัครกีฬานั้นและได้รับอนุมัติแล้ว"
                   >
                     {sportsLoading && (
-                      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <p
+                        role="status"
+                        className="flex items-center gap-2 text-sm text-muted-foreground"
+                      >
                         <Spinner className="size-3.5" aria-hidden />
                         กำลังโหลดรายชื่อกีฬา…
                       </p>
@@ -429,7 +439,11 @@ function CheckRow({
   error?: string;
 }) {
   return (
-    <Field orientation="horizontal" data-invalid={!!error} className="min-h-11 items-start sm:min-h-0">
+    <Field
+      orientation="horizontal"
+      data-invalid={!!error}
+      className="min-h-11 items-start sm:min-h-0"
+    >
       <Checkbox
         id={id}
         checked={checked}

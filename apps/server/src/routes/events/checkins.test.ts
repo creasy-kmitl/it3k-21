@@ -290,13 +290,12 @@ describe("checking in", () => {
     expect(both.res.status).toBe(400);
   });
 
-  test("a ticket to another event is refused, unless its holder has one here too", async () => {
-    const scan = () =>
-      send("tech", "POST", "/e-general/checkins", {
-        ticketCode: code("t-kmitl-1"),
-        method: "scan",
-      });
-    const refused = await scan();
+  test("a ticket to another event is refused, even when its holder has one here", async () => {
+    await t.db.insert(eventTicket).values(ticket("g-kmitl", "e-general", "kmitl-1", "tt-general"));
+    const refused = await send("tech", "POST", "/e-general/checkins", {
+      ticketCode: code("t-kmitl-1"),
+      method: "scan",
+    });
     expect(refused.res.status).toBe(409);
     expect(refused.body).toMatchObject({
       code: "wrong-event",
@@ -304,8 +303,46 @@ describe("checking in", () => {
       person: { userId: "kmitl-1" },
       otherEvent: { id: "e-sport", name: "ฟุตบอล" },
     });
-    await t.db.insert(eventTicket).values(ticket("g-kmitl", "e-general", "kmitl-1", "tt-general"));
-    expect((await scan()).res.status).toBe(201);
+    expect(await t.db.select().from(eventCheckin)).toEqual([]);
+  });
+
+  test("a ticket stops working once its holder no longer passes its rules", async () => {
+    await t.db
+      .update(sportRegistration)
+      .set({ status: "rejected" })
+      .where(eq(sportRegistration.userId, "kmitl-1"));
+    const refused = await checkIn("reg-staff", "kmitl-1");
+    expect(refused.res.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: "not-allowed", canForce: false });
+    const forced = await checkIn("tech", "kmitl-1", { force: true });
+    expect(forced.res.status).toBe(201);
+    expect(forced.body).toMatchObject({ forced: true, ticket: { id: "t-kmitl-1" } });
+  });
+
+  test("an approval withdrawn between the read and the write is refused", async () => {
+    t.hooks.beforeBatch = () => {
+      t.sqlite.run(`update sport_registration set status = 'review' where user_id = 'kmitl-1'`);
+    };
+    expect((await checkIn("reg-staff", "kmitl-1")).res.status).toBe(409);
+    expect(await t.db.select().from(eventCheckin)).toEqual([]);
+  });
+
+  test("another ticket that still lets them in is used first", async () => {
+    await t.db.insert(eventTicket).values(ticket("f-kmitl", "e-sport", "kmitl-1", "tt-fans"));
+    await t.db
+      .update(sportRegistration)
+      .set({ status: "rejected" })
+      .where(eq(sportRegistration.userId, "kmitl-1"));
+    const { res, body } = await checkIn("reg-staff", "kmitl-1");
+    expect(res.status).toBe(201);
+    expect(body).toMatchObject({ forced: false, ticket: { id: "f-kmitl" } });
+  });
+
+  test("a banned account is refused, whoever asks", async () => {
+    await t.db.update(user).set({ banned: true }).where(eq(user.id, "kmitl-1"));
+    const { res, body } = await checkIn("tech", "kmitl-1", { force: true });
+    expect(res.status).toBe(409);
+    expect(body).toMatchObject({ code: "not-allowed", canForce: false });
   });
 
   test("an expected athlete without a ticket is refused unless a manager forces it", async () => {
