@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { event, eventTicketType, venue } from "@it3k/db/schema/index";
+import { eq } from "drizzle-orm";
 
 import { createTestContext, readJson } from "../../testing";
 import { PREVIEW_DESCRIPTION_LIMIT, createPublicEventRoutes } from ".";
@@ -107,7 +108,18 @@ describe("public event previews", () => {
     expect(body.description.endsWith("…")).toBe(true);
   });
 
-  test("the events page counts events taking tickets now, soonest first", async () => {
+  test("an event not published yet has no preview", async () => {
+    await t.db.update(event).set({ published: false }).where(eq(event.id, "e-closed"));
+    expect((await get("/e-closed")).res.status).toBe(404);
+  });
+
+  test("the events page counts what a visitor may open and claim now, soonest first", async () => {
+    // The football one is for athletes only, so its name and picture stay out.
+    expect((await get("/")).body).toEqual({
+      total: 1,
+      items: [{ name: "พิธีเปิด", thumbnailUrl: "https://files.example/cover.png" }],
+    });
+    await t.db.insert(eventTicketType).values({ eventId: "e-soon", name: "ผู้ชม" });
     const { res, body } = await get("/");
     expect(res.status).toBe(200);
     expect(body).toEqual({

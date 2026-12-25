@@ -40,6 +40,7 @@ function account(overrides: Partial<Account> = {}): Account {
     storageUsed: 0,
     id: crypto.randomUUID(),
     name: "Someone",
+    email: null,
     image: null,
     role: "staff",
     department: null,

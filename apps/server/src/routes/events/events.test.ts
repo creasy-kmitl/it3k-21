@@ -51,6 +51,7 @@ function sportEvent(overrides: Record<string, unknown> = {}) {
     endAt: DAY + 3 * HOUR,
     venueId,
     thumbnailUrl: "",
+    published: true,
     ticketsOpen: false,
     ticketCapacity: null,
     institutions: ["kmitl", "kmutt"],
@@ -68,6 +69,7 @@ const general = (overrides: Record<string, unknown> = {}) => ({
   endAt: DAY - 22 * HOUR,
   venueId: null,
   thumbnailUrl: "",
+  published: true,
   ticketsOpen: false,
   ticketCapacity: null,
   institutions: [],
@@ -136,6 +138,7 @@ describe("creating", () => {
       slug: "opening",
       content: null,
       description: null,
+      published: false,
       ticketsOpen: false,
       version: 1,
       institutions: [],
@@ -184,6 +187,7 @@ describe("creating", () => {
       general({ ticketTypes: [ticketType({ allowedRoles: ["root"] })] }),
       general({ ticketsOpen: true, ticketTypes: [ticketType({ open: false })] }),
       general({ ticketsOpen: true, ticketTypes: [] }),
+      general({ ticketsOpen: true, published: false }),
     ];
     for (const json of bad) {
       expect((await make(json)).res.status, JSON.stringify(json).slice(0, 200)).toBe(400);

@@ -14,7 +14,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, GraduationCap, Search, SearchX, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { imageAt } from "@/lib/files";
+import { avatarAt } from "@/lib/files";
 import { BusyRegion } from "@/components/busy-region";
 import { ErrorState } from "@/components/error-state";
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
@@ -121,7 +121,7 @@ export function AthleteNames({
               // The API sends no id, and two athletes may share a name.
               <li key={`${page}-${index}`} className="flex items-center gap-3 px-4 py-3">
                 <Avatar>
-                  <AvatarImage src={imageAt(athlete.image, 160)} alt="" />
+                  <AvatarImage src={avatarAt(athlete.image, 160)} alt="" />
                   <AvatarFallback>{athlete.name.trim().slice(0, 2).toUpperCase()}</AvatarFallback>
                 </Avatar>
                 <span className="min-w-0 flex-1 truncate font-medium">{athlete.name}</span>

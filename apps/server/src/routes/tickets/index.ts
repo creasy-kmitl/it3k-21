@@ -199,7 +199,7 @@ async function loadEventCards(
     const eventCount = Number(row.ticketCount);
     const eventTypes = types.filter((type) => type.eventId === row.event.id);
     const claimed = !!row.claimed;
-    if (!claimed && !mayViewEvent(row.event.type, eventTypes, claimer, listed)) return [];
+    if (!claimed && !mayViewEvent(row.event, eventTypes, claimer, listed)) return [];
     const ticketTypes = eventTypes
       .filter((type) => userId !== null || ruleRefusal(type, claimer, listed) === null)
       .map((type) => {

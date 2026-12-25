@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
-import { imageAt } from "@/lib/files";
+import { avatarAt } from "@/lib/files";
 import { dropEmailDrafts } from "@/lib/email-draft";
 import { authClient } from "@/lib/auth-client";
 import { toastError } from "@/lib/errors";
@@ -25,7 +25,7 @@ export function AccountAvatar({
 }) {
   return (
     <Avatar size={size}>
-      <AvatarImage src={imageAt(user.image, 160)} alt="" />
+      <AvatarImage src={avatarAt(user.image, 160)} alt="" />
       <AvatarFallback>{initials(user.name)}</AvatarFallback>
     </Avatar>
   );

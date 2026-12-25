@@ -23,7 +23,13 @@ export const createPublicSitemapRoutes = (deps: Pick<RouteDeps, "getDb">) =>
     const db = deps.getDb();
     const [events, ticketTypes, matches, brackets, places] = await Promise.all([
       db
-        .select({ id: event.id, slug: event.slug, type: event.type, updatedAt: event.updatedAt })
+        .select({
+          id: event.id,
+          slug: event.slug,
+          type: event.type,
+          published: event.published,
+          updatedAt: event.updatedAt,
+        })
         .from(event)
         .orderBy(asc(event.startAt), asc(event.id)),
       db.select().from(eventTicketType),
@@ -64,7 +70,7 @@ export const createPublicSitemapRoutes = (deps: Pick<RouteDeps, "getDb">) =>
     // An event for some accounts only shows a visitor nothing, so it stays out.
     const openEvents = events.filter((item) =>
       mayViewEvent(
-        item.type,
+        item,
         ticketTypes.filter((type) => type.eventId === item.id),
         SIGNED_OUT,
         false,

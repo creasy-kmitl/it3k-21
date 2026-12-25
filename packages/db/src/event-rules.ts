@@ -242,6 +242,8 @@ const eventFields = z.strictObject({
   endAt: epochMs,
   venueId: z.string().min(1).max(64).nullable(),
   thumbnailUrl: imageUrlSchema,
+  // Off hides the page from everyone but staff.
+  published: z.boolean(),
   ticketsOpen: z.boolean(),
   // A cap across all ticket types; null for none.
   ticketCapacity: ticketCount(1, MAX_TICKET_CAPACITY).nullable(),
@@ -310,6 +312,9 @@ export function eventProblems(event: EventFields): Problem[] {
       if (new Set<string>(list).size !== list.length) at(field, "เลือกซ้ำ");
     }
   });
+  if (event.ticketsOpen && !event.published) {
+    push("ticketsOpen", "เผยแพร่หน้ากิจกรรมก่อนเปิดรับตั๋ว");
+  }
   if (event.ticketsOpen && !event.ticketTypes.some((type) => type.open)) {
     push("ticketTypes", "เปิดรับตั๋วต้องมีอย่างน้อย 1 ประเภทที่เปิดรับ");
   }

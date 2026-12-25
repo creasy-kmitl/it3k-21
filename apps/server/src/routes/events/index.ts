@@ -208,6 +208,7 @@ function eventValues(input: z.infer<typeof eventInput>) {
     endAt: new Date(input.endAt),
     venueId: input.venueId,
     thumbnailUrl: input.thumbnailUrl || null,
+    published: input.published,
     ticketsOpen: input.ticketsOpen,
     ticketCapacity: input.ticketCapacity,
   };
@@ -273,7 +274,7 @@ export const createEventRoutes = (deps: RouteDeps) =>
     })
 
     // A new event from a name and slug alone: a general event starting at
-    // the next full hour for two hours, closed for tickets, with one ticket
+    // the next full hour for two hours, hidden and closed for tickets, with one ticket
     // type anyone may claim once. The rest is set on its edit tab.
     .post("/", allowSport("catalog.manage"), validate("json", eventDraftInput), async (c) => {
       const db = c.var.db;
@@ -297,6 +298,7 @@ export const createEventRoutes = (deps: RouteDeps) =>
               slug,
               startAt: new Date(startAt),
               endAt: new Date(startAt + 2 * HOUR_MS),
+              published: false,
               ticketsOpen: false,
               createdBy: c.var.user.id,
             }),

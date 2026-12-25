@@ -5,7 +5,8 @@ import type { AthleteItem, AthletePage, AthletesApi } from "@/lib/athletes";
 import type { Me } from "@/lib/users";
 import { choose, fakeAthletesApi, fakeSportsApi, fakeUsersApi, renderRoute } from "@/test/query";
 
-import { AthletesPage, StaffAthletes, athletesCsv } from "./athletes";
+import { AthletesPage, StaffAthletes, athletesXlsx } from "./athletes";
+import { sheetOf } from "@/test/xlsx";
 
 afterEach(cleanup);
 
@@ -110,7 +111,7 @@ describe("/staff/athletes", () => {
     expect(dialog.getByText("ไม่มีรูปบัตร")).toBeTruthy();
   });
 
-  test("student cards open through the signed-in route, in the dialog and in the CSV", async () => {
+  test("student cards open through the signed-in route, in the dialog and in the export", async () => {
     const withCard = item({ studentCardFileId: "f-card" });
     const view = setup(listPage({ items: [withCard] }));
     const dialog = await openDetails(view);
@@ -121,9 +122,9 @@ describe("/staff/athletes", () => {
     expect(image.src).toEndWith("/api/files/f-card/content");
     fireEvent.load(image);
     expect(dialog.getByRole("img", { name: /บัตรนักศึกษาของ/ })).toBe(image);
-    const csv = await athletesCsv([withCard]).text();
-    expect(csv).toContain("/api/files/f-card/content");
-    expect(csv).not.toContain("/api/files/public/");
+    const sheet = await sheetOf(athletesXlsx([withCard]));
+    expect(sheet).toContain("/api/files/f-card/content");
+    expect(sheet).not.toContain("/api/files/public/");
   });
 
   test("another institution's staff review their own athletes but cannot edit", async () => {
@@ -136,7 +137,7 @@ describe("/staff/athletes", () => {
     });
     expect(await view.findByText("การสมัครของ มจธ.")).toBeTruthy();
     expect(view.queryByRole("combobox", { name: "สถาบัน" })).toBeNull();
-    expect(view.getByRole("button", { name: "ส่งออก CSV" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "ส่งออก Excel" })).toBeTruthy();
 
     const dialog = await openDetails(view);
     expect(dialog.queryByRole("button", { name: "แก้ไขข้อมูล" })).toBeNull();
@@ -326,7 +327,7 @@ describe("/staff/athletes", () => {
     expect(view.getByText("การสมัครของทุกสถาบัน")).toBeTruthy();
     expect(view.getByRole("combobox", { name: "สถาบัน" })).toBeTruthy();
     expect(view.queryByRole("checkbox")).toBeNull();
-    expect(view.queryByRole("button", { name: "ส่งออก CSV" })).toBeNull();
+    expect(view.queryByRole("button", { name: "ส่งออก Excel" })).toBeNull();
 
     const dialog = await openDetails(view);
     expect(dialog.getByText("65070001")).toBeTruthy();
@@ -405,7 +406,7 @@ describe("/staff/athletes lists", () => {
         return { items: [] };
       },
     });
-    fireEvent.click(await view.findByRole("button", { name: "ส่งออก CSV" }));
+    fireEvent.click(await view.findByRole("button", { name: "ส่งออก Excel" }));
     fireEvent.click(await view.findByRole("menuitem", { name: "ทั้งหมด" }));
     await waitFor(() => expect(exported).toEqual([{}]));
   });
@@ -519,16 +520,17 @@ describe("/staff/athletes lists", () => {
   });
 });
 
-describe("athletesCsv", () => {
+describe("athletesXlsx", () => {
   test("writes one row per registration with a header", async () => {
-    const text = await athletesCsv([item({ ign: "=HYPERLINK()", status: "approved" })]).text();
-    const [header, row] = text.replace(/^﻿/, "").trim().split("\r\n");
-    expect(header?.split(",").slice(0, 3)).toEqual(["registration_id", "user_id", "student_id"]);
+    const sheet = await sheetOf(athletesXlsx([item({ ign: " =HYPERLINK()", status: "approved" })]));
+    const [header, row] = sheet.split("</row>");
+    expect(header).toContain("registration_id");
     expect(row).toContain("65070001");
     expect(row).toContain("มจธ.");
     expect(row).toContain("อนุมัติ");
-    // Formula-looking text is defused so spreadsheets show it as typed.
-    expect(row).toContain("'=HYPERLINK()");
+    // Text that looks like a formula is a text cell, shown as typed.
+    expect(row).toContain('<t xml:space="preserve"> =HYPERLINK()</t>');
+    expect(sheet).not.toContain("<f>");
   });
 });
 
@@ -587,7 +589,7 @@ describe("whose athletes staff see", () => {
     fireEvent.click(view.getByRole("button", { name: "ทุกสถาบัน (ชื่อและรูป)" }));
     const row = within((await view.findByText("นางสาวสมศรี มีสุข")).closest("li") as HTMLElement);
     expect(row.queryByRole("button")).toBeNull();
-    expect(view.queryByRole("button", { name: "ส่งออก CSV" })).toBeNull();
+    expect(view.queryByRole("button", { name: "ส่งออก Excel" })).toBeNull();
     expect(view.queryByRole("combobox", { name: "กีฬา" })).toBeNull();
 
     await choose(view.getByRole("combobox", { name: "สถาบัน" }), "สจล.");

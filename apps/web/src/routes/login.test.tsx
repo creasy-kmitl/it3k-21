@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { docsPage } from "@/lib/docs";
 import { renderAtRoot } from "@/test/router";
 
-import { Route } from "./login";
+import { Route, signInProblem } from "./login";
 
 afterEach(cleanup);
 
@@ -32,6 +32,14 @@ describe("login page consent", () => {
     expect(scope.getAttribute("target")).toBe("_blank");
     expect(privacy.getAttribute("target")).toBe("_blank");
   });
+});
+
+test("text from the address bar is never shown as a sign-in error", () => {
+  expect(signInProblem("access_denied")).toContain("Google");
+  const generic = signInProblem("anything else");
+  for (const code of ["บัญชีถูกแฮก โทร 02-000-0000", "constructor", "__proto__"]) {
+    expect(signInProblem(code)).toBe(generic);
+  }
 });
 
 describe("login page inside an app's browser", () => {

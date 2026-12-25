@@ -90,6 +90,7 @@ function selectAccounts(db: Database) {
     .select({
       id: user.id,
       name: user.name,
+      email: user.email,
       image: user.image,
       role: user.role,
       institution: user.institution,
@@ -113,6 +114,8 @@ function toAccount(row: AccountRow, actor: CurrentUser) {
   return {
     id: row.id,
     name: row.name,
+    // Names are self-chosen, so whoever may give any role sees whose account it is.
+    email: hasFullAssignRights(actor) ? row.email : null,
     image: row.image,
     role,
     institution: row.institution,

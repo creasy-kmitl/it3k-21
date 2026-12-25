@@ -4,21 +4,42 @@ import {
   type ButtonInteraction,
   ButtonStyle,
   ChannelType,
+  DiscordAPIError,
   MessageFlags,
   PermissionFlagsBits,
+  type PrivateThreadChannel,
+  RESTJSONErrorCodes,
   ThreadAutoArchiveDuration,
 } from "discord.js";
-import { ButtonComponent, Discord } from "discordx";
+import { type ArgsOf, ButtonComponent, Discord, On } from "discordx";
 
 import { store } from "../../lib/context";
-import { isTicketScope, roleStoreKey } from "../../lib/layout";
+import { TICKET_SCOPES, isTicketScope, roleStoreKey, ticketChannel } from "../../lib/layout";
 import { notice, respond } from "../../lib/replies";
-import { createTickets } from "../../lib/tickets";
+import { type TicketThread, createTickets, leaveTickets } from "../../lib/tickets";
 
 const tickets = createTickets(store);
 
 /** Discord caps thread names at 100 characters. */
 const ticketName = (username: string) => `ticket-${username}`.slice(0, 100);
+
+const asTicket = (thread: PrivateThreadChannel): TicketThread => ({
+  id: thread.id,
+  archived: thread.archived ?? false,
+  hasMember: async (userId) => {
+    try {
+      await thread.members.fetch({ member: userId, force: true });
+      return true;
+    } catch (error) {
+      if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownMember) {
+        return false;
+      }
+      throw error;
+    }
+  },
+  setArchived: (archived) => thread.setArchived(archived, "ถอดคนที่ไม่ใช่ทีมงานแล้ว"),
+  removeMember: (userId) => thread.members.remove(userId),
+});
 
 @Discord()
 export class TicketButtons {
@@ -94,6 +115,31 @@ export class TicketButtons {
       title: "เปิด ticket แล้ว",
       description: `ไปที่ <#${thread.id}>`,
     });
+  }
+
+  /** Losing the staff role, however it went, also ends access to other people's tickets. */
+  @On({ event: "guildMemberUpdate" })
+  async staffLeft([before, after]: ArgsOf<"guildMemberUpdate">) {
+    const staffRole = store().getId(roleStoreKey("staff"));
+    if (!staffRole || !before.roles.cache.has(staffRole) || after.roles.cache.has(staffRole)) {
+      return;
+    }
+    for (const scope of TICKET_SCOPES) {
+      const channelId = store().getId(ticketChannel(scope));
+      const channel = channelId ? await after.guild.channels.fetch(channelId) : null;
+      if (channel?.type !== ChannelType.GuildText) continue;
+      const active = await channel.threads.fetchActive();
+      const archived = await channel.threads.fetchArchived({ type: "private", fetchAll: true });
+      const threads = [...active.threads.values(), ...archived.threads.values()]
+        .filter((thread) => thread.type === ChannelType.PrivateThread)
+        .map((thread) => asTicket(thread as PrivateThreadChannel));
+      const failed = await leaveTickets(threads, after.id, (threadId) =>
+        tickets.isOwn(TICKET_SCOPES, after.id, threadId),
+      );
+      if (failed.length > 0) {
+        console.warn(`[esport-bot] ${after.id} is still in tickets ${failed.join(", ")}`);
+      }
+    }
   }
 
   /** Locks and archives the ticket; the member who opened it or staff may. */

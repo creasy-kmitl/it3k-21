@@ -36,6 +36,7 @@ import {
   CalendarCheck2,
   CalendarClock,
   CalendarDays,
+  Eye,
   FileText,
   ImageIcon,
   LogOut,
@@ -56,7 +57,13 @@ import type { z } from "zod";
 import { toast } from "sonner";
 
 import { DateTimePicker } from "@/components/calendar/date-time-picker";
-import { ChoiceField, ConfirmDelete, FormLabel, FormLegend, TextField } from "@/components/form-dialog";
+import {
+  ChoiceField,
+  ConfirmDelete,
+  FormLabel,
+  FormLegend,
+  TextField,
+} from "@/components/form-dialog";
 import { IconSelect } from "@/components/icon-select";
 import { InstitutionLogo } from "@/components/institution-logo";
 import { LoadingButton } from "@/components/loading-button";
@@ -72,11 +79,7 @@ import { useMe } from "@/lib/users";
 import { pickableVenues } from "@/lib/venues";
 import { DivisionPicker } from "./division-picker";
 import { SlugField } from "./slug-field";
-import {
-  type TicketTypeDraft,
-  TicketTypesEditor,
-  ticketTypeInputOf,
-} from "./ticket-types-editor";
+import { type TicketTypeDraft, TicketTypesEditor, ticketTypeInputOf } from "./ticket-types-editor";
 
 const TYPE_ICONS: Record<EventType, LucideIcon> = {
   sport: Medal,
@@ -104,6 +107,7 @@ type FormState = {
   endAt: string;
   venueId: string | null;
   thumbnailUrl: string;
+  published: boolean;
   ticketsOpen: boolean;
   ticketCapacity: string;
   institutions: Institution[];
@@ -124,6 +128,7 @@ export function formStateOf(event: EventDetail): FormState {
     endAt: toDatetimeLocal(Date.parse(event.endAt)),
     venueId: event.venue?.id ?? null,
     thumbnailUrl: event.thumbnailUrl ?? "",
+    published: event.published,
     ticketsOpen: event.ticketsOpen,
     ticketCapacity: event.ticketCapacity == null ? "" : String(event.ticketCapacity),
     institutions: event.institutions,
@@ -174,6 +179,7 @@ function inputOf(
     endAt: end,
     venueId: form.venueId,
     thumbnailUrl: form.thumbnailUrl,
+    published: form.published,
     ticketsOpen: form.ticketsOpen,
     // Blank is no limit; anything else is checked as a number.
     ticketCapacity: form.ticketCapacity.trim() === "" ? null : Number(form.ticketCapacity),
@@ -195,13 +201,7 @@ function inputOf(
  * sends the whole event with its version, so an edit made elsewhere since
  * loading is refused instead of overwritten.
  */
-export function EventEditor({
-  event,
-  onDeleted,
-}: {
-  event: EventDetail;
-  onDeleted: () => void;
-}) {
+export function EventEditor({ event, onDeleted }: { event: EventDetail; onDeleted: () => void }) {
   const apis = useApis();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -222,7 +222,8 @@ export function EventEditor({
   const leaving = useRef(false);
 
   const save = useMutation({
-    mutationFn: (input: EventInput) => apis.events.update(event.id, { ...input, version: event.version }),
+    mutationFn: (input: EventInput) =>
+      apis.events.update(event.id, { ...input, version: event.version }),
     onSuccess: async (updated) => {
       toast.success("บันทึกแล้ว");
       const ref = updated.slug ?? updated.id;
@@ -468,7 +469,11 @@ export function EventEditor({
               <FormLegend icon={School}>สถาบันที่เข้าร่วม</FormLegend>
               <div className="grid grid-cols-2 gap-2">
                 {INSTITUTIONS.map((institution) => (
-                  <Field key={institution.id} orientation="horizontal" className="min-h-11 sm:min-h-0">
+                  <Field
+                    key={institution.id}
+                    orientation="horizontal"
+                    className="min-h-11 sm:min-h-0"
+                  >
                     <Checkbox
                       id={`event-institution-${institution.id}`}
                       checked={form.institutions.includes(institution.id)}
@@ -511,9 +516,32 @@ export function EventEditor({
         >
           <Field orientation="horizontal" className="min-h-11 items-start sm:min-h-0">
             <Checkbox
+              id="event-published"
+              checked={form.published}
+              onCheckedChange={(checked) => {
+                set("published", checked === true);
+                // Nobody can claim a ticket on a page they cannot open.
+                if (checked !== true) set("ticketsOpen", false);
+              }}
+              className="mt-0.5"
+            />
+            <div className="flex flex-col gap-0.5">
+              <FormLabel htmlFor="event-published" icon={Eye}>
+                เผยแพร่หน้ากิจกรรม
+              </FormLabel>
+              <FieldDescription className="text-xs">
+                ปิดไว้ระหว่างเตรียมงาน จะมีแต่ทีมงานที่เปิดลิงก์ของกิจกรรมนี้ได้
+              </FieldDescription>
+            </div>
+          </Field>
+          <Field orientation="horizontal" className="min-h-11 items-start sm:min-h-0">
+            <Checkbox
               id="event-tickets-open"
               checked={form.ticketsOpen}
-              onCheckedChange={(checked) => set("ticketsOpen", checked === true)}
+              onCheckedChange={(checked) => {
+                set("ticketsOpen", checked === true);
+                if (checked === true) set("published", true);
+              }}
               className="mt-0.5"
             />
             <div className="flex flex-col gap-0.5">
@@ -521,7 +549,7 @@ export function EventEditor({
                 เปิดรับตั๋ว
               </FormLabel>
               <FieldDescription className="text-xs">
-                สวิตช์หลักของทั้งกิจกรรม ปิดไว้ระหว่างเตรียมงาน ผู้เข้าร่วมจะยังไม่เห็นในรายการกิจกรรม
+                สวิตช์หลักของทั้งกิจกรรม เปิดแล้วกิจกรรมจะขึ้นในรายการของผู้เข้าร่วม และเผยแพร่หน้ากิจกรรมด้วย
               </FieldDescription>
             </div>
           </Field>
@@ -598,9 +626,7 @@ export function EventEditor({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>ยกเลิกการแก้ไข?</AlertDialogTitle>
-            <AlertDialogDescription>
-              สิ่งที่แก้ไว้ตั้งแต่บันทึกครั้งล่าสุดจะหายไป
-            </AlertDialogDescription>
+            <AlertDialogDescription>สิ่งที่แก้ไว้ตั้งแต่บันทึกครั้งล่าสุดจะหายไป</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>แก้ไขต่อ</AlertDialogCancel>
@@ -671,7 +697,10 @@ function Section({
       <header className="flex flex-col gap-1">
         <h2 id={`${id}-title`} className="flex items-center gap-2 text-base font-semibold">
           <Icon
-            className={cn("size-5 shrink-0", tone === "danger" ? "text-destructive" : "text-primary")}
+            className={cn(
+              "size-5 shrink-0",
+              tone === "danger" ? "text-destructive" : "text-primary",
+            )}
             aria-hidden
           />
           {title}

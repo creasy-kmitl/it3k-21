@@ -78,8 +78,6 @@ export function facebookUsername(input: string): string {
   return path;
 }
 
-const FACEBOOK_USERNAME = /^(?:[a-z0-9.]+|profile\.php\?id=\d+)$/i;
-
 /** The link stored for a username, or "" when there is none. */
 export function facebookLink(username: string): string {
   const name = facebookUsername(username);
@@ -126,17 +124,10 @@ export function parseDraft(
         key === "shirtNumber"
           ? "เบอร์เสื้อ 0-99"
           : key === "facebookUrl"
-            ? "ชื่อผู้ใช้ Facebook ไม่ถูกต้อง"
+            ? "ชื่อผู้ใช้ Facebook ใช้ได้แค่ตัวอักษรอังกฤษ ตัวเลข และจุด"
             : issue.message;
     }
     return { ok: false, issues };
-  }
-  const username = facebookUsername(draft.facebookUrl);
-  if (division.requiresGameProfile && username && !FACEBOOK_USERNAME.test(username)) {
-    return {
-      ok: false,
-      issues: { facebookUrl: "ชื่อผู้ใช้ Facebook ใช้ได้แค่ตัวอักษรอังกฤษ ตัวเลข และจุด" },
-    };
   }
   const missing = missingFields(division, parsed.data);
   if (Object.keys(missing).length > 0) {

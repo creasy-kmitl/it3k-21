@@ -1,0 +1,1 @@
+ALTER TABLE `event` ADD `published` integer DEFAULT true NOT NULL;

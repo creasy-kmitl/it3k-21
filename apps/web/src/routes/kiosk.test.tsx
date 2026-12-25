@@ -24,6 +24,7 @@ const EVENT: EventItem & { canManage: boolean } = {
   endAt: new Date(Date.UTC(2026, 11, 5, 5)).toISOString(),
   venueId: null,
   thumbnailUrl: null,
+  published: true,
   ticketsOpen: true,
   ticketCapacity: null,
   ticketCount: 0,

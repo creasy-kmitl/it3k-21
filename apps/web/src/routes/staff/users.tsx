@@ -33,7 +33,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { imageAt } from "@/lib/files";
+import { avatarAt } from "@/lib/files";
 import { FormLabel } from "@/components/form-dialog";
 
 import { IconSelect, type IconSelectItem } from "@/components/icon-select";
@@ -250,11 +250,14 @@ export function UsersPage({
             {accounts.data.items.map((account) => (
               <li key={account.id} className="flex items-center gap-3 px-4 py-3">
                 <Avatar>
-                  <AvatarImage src={imageAt(account.image, 160)} alt="" />
+                  <AvatarImage src={avatarAt(account.image, 160)} alt="" />
                   <AvatarFallback>{initials(account.name)}</AvatarFallback>
                 </Avatar>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate font-medium">{account.name}</span>
+                  {account.email && (
+                    <span className="truncate text-xs text-muted-foreground">{account.email}</span>
+                  )}
                   <AccountBadges account={account} />
                   <span className="text-xs text-muted-foreground">
                     ไฟล์ {fileSize(account.storageUsed)} / {fileSize(account.storageLimit)}
@@ -348,6 +351,7 @@ function ImpersonateDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>ดูในฐานะ {account.name}?</AlertDialogTitle>
+          {account.email && <p className="text-sm font-medium break-all">{account.email}</p>}
           <AlertDialogDescription>
             คุณจะใช้ระบบด้วยบัญชีนี้ได้ 1 ชั่วโมง และเห็นข้อมูลส่วนตัวของเจ้าของบัญชี
             การเปิดดูและการแก้ไขทุกครั้งจะบันทึกว่าคุณเป็นผู้ทำ กลับสู่บัญชีของคุณได้จากแถบด้านล่าง
@@ -519,6 +523,7 @@ function EditAccountDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>แก้ไข {account.name}</AlertDialogTitle>
+          {account.email && <p className="text-sm font-medium break-all">{account.email}</p>}
           <AlertDialogDescription>
             ออกจากตำแหน่งหัวหน้า/รองฯ จะลบตำแหน่งนั้นพร้อมช่องทางติดต่อ
           </AlertDialogDescription>
