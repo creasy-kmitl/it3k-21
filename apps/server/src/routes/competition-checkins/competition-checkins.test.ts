@@ -170,6 +170,12 @@ describe("scanning at a match's kiosk", () => {
     const rows = await checkins();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ method: "scan", checkedInBy: "tech", userId: "p1" });
+
+    // Scanning again changes nothing, so it adds nothing to the log.
+    expect((await scanAs("p1")).body.code).toBe("duplicate");
+    expect(await t.db.select().from(competitionChange)).toMatchObject([
+      { entity: "checkin", action: "scan", actorUserId: "tech", changes: { userId: "p1" } },
+    ]);
   });
 
   test("takes the six-digit sport check-in code", async () => {
@@ -535,6 +541,11 @@ describe("manual check-in", () => {
       ["checkin", "checkin"],
       ["checkin", "undo"],
     ]);
+    expect(audit[1]?.changes).toMatchObject({
+      userId: "p2",
+      method: "manual",
+      checkedInBy: "tech",
+    });
   });
 
   test("works outside the window, but only for the athlete's own side", async () => {
@@ -606,7 +617,9 @@ describe("forfeit", () => {
       .from(competitionMatch)
       .where(eq(competitionMatch.id, match.id));
     expect(saved?.finishedAt?.getTime()).toBe(closed);
-    const audit = await t.db.select().from(competitionChange);
+    const audit = (await t.db.select().from(competitionChange)).filter(
+      (row) => row.entity === "match",
+    );
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ entity: "match", action: "forfeit", actorUserId: "reg" });
 

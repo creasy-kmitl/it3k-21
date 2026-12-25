@@ -263,6 +263,7 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
           // A match without a time has no window; staff tick its athletes by hand.
           if (!window || window.state === "closed") return fail("closed", CLOSED, 409, told);
 
+          const already = await checkinFor(db, matchId, userId);
           const id = crypto.randomUUID();
           try {
             await db.batch([
@@ -285,6 +286,14 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
                 .onConflictDoNothing({
                   target: [competitionMatchCheckin.matchId, competitionMatchCheckin.userId],
                 }),
+              ...(already
+                ? []
+                : [
+                    logCompetitionChange(db, actor, "checkin", matchId, "scan", {
+                      participantId,
+                      userId,
+                    }),
+                  ]),
             ]);
           } catch (error) {
             if (constraintError(error) === "stale") {
@@ -474,7 +483,7 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
           return c.json({ message: CLOSED_MATCH }, 409);
         }
         const [existing] = await db
-          .select({ participantId: competitionMatchCheckin.participantId })
+          .select()
           .from(competitionMatchCheckin)
           .where(checkinOf(matchId, userId));
         if (!existing) return c.json({ message: NO_CHECKIN }, 404);
@@ -493,6 +502,9 @@ export const createCompetitionCheckinRoutes = (deps: RouteDeps & { now?: () => n
             logCompetitionChange(db, actor, "checkin", matchId, "undo", {
               participantId: existing.participantId,
               userId,
+              method: existing.method,
+              checkedInBy: existing.checkedInBy,
+              checkedInAt: existing.createdAt.toISOString(),
             }),
           ]);
         } catch (error) {

@@ -27,7 +27,7 @@ import {
   competitionMatchParticipant,
   competitionMatchReferee,
 } from "@it3k/db/schema/index";
-import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, max, notExists, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -70,6 +70,7 @@ const refereeParam = idParam.extend({ refereeId: z.string().min(1) });
 const imageParam = idParam.extend({ imageId: z.string().min(1) });
 
 const STARTED = "แมตช์เริ่มแล้ว เปลี่ยนผู้แข่งหรือลบไม่ได้";
+const SUB_STARTED = "มีแมตช์ย่อยที่เริ่มหรือจบแล้ว ลบไม่ได้";
 const FINISHED = "แมตช์จบแล้ว เปลี่ยนสถานะไม่ได้";
 const NOT_PLACEHOLDER = "ฝั่งนี้มีทีมอยู่แล้ว";
 const TEAM_ALREADY_PLAYING = "ทีมนี้อยู่ในแมตช์นี้แล้ว";
@@ -860,9 +861,25 @@ export const createCompetitionMatchRoutes = (deps: RouteDeps & LiveHubDeps) =>
         const current = await findMatch(db, id);
         if (!current) return c.json({ message: MESSAGES.matchNotFound }, 404);
         if (hasStarted(current)) return c.json({ message: STARTED }, 400);
+        // Its sub-matches go with it, scores and all.
+        const startedSubs = db
+          .select({ id: competitionMatch.id })
+          .from(competitionMatch)
+          .where(
+            and(
+              eq(competitionMatch.parentMatchId, id),
+              or(
+                gt(competitionMatch.scoreSeq, 0),
+                inArray(competitionMatch.status, ["live", "finished"]),
+              ),
+            ),
+          );
+        if ((await startedSubs).length > 0) return c.json({ message: SUB_STARTED }, 400);
         try {
           await db.batch([
-            ...guards(db, c.var.user, { extra: matchAsRead(id, asRead) }),
+            ...guards(db, c.var.user, {
+              extra: and(matchAsRead(id, asRead), notExists(startedSubs)),
+            }),
             db.delete(competitionMatch).where(eq(competitionMatch.id, id)),
             logCompetitionChange(db, c.var.user, "match", id, "delete", {
               divisionId: current.divisionId,

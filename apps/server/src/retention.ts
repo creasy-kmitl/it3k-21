@@ -5,14 +5,26 @@
 import type { Database } from "@it3k/db";
 import { session } from "@it3k/db/schema/auth";
 import { calendarChange } from "@it3k/db/schema/calendar";
-import { competitionChange, competitionMatchCheckin } from "@it3k/db/schema/competition";
+import {
+  competitionChange,
+  competitionMatch,
+  competitionMatchCheckin,
+  competitionMatchImage,
+  competitionTeamOfficial,
+} from "@it3k/db/schema/competition";
 import { emailCampaign } from "@it3k/db/schema/email";
-import { event, eventCheckin, eventTicket } from "@it3k/db/schema/event";
+import { event, eventCheckin, eventTicket, venue } from "@it3k/db/schema/event";
 import { invitation } from "@it3k/db/schema/invitation";
 import { leadership, leadershipContactReveal, leadershipSocial } from "@it3k/db/schema/leadership";
 import { uploadedFile, userProfile } from "@it3k/db/schema/profile";
 import { shortLinkChange } from "@it3k/db/schema/short-link";
-import { athlete, sportRegistration, sportRegistrationChange } from "@it3k/db/schema/sport";
+import {
+  athlete,
+  sport,
+  sportRegistration,
+  sportRegistrationChange,
+  sportRule,
+} from "@it3k/db/schema/sport";
 import { EVENT_END_DATES, purgeCutoff } from "@it3k/db/retention";
 import { and, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 
@@ -47,6 +59,27 @@ function fileReferences(cutoff: Date, past: boolean) {
   ) where ref is not null and ref <> ''`;
 }
 
+/** Where a file's address may be shown outside profiles and registrations. */
+const SHOWN_AT = [
+  [competitionTeamOfficial, competitionTeamOfficial.photoUrl],
+  [competitionMatch, competitionMatch.coverImageUrl],
+  [competitionMatchImage, competitionMatchImage.url],
+  [venue, venue.thumbnailUrl],
+  [event, event.thumbnailUrl],
+  [event, event.content],
+  [sport, sport.thumbnailUrl],
+  [sportRule, sportRule.markdown],
+  [emailCampaign, emailCampaign.content],
+] as const;
+const shownSomewhere = () =>
+  sql.join(
+    SHOWN_AT.map(
+      ([table, column]) =>
+        sql`exists (select 1 from ${table} where instr(${column}, ${uploadedFile.id}) > 0)`,
+    ),
+    sql` or `,
+  );
+
 /**
  * Deletes or blanks every season's personal data whose purge date has passed.
  * Public results (team rosters' display names, shirt numbers, scores,
@@ -65,6 +98,13 @@ export async function purgeExpiredPersonalData(
   await db.batch([
     // Files first, while the rows below still name them. A card reused on a
     // registration that is kept stays; cleanupFiles deletes the rest from R2.
+    // Photos and cards replaced meanwhile are named by no row, only marked.
+    db
+      .update(uploadedFile)
+      .set({ state: "deleting" })
+      .where(
+        sql`${uploadedFile.state} = 'ready' and ${uploadedFile.personal} = 1 and ${uploadedFile.createdAt} <= ${at} and ${uploadedFile.id} not in (${fileReferences(cutoff, false)}) and not (${shownSomewhere()})`,
+      ),
     db
       .update(uploadedFile)
       .set({ state: "deleting" })

@@ -311,6 +311,27 @@ describe("undo", () => {
   });
 });
 
+test("taps and undos made while impersonating name the admin", async () => {
+  await t.seedUser("real-admin", { role: "admin" });
+  const { match, sides } = await seedMatch(t);
+  // A full offline queue, to stay under what one statement may bind.
+  const events = Array.from({ length: 100 }, () => goal(defined(sides[0]).id));
+  const post = (path: string, json: unknown) =>
+    app.request(path, t.as("tech", { method: "POST", json, impersonatedBy: "real-admin" }));
+  expect((await post(`/${match.id}/events`, { events })).status).toBe(200);
+  const undone = defined(events[0]).id;
+  expect((await post(`/${match.id}/events/${undone}/void`, {})).status).toBe(200);
+  const rows = await t.db.select().from(competitionScoreEvent);
+  expect(rows).toHaveLength(100);
+  expect(rows.every((row) => row.createdBy === "tech" && row.impersonatedBy === "real-admin")).toBe(
+    true,
+  );
+  expect(rows.find((row) => row.id === undone)).toMatchObject({
+    voidedBy: "tech",
+    voidedImpersonatedBy: "real-admin",
+  });
+});
+
 describe("start, finish and results", () => {
   test("start marks the match live once", async () => {
     const { match } = await seedMatch(t);

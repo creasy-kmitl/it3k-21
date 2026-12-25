@@ -36,6 +36,9 @@ export const uploadedFile = sqliteTable(
     access: text("access", { enum: FILE_ACCESS }).notNull().default("public"),
     // Comma-separated roles, like user.role, that may also open a private file.
     allowRoles: text("allow_roles"),
+    // Was once a profile photo or student card. The yearly purge deletes it,
+    // also after another file took its place (apps/server/src/retention.ts).
+    personal: integer("personal", { mode: "boolean" }).notNull().default(false),
     state: text("state", { enum: ["pending", "uploading", "ready", "deleting"] }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })

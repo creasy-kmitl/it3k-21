@@ -331,6 +331,9 @@ export const competitionScoreEvent = sqliteTable(
     voidedAt: integer("voided_at", { mode: "timestamp_ms" }),
     voidedBy: text("voided_by").references(() => user.id, { onDelete: "set null" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    // The admin really at the screen, when either was done while impersonating.
+    voidedImpersonatedBy: text("voided_impersonated_by"),
+    impersonatedBy: text("impersonated_by"),
     clientCreatedAt: integer("client_created_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)

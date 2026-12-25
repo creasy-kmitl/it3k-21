@@ -10,6 +10,7 @@ export type CompetitionEntity =
   | "match"
   | "lineup"
   | "checkin"
+  | "event-checkin"
   | "placement";
 
 /** An audit row for a competition change; put it in the same batch as the change. */

@@ -5,6 +5,7 @@ import { isMember } from "@it3k/auth/permissions";
 import type { Database } from "@it3k/db";
 import type { Institution } from "@it3k/db/profile";
 import { user } from "@it3k/db/schema/auth";
+import { competitionLineup, competitionTeamMember } from "@it3k/db/schema/competition";
 import { uploadedFile, userProfile } from "@it3k/db/schema/profile";
 import {
   athlete,
@@ -451,9 +452,20 @@ export const createRegistrationRoutes = (
         if (registration.status !== "review") {
           return c.json({ message: "ถอนได้เฉพาะตอนรอตรวจสอบ ติดต่อฝ่ายทะเบียนเพื่อถอน" }, 409);
         }
+        // One approved before and reopened may be in a team, or in the lineup
+        // of a match already played; deleting it would take them out of both.
+        const inTeam = sql`(exists (select 1 from ${competitionTeamMember} where ${competitionTeamMember.registrationId} = ${id}) or exists (select 1 from ${competitionLineup} where ${competitionLineup.registrationId} = ${id}))`;
+        const [placed] = await db.all<{ yes: number }>(sql`select ${inTeam} as yes`);
+        if (placed?.yes) {
+          return c.json({ message: "คุณอยู่ในทีมแข่งแล้ว ติดต่อฝ่ายทะเบียนเพื่อถอน" }, 409);
+        }
         try {
           await db.batch([
-            abortUnless(db, me.id, and(activeAccount(), ownReviewAt(id, me.id, version)) ?? sql`0`),
+            abortUnless(
+              db,
+              me.id,
+              and(activeAccount(), ownReviewAt(id, me.id, version), sql`not ${inTeam}`) ?? sql`0`,
+            ),
             db.delete(sportRegistration).where(eq(sportRegistration.id, id)),
             logChange(db, me, registration, "withdraw", {
               divisionId: [registration.divisionId, null],
