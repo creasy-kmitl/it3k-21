@@ -5,6 +5,7 @@ import Loader from "./components/loader";
 import NotFound from "./components/not-found";
 import RouteError from "./components/route-error";
 import { isRetryable } from "./lib/errors";
+import { kioskLink, lockedKiosk } from "./lib/kiosk-lock";
 import { isSignedOut } from "./lib/leadership";
 import { routeTree } from "./routeTree.gen";
 
@@ -12,7 +13,14 @@ export const getRouter = () => {
   // One client per router, so server renders never share cached data.
   // A 401 on a staff page means the session ended while the page was open:
   // sign in again and come back, rather than leaving a "failed to load" behind.
+  // A browser left at a check-in kiosk goes back to it from any other page.
   const onError = (error: Error) => {
+    const kiosk = lockedKiosk(error);
+    if (kiosk) {
+      if (router.state.location.pathname.startsWith("/kiosk")) return;
+      void router.navigate({ ...kioskLink(kiosk), replace: true, ignoreBlocker: true });
+      return;
+    }
     if (!isSignedOut(error)) return;
     const { pathname, href } = router.state.location;
     if (!pathname.startsWith("/staff") && pathname !== "/me" && pathname !== "/signup") return;

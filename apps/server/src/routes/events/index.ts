@@ -86,6 +86,7 @@ export const STALE = "ข้อมูลเปลี่ยนแปลงแล�
 const UNKNOWN_PERSON = "ไม่พบผู้ใช้จากรหัสนี้";
 const ALREADY_IN = "เช็คอินไปแล้ว";
 const ALL_USED = "ใช้ตั๋วครบทุกใบแล้ว";
+const KIOSK_TICKETS_ONLY = "Kiosk รับเฉพาะตั๋ว ใช้หน้ากิจกรรมบนเครื่องของสตาฟเพื่อเช็คอินให้";
 const UNKNOWN_TICKET = "ไม่พบตั๋วจากรหัสนี้";
 const NO_TICKET = "ยังไม่ได้รับตั๋วกิจกรรมนี้";
 const WRONG_EVENT = "ตั๋วนี้เป็นของกิจกรรมอื่น";
@@ -462,7 +463,12 @@ export const createEventRoutes = (deps: RouteDeps) =>
           .where(byRef(c.req.valid("param").id));
         if (!item) return c.json({ message: "ไม่พบกิจกรรมนี้" }, 404);
         const id = item.id;
-        const canForce = canSport(actor, "catalog.manage");
+        // Whoever stands at a kiosk only shows tickets; staff do the rest from
+        // their own device.
+        if (c.var.kiosk && !input.ticketCode) {
+          return c.json({ message: KIOSK_TICKETS_ONLY }, 403);
+        }
+        const canForce = canSport(actor, "catalog.manage") && !c.var.kiosk;
 
         // A ticket's QR names its holder and the ticket; a check-in by hand
         // names only the holder.

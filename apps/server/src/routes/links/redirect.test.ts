@@ -130,10 +130,10 @@ describe("links that do not send anyone on", () => {
 
 describe("a link with a password", () => {
   async function lock(password = "tech2026") {
-    const { hashLinkPassword } = await import("./password");
+    const { hashPassword } = await import("../../password-hash");
     await t.db
       .update(shortLink)
-      .set({ passwordHash: await hashLinkPassword(password) })
+      .set({ passwordHash: await hashPassword(password) })
       .where(eq(shortLink.id, "link-1"));
   }
 

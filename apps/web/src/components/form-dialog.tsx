@@ -35,7 +35,8 @@ import type { z } from "zod";
 import { IconSelect } from "./icon-select";
 import { LoadingButton } from "./loading-button";
 
-const LABEL_ICON = "items-center [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
+export const LABEL_ICON =
+  "items-center [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
 
 /** A field label with its icon in front, as in the calendar and participant forms. */
 export function FormLabel({

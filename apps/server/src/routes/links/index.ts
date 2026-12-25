@@ -60,7 +60,7 @@ import {
   searchText,
 } from "../calendar/shared";
 import { containsAny } from "../leadership";
-import { hashLinkPassword } from "./password";
+import { hashPassword } from "../../password-hash";
 
 export type LinkRouteDeps = RouteDeps & {
   /** The web app's origin, which serves `/l/<slug>`; e.g. `https://it3kings.com`. */
@@ -498,7 +498,7 @@ export const createLinkRoutes = (deps: LinkRouteDeps) => {
         if (invalid) return c.json(invalid, 400);
 
         const values = newLinkValues(input, actor);
-        const passwordHash = input.password ? await hashLinkPassword(input.password) : null;
+        const passwordHash = input.password ? await hashPassword(input.password) : null;
         // A chosen slug gets one try; a random one retries on the rare clash.
         const attempts = input.slug ? 1 : RANDOM_SLUG_ATTEMPTS;
         for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -652,8 +652,7 @@ export const createLinkRoutes = (deps: LinkRouteDeps) => {
         if (fields.tags !== undefined) record("tags", fields.tags);
         if (fields.password !== undefined) {
           // A new password is always a change; the log says only whether one is set.
-          set.passwordHash =
-            fields.password === null ? null : await hashLinkPassword(fields.password);
+          set.passwordHash = fields.password === null ? null : await hashPassword(fields.password);
           if (fields.password !== null || current.passwordHash !== null) {
             changes.password = [current.passwordHash !== null, fields.password !== null];
           }

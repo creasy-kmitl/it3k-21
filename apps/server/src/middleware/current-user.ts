@@ -2,6 +2,7 @@ import type { Database } from "@it3k/db";
 import { department } from "@it3k/db/schema/department";
 import { user } from "@it3k/db/schema/auth";
 import type { Institution } from "@it3k/db/profile";
+import { kioskLock } from "@it3k/db/schema/kiosk";
 import { type LeadershipRole, leadership } from "@it3k/db/schema/leadership";
 import { IMPERSONATION_MAX_AGE } from "@it3k/auth";
 import { hasRole, isMember } from "@it3k/auth/permissions";
@@ -10,6 +11,7 @@ import type { AuditableLogger } from "evlog";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
+import { KIOSK_LOCKED, type KioskTarget, kioskAllows } from "./kiosk-lock";
 import { type ViewAs, readViewAs } from "./view-as";
 
 /** Seams injected by index.ts in production and by tests in Bun. */
@@ -22,6 +24,7 @@ export type RouteDeps = {
 };
 
 export type SessionIdentity = {
+  sessionId: string;
   userId: string;
   /** Set when an admin is impersonating `userId` (Better Auth admin plugin). */
   impersonatedBy: string | null;
@@ -52,7 +55,14 @@ export type CurrentUser = {
 export type CurrentUserEnv = {
   // `log` is set by the evlog middleware that index.ts mounts in front of every
   // route; it is absent when the routes run on their own in tests.
-  Variables: { user: CurrentUser; db: Database; log?: AuditableLogger };
+  Variables: {
+    user: CurrentUser;
+    db: Database;
+    log?: AuditableLogger;
+    sessionId: string;
+    /** The kiosk this session is locked to (middleware/kiosk-lock.ts). */
+    kiosk?: KioskTarget;
+  };
 };
 
 /**
@@ -143,8 +153,11 @@ export function requireUser(deps: RouteDeps, options: { viewAs?: "apply" | "igno
         institution: user.institution,
         banned: user.banned,
         banExpires: user.banExpires,
+        kioskKind: kioskLock.kind,
+        kioskTargetId: kioskLock.targetId,
       })
       .from(user)
+      .leftJoin(kioskLock, eq(kioskLock.sessionId, session.sessionId))
       .leftJoin(department, eq(department.id, user.departmentId))
       .leftJoin(leadership, eq(leadership.userId, user.id))
       .where(eq(user.id, session.userId));
@@ -154,6 +167,17 @@ export function requireUser(deps: RouteDeps, options: { viewAs?: "apply" | "igno
     if (isBanned(row)) {
       return c.json({ message: "คุณไม่มีสิทธิ์ทำรายการนี้" }, 403);
     }
+    if (row.kioskKind && row.kioskTargetId) {
+      const kiosk: KioskTarget = { kind: row.kioskKind, targetId: row.kioskTargetId };
+      if (!kioskAllows(kiosk, c.req.method, c.req.path)) {
+        return c.json(
+          { code: KIOSK_LOCKED, message: "เครื่องนี้เปิด kiosk อยู่ ใส่ PIN เพื่อออกก่อน", kiosk },
+          403,
+        );
+      }
+      c.set("kiosk", kiosk);
+    }
+    c.set("sessionId", session.sessionId);
     if (session.impersonatedBy) {
       if (session.createdAt.getTime() + IMPERSONATION_MAX_AGE * 1000 <= Date.now()) {
         return c.json({ message: "หมดเวลาสวมบัญชี กรุณากลับสู่บัญชีของคุณ" }, 401);

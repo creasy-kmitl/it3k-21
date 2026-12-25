@@ -1,18 +1,10 @@
-import { Button } from "@it3k/ui/components/button";
 import { cn } from "@it3k/ui/lib/utils";
-import { Link, type LinkProps } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  Loader2,
-  LockKeyhole,
-  LogOut,
-  type LucideIcon,
-  ScanBarcode,
-} from "lucide-react";
+import type { LinkProps } from "@tanstack/react-router";
+import { Loader2, LockKeyhole, type LucideIcon, ScanBarcode } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { KioskExit } from "@/components/checkin/kiosk-lock";
 import { Wordmark } from "@/components/site/brand";
-import { ciButton } from "@/components/site/site-header";
 
 /** The code box and its button at the desk: big enough for a finger, bigger on a kiosk screen. */
 export const kioskField = {
@@ -52,12 +44,16 @@ export function KioskHeader({
   title,
   meta,
   exit,
+  onStay,
 }: {
   icon?: LucideIcon;
   /** The page's h1, or its placeholder while it loads. */
   title: ReactNode;
   meta?: ReactNode;
+  /** Where the PIN lets staff out to. */
   exit: LinkProps;
+  /** After someone opened the way out and stayed. */
+  onStay?: () => void;
 }) {
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-3 wide:flex-nowrap wide:gap-x-5">
@@ -75,13 +71,7 @@ export function KioskHeader({
           {meta}
         </div>
       </div>
-      <Button
-        render={<Link {...exit} />}
-        nativeButton={false}
-        className={cn(ciButton.quiet, "order-2 ml-auto wide:order-3 wide:ml-0")}
-      >
-        <LogOut data-icon="inline-start" aria-hidden /> ออก
-      </Button>
+      <KioskExit exit={exit} onStay={onStay} className="order-2 ml-auto wide:order-3 wide:ml-0" />
       {/* Starts the second row on phones and portrait screens. */}
       <span aria-hidden className="order-2 basis-full wide:hidden" />
     </header>
@@ -133,10 +123,7 @@ export function KioskDenied({ message, back }: { message: string; back: LinkProp
       <p role="alert" className="text-lg font-semibold">
         {message}
       </p>
-      <Button render={<Link {...back} />} nativeButton={false} className={ciButton.quiet}>
-        <ArrowLeft data-icon="inline-start" aria-hidden />
-        กลับ
-      </Button>
+      <KioskExit exit={back} />
     </main>
   );
 }

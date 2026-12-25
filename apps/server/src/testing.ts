@@ -35,6 +35,7 @@ export function createFakeMailer() {
 
 const TEST_USER_HEADER = "x-test-user";
 const TEST_IMPERSONATOR_HEADER = "x-test-impersonated-by";
+const TEST_SESSION_HEADER = "x-test-session";
 const TEST_SESSION_CREATED_HEADER = "x-test-session-created-at";
 export const TEST_VIEW_AS_SECRET = "test-view-as-secret";
 
@@ -48,6 +49,7 @@ export function createTestContext() {
       if (!userId) return null;
       const createdAt = headers.get(TEST_SESSION_CREATED_HEADER);
       return {
+        sessionId: headers.get(TEST_SESSION_HEADER) ?? `session-${userId}`,
         userId,
         impersonatedBy: headers.get(TEST_IMPERSONATOR_HEADER),
         createdAt: createdAt ? new Date(Number(createdAt)) : new Date(),
@@ -164,12 +166,14 @@ export function createTestContext() {
       cookie?: string;
       impersonatedBy?: string;
       sessionCreatedAt?: Date;
+      sessionId?: string;
     } = {},
   ): RequestInit {
     const headers = new Headers();
     if (userId) headers.set(TEST_USER_HEADER, userId);
     if (init.cookie) headers.set("cookie", init.cookie);
     if (init.impersonatedBy) headers.set(TEST_IMPERSONATOR_HEADER, init.impersonatedBy);
+    if (init.sessionId) headers.set(TEST_SESSION_HEADER, init.sessionId);
     if (init.sessionCreatedAt) {
       headers.set(TEST_SESSION_CREATED_HEADER, String(init.sessionCreatedAt.getTime()));
     }

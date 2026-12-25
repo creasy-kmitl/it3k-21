@@ -14,6 +14,7 @@ import {
   kioskField,
   kioskTitle,
 } from "@/components/checkin/kiosk-frame";
+import { KioskGate } from "@/components/checkin/kiosk-lock";
 import { CheckinCamera, ScanForm, focusOnDesk } from "@/components/checkin/scan-checkin";
 import { MatchCheckinCard } from "@/components/competition/checkin/match-checkin-card";
 import {
@@ -52,7 +53,14 @@ function RouteComponent() {
   const { matchId } = Route.useParams();
   return (
     <SessionBoundary key={session.data?.user.id} userId={session.data?.user.id ?? ""}>
-      <MatchKioskPage matchId={matchId} />
+      <KioskGate
+        kind="match"
+        target={matchId}
+        back={{ to: "/staff/matches/$matchId", params: { matchId } }}
+        frame={KioskFrame}
+      >
+        <MatchKioskPage matchId={matchId} />
+      </KioskGate>
     </SessionBoundary>
   );
 }
@@ -94,6 +102,7 @@ export function MatchKioskPage({
       <KioskHeader
         title={<h1 className={kioskTitle}>รายงานตัวแข่งขัน</h1>}
         exit={{ to: "/staff/matches/$matchId", params: { matchId } }}
+        onStay={() => focusOnDesk(input)}
       />
 
       <div className="flex flex-col gap-6 md:gap-8 wide:grid wide:min-h-0 wide:flex-1 wide:grid-cols-[minmax(0,11fr)_minmax(26rem,9fr)] wide-xl:gap-10">

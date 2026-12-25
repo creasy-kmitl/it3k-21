@@ -398,7 +398,12 @@ export function ScanForm({
         placeholder={placeholder}
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
-        onBlur={keepFocused ? () => focusOnDesk(input) : undefined}
+        onBlur={
+          // Not while the way out asks for its PIN.
+          keepFocused
+            ? () => !document.querySelector("[role=dialog]") && focusOnDesk(input)
+            : undefined
+        }
         className={inputClassName}
       />
       {/* An icon from the start, so the spinner swaps in without widening the button. */}

@@ -1,7 +1,7 @@
-// Passwords on short links, stored as PBKDF2-SHA-256 hashes with a random salt.
-// The iteration count is modest on purpose: every visit to a locked link
-// hashes once inside a Worker's CPU budget, and guessing is held back by the
-// per-link attempt limit rather than by hashing cost alone.
+// Passwords on short links and kiosk PINs, stored as PBKDF2-SHA-256 hashes with
+// a random salt. The iteration count is modest on purpose: every visit to a
+// locked link hashes once inside a Worker's CPU budget, and guessing is held
+// back by the attempt limits rather than by hashing cost alone.
 
 const ITERATIONS = 10_000;
 const SALT_BYTES = 16;
@@ -27,14 +27,14 @@ async function derive(password: string, salt: Uint8Array<ArrayBuffer>, iteration
 }
 
 /** `pbkdf2$<iterations>$<salt>$<hash>`, salt and hash in base64. */
-export async function hashLinkPassword(password: string) {
+export async function hashPassword(password: string) {
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
   const hash = await derive(password, salt, ITERATIONS);
   return `pbkdf2$${ITERATIONS}$${toBase64(salt)}$${toBase64(hash)}`;
 }
 
 /** Whether `password` matches `stored`, compared in constant time. */
-export async function verifyLinkPassword(password: string, stored: string) {
+export async function verifyPassword(password: string, stored: string) {
   const [scheme, iterations, salt, expected] = stored.split("$");
   if (scheme !== "pbkdf2" || !iterations || !salt || !expected) return false;
   const actual = await derive(password, fromBase64(salt), Number(iterations));

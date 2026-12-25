@@ -1,4 +1,5 @@
 import type { Database } from "@it3k/db";
+import { isKioskSession } from "@it3k/db/kiosk";
 import * as schema from "@it3k/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -142,6 +143,19 @@ export function createAuth(
         // shared key must not be enough to sign someone in.
         if (PROXY_COMPLETION_PATHS.has(ctx.path) && env.AUTH_PROXY_URL === env.BETTER_AUTH_URL) {
           throw new APIError("NOT_FOUND");
+        }
+        // At a kiosk, signing out or in again would be a way around its PIN.
+        const token =
+          ctx.path !== "/get-session" &&
+          (await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          ));
+        if (token && (await isKioskSession(database, token))) {
+          throw new APIError("FORBIDDEN", {
+            code: "KIOSK_LOCKED",
+            message: "เครื่องนี้เปิด kiosk อยู่ ใส่ PIN เพื่อออกก่อน",
+          });
         }
         if (!IMPERSONATION_BLOCKED_PATHS.has(ctx.path)) return;
         const session = await getSessionFromCtx(ctx);
